@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Chordly\Chordly.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <!-- Reads the server's source to check that every method has an XML comment (DocCommentTests). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Testing-platform extensions, switched on by the command-line flags "coverage" and "report-gh". -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Testing.Extensions.GitHubActionsReport" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Chordly</AssemblyName>
+    <RootNamespace>Chordly</RootNamespace>
+    <UserSecretsId>chordly</UserSecretsId>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The compiler checks that a comment matches its method (CS1572, CS1573, CS1574, CS1584, CS1587). Which methods need one is checked by DocCommentTests; types and properties do not. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Version>0.1.0</Version>
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
+  </PropertyGroup>
+
+  <!-- NuGet tool package for dnx. Build it with "dotnet pack src/Chordly"; the README shows how to run it from a local folder.
+       Framework-dependent (one small package that runs wherever dnx runs). -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageType>McpServer</PackageType>
+    <PackageId>Chordly</PackageId>
+    <ToolCommandName>chordly</ToolCommandName>
+    <Description>An MCP server for Discord: read and send messages, manage channels, roles and members, with every tool declaring the exact Discord permissions it needs.</Description>
+    <PackageTags>AI;MCP;server;stdio;discord</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Authors>Kinetic Software</Authors>
+    <Company>Kinetic Software</Company>
+    <Copyright>Copyright (c) 2026 Kinetic Software</Copyright>
+    <PackageProjectUrl>https://github.com/KineticSoftware/Chordly</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/KineticSoftware/Chordly</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Metadata for browsing the server (the MCP registry reads .mcp/server.json from the package). -->
+    <None Include=".mcp/server.json" Pack="true" PackagePath="/.mcp/" />
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- Container image: dotnet publish src/Chordly -t:PublishContainer (no Dockerfile; goes to the local Docker daemon). -->
+  <PropertyGroup>
+    <ContainerRepository>chordly</ContainerRepository>
+    <ContainerImageTags>$(Version);latest</ContainerImageTags>
+    <ContainerFamily>noble-chiseled</ContainerFamily>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ContainerPort Include="8085" Type="tcp" />
+    <ContainerEnvironmentVariable Include="CHORDLY_TRANSPORT" Value="http" />
+    <ContainerEnvironmentVariable Include="CHORDLY_HTTP_URL" Value="http://0.0.0.0:8085" />
+    <!-- The base image defaults to port 8080; clear it so it does not clash with the address above. -->
+    <ContainerEnvironmentVariable Include="ASPNETCORE_HTTP_PORTS" Value="" />
+    <!-- The read-only /tools page (tool list, no Discord data) is on in the container; set CHORDLY_HTTP_TOOLS_PAGE=false to remove it. -->
+    <ContainerEnvironmentVariable Include="CHORDLY_HTTP_TOOLS_PAGE" Value="true" />
+    <!-- /home/app belongs to the non-root app user, so a named volume mounted there is writable. -->
+    <ContainerEnvironmentVariable Include="CHORDLY_DATA_DIR" Value="/home/app" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The default persona, shipped next to the app so it can be edited in place. -->
+    <Content Include="persona.md" Pack="false" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chordly.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="NetCord" />
+    <!-- Version and commit as compile-time constants (ThisAssembly), for the version flag and the startup summary. -->
+    <PackageReference Include="ThisAssembly.AssemblyInfo" PrivateAssets="all" />
+    <PackageReference Include="ThisAssembly.Git" PrivateAssets="all" />
+    <PackageReference Include="NetCord.Hosting" />
+  </ItemGroup>
+
+</Project>

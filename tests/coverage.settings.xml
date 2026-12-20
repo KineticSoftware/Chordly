@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Settings for the coverage run of dotnet test (the coverage-settings option, given the full path of this file).
+  Leaves out the code that compiler source generators write (logging, regex, JSON and configuration binding), so the figure
+  on the run page counts only hand-written code, the same as the minimum that the check-coverage script enforces.
+-->
+<Configuration>
+  <CodeCoverage>
+    <Sources>
+      <Exclude>
+        <Source>.*\.g\.cs$</Source>
+      </Exclude>
+    </Sources>
+  </CodeCoverage>
+</Configuration>

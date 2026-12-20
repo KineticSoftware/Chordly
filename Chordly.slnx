@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Chordly/Chordly.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Chordly.Tests/Chordly.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,73 @@
+namespace Chordly.Hosting.Settings;
+
+/// <summary>
+/// Secrets (the bot token and the HTTP bearer token) may come from a file instead of the environment: <c>CHORDLY_DISCORD_TOKEN_FILE</c> and
+/// <c>CHORDLY_HTTP_TOKEN_FILE</c>. Docker and Kubernetes mount secrets as files (<c>/run/secrets/...</c>), which keeps them out of
+/// <c>docker inspect</c> and out of the process environment. Set either the variable or its <c>_FILE</c> twin, not both.
+/// A problem message names the variable and the path but never the file's contents.
+/// </summary>
+internal static class SecretFiles
+{
+    internal const string Suffix = "_FILE";
+
+    internal static readonly string[] Variables = ["CHORDLY_DISCORD_TOKEN", "CHORDLY_HTTP_TOKEN"];
+
+    /// <summary>The secret from <paramref name="variable"/>, or from the file named by <c>variable_FILE</c>; null when neither gives one (see <see cref="Problem"/>).</summary>
+    /// <param name="variable">The setting's environment variable name.</param>
+    /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
+    /// <param name="readFile">Reads a file's text, or null for the file system.</param>
+    /// <returns>The value, or null when neither is set.</returns>
+    internal static string? Read(string variable, Func<string, string?> getEnvironmentVariable, Func<string, string>? readFile = null)
+        => Resolve(variable, getEnvironmentVariable, readFile).Value;
+
+    /// <summary>What is wrong with the first secret file setting, or null when all are fine or unset.</summary>
+    /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
+    /// <param name="readFile">Reads a file's text, or null for the file system.</param>
+    /// <returns>The problem, or null.</returns>
+    internal static string? Problem(Func<string, string?> getEnvironmentVariable, Func<string, string>? readFile = null)
+    {
+        foreach (var variable in Variables)
+        {
+            if (Resolve(variable, getEnvironmentVariable, readFile).Problem is { } problem)
+            {
+                return problem;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads one setting from the variable or from its file, refusing both set at once, and an unreadable or empty file.</summary>
+    /// <param name="variable">The setting's environment variable name.</param>
+    /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
+    /// <param name="readFile">Reads a file's text, or null for the file system.</param>
+    /// <returns>The value and the problem; at most one of them is set.</returns>
+    private static (string? Value, string? Problem) Resolve(string variable, Func<string, string?> getEnvironmentVariable, Func<string, string>? readFile)
+    {
+        var direct = ConfigurationExtensions.Clean(getEnvironmentVariable(variable));
+        var fileVariable = variable + Suffix;
+        if (ConfigurationExtensions.Clean(getEnvironmentVariable(fileVariable)) is not { } path)
+        {
+            return (direct, null);
+        }
+
+        if (direct is not null)
+        {
+            return (null, $"Set either {variable} or {fileVariable}, not both.");
+        }
+
+        string content;
+        try
+        {
+            content = (readFile ?? File.ReadAllText)(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}");
+        }
+
+        return ConfigurationExtensions.Clean(content) is { } secret
+            ? (secret, null)
+            : (null, $"{fileVariable} points to '{path}', which is empty.");
+    }
+}

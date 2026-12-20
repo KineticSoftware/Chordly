@@ -1,0 +1,6 @@
+[*.cs]
+# Test naming and style conventions that the production analyzers would flag.
+dotnet_diagnostic.CA1707.severity = none   # underscores in test method names
+dotnet_diagnostic.CA1515.severity = none   # public test classes are required by xunit
+dotnet_diagnostic.CA2007.severity = none   # ConfigureAwait in tests
+dotnet_diagnostic.CA1861.severity = none   # constant arrays in test data
