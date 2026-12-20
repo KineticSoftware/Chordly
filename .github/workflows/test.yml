@@ -1,0 +1,58 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  unit-tests:
+    name: Unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Run unit tests (coverage, plus a test summary on the run page)
+        env:
+          # The whole suite runs here, so the end-of-run check that every covered API operation was really requested can run too (R-095).
+          API_ROUTE_CHECK: "1"
+        run: dotnet test --solution Chordly.slnx --configuration Release --coverage --coverage-output-format cobertura --coverage-settings "${{ github.workspace }}/tests/coverage.settings.xml" --report-gh --results-directory "${{ runner.temp }}/test-results"
+      - name: Build the coverage report
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        shell: bash
+        run: |
+          dotnet tool restore
+          dotnet reportgenerator "-reports:${{ runner.temp }}/test-results/**/*.cobertura.xml" "-targetdir:${{ runner.temp }}/coverage-report" "-reporttypes:Html;MarkdownSummaryGithub;JsonSummary" "-assemblyfilters:+Chordly" "-filefilters:-*.g.cs"
+          # The Markdown summary has a row that only advertises a paid feature; leave it out.
+          grep -v "only available for sponsors" "${{ runner.temp }}/coverage-report/SummaryGithub.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the coverage minimum
+        if: ${{ success() && matrix.os == 'ubuntu-latest' }}
+        shell: bash
+        env:
+          # Hand-written code (generated code is left out of the report). Raise it when coverage rises; never lower it to get a build through.
+          MIN_LINE_COVERAGE: "95"
+        run: |
+          dotnet scripts/check-coverage.cs "${{ runner.temp }}/coverage-report/Summary.json"
+      - name: Upload the coverage report (open index.html)
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/coverage-report

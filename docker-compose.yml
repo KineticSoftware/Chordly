@@ -1,0 +1,70 @@
+# Runs the server as a long-lived container. Build the image once (and again after code changes):
+#   dotnet publish src/Chordly -t:PublishContainer
+# The two tokens are Docker secrets, read from files next to this file (neither is ever committed or put in the environment):
+#   .bot-token         the Discord bot token
+#   .mcp-http-token    the bearer token clients send (16 characters or more, for example from: openssl rand -hex 24)
+# Other settings are optional and come from a .env file (see .env.example). Then run:
+#   docker compose up -d
+# The server is then at http://127.0.0.1:8085/mcp and needs "Authorization: Bearer <contents of .mcp-http-token>".
+# The files must be readable by the container user (uid 1654): on Linux, chmod 444 them (or chown 1654 and chmod 400).
+# The compose project is named here so containers and volumes are called chordly whatever the folder is called.
+name: chordly
+
+services:
+  chordly:
+    image: chordly:latest
+    restart: unless-stopped
+    ports:
+      # Loopback only. Remove the 127.0.0.1 prefix to reach it from other machines (then a strong CHORDLY_HTTP_TOKEN matters even more).
+      - "127.0.0.1:8085:8085"
+    environment:
+      CHORDLY_DISCORD_TOKEN_FILE: /run/secrets/discord_token
+      CHORDLY_HTTP_TOKEN_FILE: /run/secrets/mcp_http_token
+      # Optional; empty values are ignored by the server.
+      CHORDLY_DISCORD_GUILD_ID: ${CHORDLY_DISCORD_GUILD_ID:-}
+      CHORDLY_BOT_APPLY_IDENTITY: ${CHORDLY_BOT_APPLY_IDENTITY:-}
+      CHORDLY_BOT_NICKNAME: ${CHORDLY_BOT_NICKNAME:-}
+      CHORDLY_BOT_BIO: ${CHORDLY_BOT_BIO:-}
+      CHORDLY_PRESENCE_ENABLED: ${CHORDLY_PRESENCE_ENABLED:-}
+      CHORDLY_PRESENCE_ACTIVITY: ${CHORDLY_PRESENCE_ACTIVITY:-}
+      CHORDLY_PRESENCE_HOLD_SECONDS: ${CHORDLY_PRESENCE_HOLD_SECONDS:-}
+      CHORDLY_COMMANDS_ENABLED: ${CHORDLY_COMMANDS_ENABLED:-}
+      # The writing voice comes from /app/persona.md in the image. Set to false to turn it off, or point the file setting at a mounted file.
+      CHORDLY_PERSONA_ENABLED: ${CHORDLY_PERSONA_ENABLED:-}
+      CHORDLY_PERSONA_FILE: ${CHORDLY_PERSONA_FILE:-}
+      # The read-only tool list at http://127.0.0.1:8085/tools is on by default; set to false to remove it.
+      CHORDLY_HTTP_TOOLS_PAGE: ${CHORDLY_HTTP_TOOLS_PAGE:-true}
+      CHORDLY_TOOL_GROUPS: ${CHORDLY_TOOL_GROUPS:-}
+      CHORDLY_READONLY: ${CHORDLY_READONLY:-}
+    secrets:
+      - discord_token
+      - mcp_http_token
+    volumes:
+      # Bot name and profile settings (identities.json) survive restarts here.
+      - chordly-data:/home/app
+      # To edit the voice without rebuilding the image, copy src/Chordly/persona.md next to this file and uncomment:
+      # - ./persona.md:/app/persona.md:ro
+    healthcheck:
+      # The image has no shell or curl, so the server binary probes itself.
+      test: ["CMD", "dotnet", "/app/Chordly.dll", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  discord_token:
+    file: ./.bot-token
+  mcp_http_token:
+    file: ./.mcp-http-token
+
+volumes:
+  chordly-data:
+    name: chordly-data

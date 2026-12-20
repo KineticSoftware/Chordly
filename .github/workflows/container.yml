@@ -1,0 +1,45 @@
+name: Container
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  container:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the container image (written to a file, nothing is pushed)
+        run: dotnet publish src/Chordly --configuration Release -t:PublishContainer -p:ContainerArchiveOutputPath=${{ runner.temp }}/chordly.tar.gz
+      - name: Load the image and run it once (no Discord connection needed)
+        run: |
+          docker load --input "${{ runner.temp }}/chordly.tar.gz"
+          tools=$(docker run --rm chordly:latest --print-tool-permissions | grep -c '"tool"')
+          echo "The image lists $tools tools"
+          test "$tools" -gt 0
+      # Third-party action, pinned to a commit (the v0.36.0 release, signed, made after the March 2026 compromise of older tags).
+      # --ignore-unfixed: only vulnerabilities that already have a fix can fail the build. Results go to the log only.
+      - name: Scan the image for known vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: chordly:latest
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table

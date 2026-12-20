@@ -1,0 +1,32 @@
+# Dependency updates arrive as pull requests that the normal CI checks run against (R-112).
+# NetCord is pinned to an exact beta version, and the API-coverage tests fail when an update changes
+# what the tools depend on, so a NetCord pull request is a prompt to read the release notes.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      netcord:
+        patterns:
+          - "NetCord*"
+      model-context-protocol:
+        patterns:
+          - "ModelContextProtocol*"
+      testing:
+        patterns:
+          - "xunit*"
+          - "Microsoft.Testing*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: monthly

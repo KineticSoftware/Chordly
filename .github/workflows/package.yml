@@ -1,0 +1,39 @@
+name: Package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  package:
+    name: Package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack the NuGet tool package (the same package dnx runs)
+        shell: bash
+        run: dotnet pack src/Chordly --configuration Release --output "${{ runner.temp }}/nupkgs"
+      - name: Run the package from the local folder (no Discord connection needed)
+        shell: bash
+        run: |
+          version="$(dotnet msbuild src/Chordly -getProperty:Version | tr -d '\r')"
+          dotnet tool exec Chordly --source "${{ runner.temp }}/nupkgs" --version "$version" --yes -- --print-tool-permissions | head -n 5
