@@ -8,8 +8,8 @@ send messages, manage channels and roles, and moderate a server. No Docker is re
 
 > Chordly is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Discord Inc.;
 > "Discord" is a trademark of Discord Inc. A bot that uses it must follow Discord's
-> [Developer Policy](https://discord.com/developers/docs/policies-and-agreements/developer-policy) and
-> [Developer Terms of Service](https://discord.com/developers/docs/policies-and-agreements/developer-terms-of-service).
+> [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and
+> [Developer Terms of Service](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service).
 
 > **Status: 0.1.0, an early release.** 70 tools cover the Discord REST API (docs/API-COVERAGE.md accounts for every operation; read, change and
 > delete are separate tools, so a client can ask for approval only on the destructive ones). It runs over stdio or
@@ -183,6 +183,19 @@ Adding `--include-optional` also asks for the permissions some tools use only in
 
 - **Message Content intent:** to read what other people wrote, enable "Message Content Intent" on the Bot page of the Developer Portal. Without it Discord blanks the text, embeds and attachments of other people's messages, and the message tools add a notice saying so.
 - **Rate limits:** the library waits out Discord's rate limits and retries. Each tool call is limited to `Discord__ToolCallTimeoutSeconds` seconds (default 120, 0 turns the limit off); if it is reached the call returns a retryable error instead of hanging.
+
+## Using it within Discord's Developer Policy
+
+You run Chordly with your own bot, so the bot's owner is responsible for following [Discord's Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy). The rules most relevant here:
+
+- **Do not use message content to train AI models.** The policy forbids it without Discord's express permission. Chordly passes messages to your MCP client so it can answer you; do not use a client, plugin or workflow that trains or fine-tunes a model on them.
+- **Use the data only for what the bot does.** Do not mine or scrape servers, profile users, or pass what you read to data brokers, advertisers or anyone who monetises it.
+- **Contact people only with their permission.** Direct messages (`send_private_message`) must relate to what the bot is for; do not send unsolicited or promotional messages, or contact people outside Discord with data from the API.
+- **Do not inflate activity.** Do not automate messages to keep a server looking active or to pad membership.
+- **Respect Discord's safety features.** The bot must accept being blocked or removed, and members' privacy settings (for example direct messages that are turned off) are not to be worked around.
+- **Give people a way to report problems** with your bot, and act on the reports.
+
+This is a summary, not legal advice; the policy and the Developer Terms of Service are what count, and they can change.
 
 ## What the console shows
 
