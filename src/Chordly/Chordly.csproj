@@ -12,7 +12,7 @@
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
   </PropertyGroup>
 
-  <!-- NuGet tool package for dnx. Build it with "dotnet pack src/Chordly"; the README shows how to run it from a local folder.
+  <!-- NuGet tool package for dnx. Build it with "dotnet pack src/Chordly"; docs/INSTALL.md shows how to run it from a local folder.
        Framework-dependent (one small package that runs wherever dnx runs). -->
   <PropertyGroup>
     <IsPackable>true</IsPackable>

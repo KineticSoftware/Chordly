@@ -21,4 +21,4 @@ Problems in Discord itself, in NetCord or in the MCP client belong to those proj
 
 ## Running it safely
 
-The README explains the settings that matter: give the bot only the permissions its tools need (never Administrator), keep the HTTP transport on loopback or protect it with `CHORDLY_HTTP_TOKEN`, keep token files out of version control, and use `CHORDLY_READONLY=true` or `CHORDLY_TOOL_GROUPS` to offer fewer tools.
+The guides explain the settings that matter ([CONFIGURATION.md](docs/CONFIGURATION.md), [HTTP-SERVER.md](docs/HTTP-SERVER.md) and [DISCORD-SETUP.md](docs/DISCORD-SETUP.md)): give the bot only the permissions its tools need (never Administrator), keep the HTTP transport on loopback or protect it with `CHORDLY_HTTP_TOKEN`, keep token files out of version control, and use `CHORDLY_READONLY=true` or `CHORDLY_TOOL_GROUPS` to offer fewer tools.

@@ -113,10 +113,10 @@ public partial class CommandLineSettingsTests
     }
 
     [Fact]
-    public void The_readme_documents_every_setting()
+    public void The_configuration_guide_documents_every_setting()
     {
-        var readme = File.ReadAllText(RepoRoot.File("README.md"));
-        Assert.All(CommandLineSettings.Known, v => Assert.Contains(v, readme, StringComparison.Ordinal));
+        var guide = File.ReadAllText(RepoRoot.File("docs", "CONFIGURATION.md"));
+        Assert.All(CommandLineSettings.Known, v => Assert.Contains(v, guide, StringComparison.Ordinal));
     }
 
     [GeneratedRegex("\"(CHORDLY_[A-Z0-9_]+)\"")]

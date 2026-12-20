@@ -84,7 +84,7 @@ A single project (YAGNI). Split a core library only if a second host appears.
 - http: stateless `WithHttpTransport`, `MapMcp`, Kestrel on `http://127.0.0.1:8085` by default; `/healthz` and the read-only `/tools` page need no token; the HTTP guard checks Host and Origin and requires a bearer token on any non-loopback bind.
 - Both: `AddDiscordRest()` plus `ChordlyOptions` (validated at start-up); tools come from `WithToolsFromAssembly()` behind the tool filter, the per-call log, the presence activity and a per-call time limit.
 
-**Configuration** is environment variables mapped onto the `Discord` configuration section. The full list is in the [README](README.md); a secret can come from a file (`CHORDLY_DISCORD_TOKEN_FILE`, `CHORDLY_HTTP_TOKEN_FILE`). The token is never logged.
+**Configuration** is environment variables mapped onto the `Discord` configuration section. The full list is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md); a secret can come from a file (`CHORDLY_DISCORD_TOKEN_FILE`, `CHORDLY_HTTP_TOKEN_FILE`). The token is never logged.
 
 **Start-up self-check:** parse the token, then `GET /users/@me` once; a failure prints an actionable message to stderr and exits non-zero.
 

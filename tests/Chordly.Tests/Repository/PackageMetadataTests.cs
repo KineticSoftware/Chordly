@@ -85,8 +85,8 @@ public class PackageMetadataTests
         Assert.True(token.GetProperty("isRequired").GetBoolean());
         Assert.True(token.GetProperty("isSecret").GetBoolean());
 
-        var readme = File.ReadAllText(RepoRoot.File("README.md"));
-        Assert.All(variables, v => Assert.Contains(v.GetProperty("name").GetString()!, readme, StringComparison.Ordinal));
+        var guide = File.ReadAllText(RepoRoot.File("docs", "CONFIGURATION.md"));
+        Assert.All(variables, v => Assert.Contains(v.GetProperty("name").GetString()!, guide, StringComparison.Ordinal));
         Assert.All(variables, v => Assert.False(string.IsNullOrWhiteSpace(v.GetProperty("description").GetString())));
     }
 
