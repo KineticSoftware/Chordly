@@ -14,7 +14,7 @@ public class BuildInfoTests
     [Fact]
     public void The_build_knows_its_version_and_commit()
     {
-        Assert.StartsWith("0.1.0", BuildInfo.Version, StringComparison.Ordinal);
+        Assert.StartsWith("0.1.1", BuildInfo.Version, StringComparison.Ordinal);
         Assert.DoesNotContain('+', BuildInfo.Version);
         Assert.NotEmpty(BuildInfo.Commit);
         Assert.Equal($"Chordly {BuildInfo.Version} (commit {BuildInfo.Commit})", BuildInfo.Text);

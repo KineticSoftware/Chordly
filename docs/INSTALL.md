@@ -54,7 +54,7 @@ Pack it and run it from a local folder:
 
 ```powershell
 dotnet pack src/Chordly --output C:\nupkgs
-claude mcp add discord -- dnx Chordly --source C:\nupkgs --version 0.1.0 --yes
+claude mcp add discord -- dnx Chordly --source C:\nupkgs --version 0.1.1 --yes
 ```
 
 NuGet keeps an unpacked copy of every version it has run. If you change the code and pack the same version again, `dnx` still runs the old copy. The same goes for a local pack of a version that is also on nuget.org. The cached copy wins until you delete it.
@@ -62,10 +62,10 @@ NuGet keeps an unpacked copy of every version it has run. If you change the code
 You have two ways around that. Pack a new version each time:
 
 ```powershell
-dotnet pack src/Chordly --output C:\nupkgs -p:Version=0.1.1-dev1
+dotnet pack src/Chordly --output C:\nupkgs -p:Version=0.1.2-dev1
 ```
 
-Then pass `--version 0.1.1-dev1`. Or stop the server and delete `%USERPROFILE%\.nuget\packages\chordly\0.1.0`.
+Then pass `--version 0.1.2-dev1`. Or stop the server and delete `%USERPROFILE%\.nuget\packages\chordly\0.1.1`.
 
 ## Launch options
 
