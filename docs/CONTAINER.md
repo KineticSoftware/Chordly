@@ -6,6 +6,16 @@ The image is built with the .NET SDK's own container support, so there is no Doc
 dotnet publish src/Chordly -t:PublishContainer
 ```
 
+## Or pull the published image
+
+Each release is also pushed to GitHub's container registry. This is the image from version 0.1.1 on:
+
+```powershell
+docker pull ghcr.io/kineticsoftware/chordly:latest
+```
+
+Use `ghcr.io/kineticsoftware/chordly:0.1.1` to pin a version. The compose file uses the image `chordly:latest`, so either build that image yourself as above or change the `image:` line to the registry name.
+
 ## Set up the secrets
 
 Make two files next to `docker-compose.yml`. Git ignores both.

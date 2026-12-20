@@ -56,4 +56,19 @@ public partial class WorkflowHardeningTests
             Assert.DoesNotContain("nuget push", text, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void Only_the_release_workflow_pushes_the_image_and_only_its_image_job_may_write_packages()
+    {
+        var release = File.ReadAllText(RepoRoot.File(".github", "workflows", "release.yml"));
+
+        Assert.Contains("-p:ContainerRegistry=ghcr.io", release, StringComparison.Ordinal);
+        Assert.Equal(1, release.Split("packages: write", StringSplitOptions.None).Length - 1);
+        foreach (var workflow in Workflows.Where(w => Path.GetFileName(w) != "release.yml"))
+        {
+            var text = File.ReadAllText(workflow);
+            Assert.DoesNotContain("packages: write", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("ContainerRegistry", text, StringComparison.Ordinal);
+        }
+    }
 }
