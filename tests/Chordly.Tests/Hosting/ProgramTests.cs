@@ -1,0 +1,266 @@
+using System.Diagnostics;
+using System.Net.Sockets;
+using System.Net;
+using Chordly.Tests.Support;
+
+namespace Chordly.Tests.Hosting;
+
+/// <summary>
+/// Runs the real server binary as a child process, which is the only way to run <c>Program.cs</c>. The coverage run follows the
+/// child processes, so these also count towards its figure. No test here contacts Discord: the start-up check is skipped and the
+/// presence is off.
+/// </summary>
+public class ProgramTests
+{
+    private static ProcessStartInfo Start(string[] args, Action<IDictionary<string, string?>>? environment = null, bool stdin = false)
+    {
+        ProcessStartInfo start = new("dotnet") { RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = stdin, UseShellExecute = false };
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Chordly.dll"));
+        foreach (var arg in args)
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        foreach (var name in start.Environment.Keys.Where(k => k.StartsWith("DISCORD_", StringComparison.OrdinalIgnoreCase) || k.StartsWith("MCP_", StringComparison.OrdinalIgnoreCase)).ToList())
+        {
+            start.Environment.Remove(name);
+        }
+
+        start.Environment["CHORDLY_DISCORD_TOKEN"] = FakeDiscordHandler.Token;
+        start.Environment["CHORDLY_PRESENCE_ENABLED"] = "false";
+        environment?.Invoke(start.Environment);
+        return start;
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(string[] args, Action<IDictionary<string, string?>>? environment = null)
+    {
+        using var process = Process.Start(Start(args, environment))!;
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            await process.WaitForExitAsync(timeout.Token);
+            return (process.ExitCode, await output, await error);
+        }
+        finally
+        {
+            KillIfRunning(process);
+        }
+    }
+
+    /// <summary>Ends a child that is still running, so a failed or timed-out test never leaves a server behind.</summary>
+    private static void KillIfRunning(Process process)
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+        }
+    }
+
+    [Fact]
+    public async Task The_permission_dump_prints_json_and_exits()
+    {
+        var (exit, output, _) = await RunAsync(["--print-tool-permissions"]);
+
+        Assert.Equal(0, exit);
+        using var json = System.Text.Json.JsonDocument.Parse(output);
+        Assert.Equal(ExpectedTools.Count, json.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task The_invite_flag_prints_an_invite_link_for_the_token_and_exits()
+    {
+        var (exit, output, _) = await RunAsync(["--print-invite"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_health_check_flag_fails_when_nothing_is_listening()
+    {
+        var (exit, _, error) = await RunAsync(["--healthcheck", "--url", $"http://127.0.0.1:{FreePort()}"]);
+
+        Assert.NotEqual(0, exit);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public async Task An_unreadable_secret_file_or_an_unknown_transport_exits_with_a_message_and_code_2()
+    {
+        var (secretExit, _, secretError) = await RunAsync([], env => env["CHORDLY_DISCORD_TOKEN_FILE"] = Path.Combine(Path.GetTempPath(), "no-such-secret-" + Guid.NewGuid().ToString("N")));
+        var (transportExit, _, transportError) = await RunAsync(["--transport", "carrier-pigeon"]);
+
+        Assert.Equal(2, secretExit);
+        Assert.Contains("ERROR:", secretError, StringComparison.Ordinal);
+        Assert.Equal(2, transportExit);
+        Assert.Contains("Unknown transport", transportError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_http_server_open_to_the_network_without_a_token_refuses_to_start()
+    {
+        var (exit, _, error) = await RunAsync(["--transport", "http", "--url", $"http://0.0.0.0:{FreePort()}", "--no-startup-check"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_token_that_is_not_a_bot_token_exits_with_a_message()
+    {
+        var (exit, _, error) = await RunAsync(["--transport", "stdio"], env => env["CHORDLY_DISCORD_TOKEN"] = "not a token");
+
+        Assert.NotEqual(0, exit);
+        Assert.Contains("ERROR:", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stdio_server_starts_without_contacting_discord_and_stops_when_its_input_closes()
+    {
+        using var process = Process.Start(Start(["--transport", "stdio", "--no-startup-check"], stdin: true))!;
+        try
+        {
+            var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            _ = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+            process.StandardInput.Close();
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            await process.WaitForExitAsync(timeout.Token);
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.DoesNotContain("ERROR", await error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            KillIfRunning(process);
+        }
+    }
+
+    [Fact]
+    public async Task An_http_server_answers_health_and_tools_requests_and_refuses_the_wrong_caller()
+    {
+        var (process, http) = await StartHttpServerAsync(new string('k', 40));
+        try
+        {
+            var health = await http.GetAsync("/healthz", TestContext.Current.CancellationToken);
+            var tools = await http.GetAsync("/tools", TestContext.Current.CancellationToken);
+            var noToken = await http.PostAsync("/mcp", new StringContent("{}"), TestContext.Current.CancellationToken);
+            using HttpRequestMessage wrongHost = new(HttpMethod.Get, "/tools");
+            wrongHost.Headers.Host = "evil.example";
+            var refused = await http.SendAsync(wrongHost, TestContext.Current.CancellationToken);
+
+            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, tools.StatusCode);
+            Assert.Contains($"{ExpectedTools.Count} tools", await tools.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.Unauthorized, noToken.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        }
+        finally
+        {
+            http.Dispose();
+            await StopAsync(process);
+            process.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Starts the HTTP server on a free port. The port is given up before the server binds it, so another program could take it in
+    /// between; if the server then fails to start, the whole attempt is repeated on a new port.
+    /// </summary>
+    private static async Task<(Process Process, HttpClient Http)> StartHttpServerAsync(string token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var port = FreePort();
+            var process = Process.Start(Start(["--transport", "http", "--url", $"http://127.0.0.1:{port}", "--no-startup-check"], env => env["CHORDLY_HTTP_TOKEN"] = token))!;
+            _ = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            HttpClient http = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+            try
+            {
+                if (await WaitUntilUpAsync(http, process) || attempt == 3)
+                {
+                    Assert.True(!process.HasExited, "The server exited before it started listening.");
+                    return (process, http);
+                }
+            }
+            catch
+            {
+                http.Dispose();
+                KillIfRunning(process);
+                process.Dispose();
+                throw;
+            }
+
+            http.Dispose();
+            process.Dispose();
+        }
+    }
+
+    private static int FreePort()
+    {
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task<bool> WaitUntilUpAsync(HttpClient http, Process process)
+    {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        while (!process.HasExited)
+        {
+            try
+            {
+                if ((await http.GetAsync("/healthz", timeout.Token)).IsSuccessStatusCode)
+                {
+                    return true;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // Not listening yet.
+            }
+
+            await Task.Delay(500, timeout.Token);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Asks the server to shut down so it can write its coverage data (a killed process loses it). Windows has no way to send the
+    /// signal to a child without a console of its own, so there the process is simply ended.
+    /// </summary>
+    private static async Task StopAsync(Process process)
+    {
+        if (process.HasExited)
+        {
+            return;
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            using var kill = Process.Start(new ProcessStartInfo("kill", ["-TERM", process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)]) { UseShellExecute = false });
+            await kill!.WaitForExitAsync();
+            using CancellationTokenSource grace = new(TimeSpan.FromSeconds(30));
+            try
+            {
+                await process.WaitForExitAsync(grace.Token);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                // Did not stop in time: fall through and end it.
+            }
+        }
+
+        process.Kill(entireProcessTree: true);
+        await process.WaitForExitAsync();
+    }
+}
