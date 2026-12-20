@@ -11,7 +11,7 @@ send messages, manage channels and roles, and moderate a server. No Docker is re
 > [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and
 > [Developer Terms of Service](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service).
 
-> **Status: 0.1.0, an early release.** 70 tools cover the Discord REST API (docs/API-COVERAGE.md accounts for every operation; read, change and
+> **Status: 0.1.0, the first release is being prepared.** 70 tools cover the Discord REST API (docs/API-COVERAGE.md accounts for every operation; read, change and
 > delete are separate tools, so a client can ask for approval only on the destructive ones). It runs over stdio or
 > HTTP, in a container or as a `dnx` tool, and the tools are listed at `/tools`. The map of tools to NetCord methods is in
 > [docs/TOOLS.md](docs/TOOLS.md). MCP resources and subscriptions for incoming messages are parked (the server is
@@ -47,7 +47,7 @@ dotnet run --project src/Chordly -- --transport http
 claude mcp add discord --transport http http://127.0.0.1:8085/mcp
 ```
 
-**As a package with `dnx`** (.NET 10; no clone or build of the source needed):
+**As a package with `dnx`** (.NET 10; no clone or build of the source needed). The package is published with the first release; until then, pack it yourself as shown further down:
 
 ```powershell
 claude mcp add discord -- dnx Chordly --yes

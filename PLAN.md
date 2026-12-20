@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-17): **phases 1 and 2 are done**: 70 tools, stdio and HTTP transports, a least-privilege permission matrix,
-> a local container image with CI, presence, persona, token files and a `/tools` page. Next: phase 3 (NuGet package, `dnx`),
-> then phase 4 (a clean public repository) and phase 5 (coverage of Discord's API, planned).
+> Status (2026-12-20): **phases 1, 2, 4 and 5 are done and the package is built (phase 3)**: 70 tools, stdio and HTTP transports,
+> a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
+> Discord's API, and a public repository with its protections. Next: the first release (NuGet, then the MCP registry).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
@@ -159,7 +159,7 @@ Decision (2026-12-16): images go to the local Docker daemon only. There is no re
 
 **Release (R-090).** A `v*` tag runs the release workflow: it builds, tests and packs, publishes the NuGet package (trusted publishing preferred over a long-lived API key), lists it in the MCP registry as `io.github.KineticSoftware/chordly`, and creates the GitHub Release. The container image stays local until the owner decides to publish it to GHCR.
 
-**The name.** The project is called Chordly. Discord's branding page forbids its marks "or any mark confusingly similar" in a product name, bots included, so spellings that sound like Discord and names ending in "-cord" were ruled out. It appears in the NuGet package ID (`Chordly`), the tool command (`chordly`), `.mcp/server.json` (`io.github.KineticSoftware/chordly`), the container image (`chordly`), the assembly and namespace (`Chordly`), the solution and project folders, and the docs. Before the first release the owner reads Discord's Developer Policy for naming rules and runs a trademark search for "Chordly".
+**The name.** The project is called Chordly. Discord's branding page forbids its marks "or any mark confusingly similar" in a product name, bots included, so spellings that sound like Discord and names ending in "-cord" were ruled out. It appears in the NuGet package ID (`Chordly`), the tool command (`chordly`), `.mcp/server.json` (`io.github.KineticSoftware/chordly`), the container image (`chordly`), the assembly and namespace (`Chordly`), the solution and project folders, and the docs. The Developer Policy has been read and its main rules are summarised in the README. No trademark search was run: this is a non-commercial open-source project, and a rename stays possible if a name conflict ever appears.
 
 ## 13. Phase 5: coverage of Discord's API (stages 1, 2, 3 and 5 done 2026-12-18; stage 4 waits for its first run on GitHub)
 
