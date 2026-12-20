@@ -1,2 +1,179 @@
-// The entry point is added with the hosting.
-return 0;
+using Chordly.Access;
+using Chordly.Common;
+using Chordly.Hosting.Http;
+using Chordly.Hosting.Logging;
+using Chordly.Hosting.Settings;
+using Chordly.Hosting;
+using Chordly.Identity;
+using Chordly.Invites;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol;
+using NetCord.Rest;
+
+if (BuildInfo.IsRequested(args))
+{
+    Console.Out.WriteLine(BuildInfo.Text);
+    return 0;
+}
+
+if (PermissionDump.IsRequested(args))
+{
+    return PermissionDump.Run(Console.Out);
+}
+
+if (HealthCheck.IsRequested(args))
+{
+    return await HealthCheck.RunAsync(args, Environment.GetEnvironmentVariable, Console.Error);
+}
+
+if (InviteCommand.IsRequested(args))
+{
+    return InviteCommand.Run(args, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+}
+
+if (SecretFiles.Problem(Environment.GetEnvironmentVariable) is { } secretProblem)
+{
+    await Console.Error.WriteLineAsync($"ERROR: {secretProblem}");
+    return 2;
+}
+
+LaunchOptions launch;
+try
+{
+    launch = LaunchOptions.Parse(args, Environment.GetEnvironmentVariable);
+}
+catch (ArgumentException ex)
+{
+    await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+    return 2;
+}
+
+return launch.Transport == TransportKind.Http
+    ? await RunHttpAsync(args, launch)
+    : await RunStdioAsync(args, launch);
+
+static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch)
+{
+    var builder = Host.CreateApplicationBuilder(args);
+    builder.Configuration.AddDiscordEnvironmentAliases().AddDiscordLogDefaults();
+
+    // stdout carries the MCP protocol; every log line must go to stderr.
+    builder.Logging.AddDiscordConsole(toStandardError: true);
+
+    builder.Services.AddChordlyCore();
+    builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Stdio, Console.Error);
+    builder.Services
+        .AddMcpServer(options => options.ServerInstructions = ServiceCollectionExtensions.InstructionsFor(builder.Configuration))
+        .WithStdioServerTransport()
+        .WithDiscordTools();
+
+    using var host = builder.Build();
+    return await VerifyAndRunAsync(host, launch, () => host.RunAsync());
+}
+
+static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch)
+{
+    var builder = WebApplication.CreateBuilder(args);
+    builder.Configuration.AddDiscordEnvironmentAliases().AddDiscordLogDefaults();
+    builder.Logging.AddDiscordConsole(toStandardError: false);
+    builder.WebHost.UseUrls(launch.HttpUrl);
+
+    builder.Services.AddChordlyCore();
+    builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Http, Console.Error);
+    builder.Services
+        .AddMcpServer(options => options.ServerInstructions = ServiceCollectionExtensions.InstructionsFor(builder.Configuration))
+        .WithHttpTransport(options => options.Stateless = true)
+        .WithDiscordTools();
+
+    await using var app = builder.Build();
+
+    // Reading the options runs their validation; report a bad setting as a message, not as a crash.
+    HttpAccessOptions access;
+    try
+    {
+        access = app.Services.GetRequiredService<IOptions<ChordlyOptions>>().Value.Http;
+    }
+    catch (OptionsValidationException ex)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {string.Join(' ', ex.Failures)}");
+        return 1;
+    }
+
+    if (HttpGuard.StartupProblem(launch.HttpUrl, access.Token) is { } problem)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {problem}");
+        return 2;
+    }
+
+    var guard = new HttpGuard(launch.HttpUrl, access);
+    app.Use(async (context, next) =>
+    {
+        var request = context.Request;
+        if (guard.Check(request.Path.Value ?? string.Empty, request.Headers.Host, request.Headers.Origin, request.Headers.Authorization) is var status and not 0)
+        {
+            HttpGuardLog.Refused(app.Logger, request.Method, request.Path.Value, context.Connection.RemoteIpAddress?.ToString(), status);
+            context.Response.StatusCode = status;
+            if (status == StatusCodes.Status401Unauthorized)
+            {
+                context.Response.Headers.WWWAuthenticate = "Bearer";
+            }
+
+            return;
+        }
+
+        await next(context);
+    });
+    app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
+    if (access.ToolsPage)
+    {
+        // Built from the registered tools on first use, then kept: the tool set does not change while the server runs.
+        var toolsPage = new Lazy<string>(() => ToolsPage.Render(app.Services.GetServices<ModelContextProtocol.Server.McpServerTool>(), app.Services.GetRequiredService<ToolFilter>()));
+        app.MapGet(ToolsPage.Path, (HttpContext context) =>
+        {
+            context.Response.Headers.ContentSecurityPolicy = ToolsPage.ContentSecurityPolicy;
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Content(toolsPage.Value, "text/html; charset=utf-8");
+        });
+    }
+
+    app.MapMcp("/mcp");
+    return await VerifyAndRunAsync(app, launch, () => app.RunAsync());
+}
+
+static async Task<int> VerifyAndRunAsync(IHost host, LaunchOptions launch, Func<Task> run)
+{
+    try
+    {
+        // Resolve eagerly so a missing or malformed token fails here with a readable message.
+        var options = host.Services.GetRequiredService<IOptions<ChordlyOptions>>().Value;
+        var rest = host.Services.GetRequiredService<RestClient>();
+        if (!launch.SkipStartupCheck)
+        {
+            if (!await new StartupCheck(rest, Console.Error).RunAsync(CancellationToken.None))
+            {
+                return 1;
+            }
+
+            if (options.Identity.ApplyOnStartup && SnowflakeParser.TryParse(options.DefaultGuildId, out var guildId))
+            {
+                await new IdentityApplier(rest, host.Services.GetRequiredService<IdentityStore>(), Console.Error).ApplyAsync(guildId, options.Identity, CancellationToken.None);
+            }
+
+            await StartupSummary.LogAsync(host.Services, launch, CancellationToken.None);
+        }
+    }
+    catch (OptionsValidationException ex)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {string.Join(' ', ex.Failures)}");
+        return 1;
+    }
+    catch (ArgumentException ex)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: CHORDLY_DISCORD_TOKEN is not a valid bot token ({ex.Message}). Remove quotes and surrounding spaces.");
+        return 1;
+    }
+
+    await run();
+    return 0;
+}
