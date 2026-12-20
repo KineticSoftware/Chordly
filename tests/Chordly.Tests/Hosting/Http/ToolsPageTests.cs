@@ -25,6 +25,17 @@ public class ToolsPageTests
         Assert.Contains($"{ExpectedTools.Count} tools in ", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_heading_shows_the_version_in_a_chip_with_the_commit_as_its_tooltip()
+    {
+        var (html, _) = await RenderAsync();
+
+        Assert.Contains(
+            $"<h1>Discord MCP tools <span class=\"chip\" title=\"commit {Chordly.Hosting.BuildInfo.Commit}\">v{Chordly.Hosting.BuildInfo.Version}</span></h1>",
+            html,
+            StringComparison.Ordinal);
+    }
+
     /// <summary>The part of the page for one area: from its heading to the next area's.</summary>
     private static string Area(string html, string area)
     {

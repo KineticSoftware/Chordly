@@ -53,7 +53,7 @@ internal static class ToolsPage
             .OrderBy(g => g.Key == "Other" ? int.MaxValue : IndexOf(g.Key))
             .ToList();
 
-        html.Append("<h1>Discord MCP tools</h1><p class=\"lead\">")
+        html.Append("<h1>Discord MCP tools <span class=\"chip\" title=\"commit ").Append(Encode(BuildInfo.Commit)).Append("\">v").Append(Encode(BuildInfo.Version)).Append("</span></h1><p class=\"lead\">")
             .Append(Num(offered.Count)).Append(" tools in ").Append(Num(areas.Count)).Append(" areas: ")
             .Append(Num(counts["read"])).Append(" read, ")
             .Append(Num(counts["write"])).Append(" write, ")
@@ -234,13 +234,13 @@ internal static class ToolsPage
     private static string Id(string value) => string.Concat(value.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-'));
 
     private const string Style =
-        ":root{color-scheme:light dark;--bg:#fff;--fg:#1c1e21;--muted:#5b6370;--line:#d9dde3;--card:#f6f7f9;--read:#1a7f4b;--write:#a15c00;--destructive:#b3261e}" +
-        "@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--muted:#9aa3af;--line:#2e333b;--card:#1b1e23;--read:#4cc38a;--write:#e0a040;--destructive:#ff7b72}}" +
+        ":root{color-scheme:light dark;--bg:#fff;--fg:#1c1e21;--muted:#5b6370;--line:#d9dde3;--card:#f6f7f9;--read:#1a7f4b;--write:#a15c00;--destructive:#b3261e;--chip:#e4eefc;--chipfg:#174ea6}" +
+        "@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e6e8eb;--muted:#9aa3af;--line:#2e333b;--card:#1b1e23;--read:#4cc38a;--write:#e0a040;--destructive:#ff7b72;--chip:#1f3358;--chipfg:#a8c7fa}}" +
         "body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}main{max-width:62rem;margin:0 auto;padding:1.5rem 1rem 4rem}" +
         "h1{margin:.2rem 0}h2{margin:2.2rem 0 .2rem;padding-top:.5rem;border-top:1px solid var(--line)}h3{margin:1.1rem 0 .2rem;font-size:1.05rem}h4{margin:0 0 .25rem;font-size:1.05rem}.blurb{font-size:.85rem;font-weight:400;color:var(--muted)}.count{font-weight:400;color:var(--muted)}" +
         ".lead,.note,.none,.perms{color:var(--muted)}.note{border-left:3px solid var(--write);padding-left:.6rem}nav a{margin-right:.8rem;white-space:nowrap}a{color:inherit}" +
         ".tool{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;margin:.6rem 0}.tool p{margin:.3rem 0}.title{color:var(--muted);font-weight:400}" +
         "h3.read{color:var(--read)}h3.write{color:var(--write)}h3.destructive{color:var(--destructive)}" +
         "table{border-collapse:collapse;width:100%;margin-top:.4rem}th,td{text-align:left;vertical-align:top;border-top:1px solid var(--line);padding:.3rem .5rem}th{color:var(--muted);font-weight:600}" +
-        ".req{color:var(--destructive);font-size:.75rem}.default{color:var(--muted)}code{font:13px ui-monospace,monospace}";
+        ".chip{display:inline-block;vertical-align:middle;margin-left:.5rem;padding:.1rem .65rem;border-radius:999px;background:var(--chip);color:var(--chipfg);font-size:.8rem;font-weight:600;line-height:1.5}.req{color:var(--destructive);font-size:.75rem}.default{color:var(--muted)}code{font:13px ui-monospace,monospace}";
 }
