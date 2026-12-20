@@ -1,20 +1,26 @@
 # Running in a container
 
-The image is built with the .NET SDK's own container support, so there is no Dockerfile. It uses the small "chiseled" ASP.NET base image, which has no shell. It runs as a non-root user and serves HTTP on port 8085. It goes to your local Docker. Nothing is pushed anywhere.
+The image is built with the .NET SDK's own container support, so there is no Dockerfile. It uses the small "chiseled" ASP.NET base image, which has no shell. It runs as a non-root user and serves HTTP on port 8085.
 
-```powershell
-dotnet publish src/Chordly -t:PublishContainer
-```
+## Get the image
 
-## Or pull the published image
-
-Each release is also pushed to GitHub's container registry. This is the image from version 0.1.1 on:
+Each release is pushed to GitHub's container registry, from version 0.1.1 on. The compose file below uses it, so `docker compose up -d` pulls it for you. To fetch it by hand:
 
 ```powershell
 docker pull ghcr.io/kineticsoftware/chordly:latest
 ```
 
-Use `ghcr.io/kineticsoftware/chordly:0.1.1` to pin a version. The compose file uses the image `chordly:latest`, so either build that image yourself as above or change the `image:` line to the registry name.
+Use `ghcr.io/kineticsoftware/chordly:0.1.1` to pin a version. To update later, run `docker compose pull`, then `docker compose up -d`.
+
+## Or build it yourself
+
+This builds the image into your local Docker. Nothing is pushed anywhere.
+
+```powershell
+dotnet publish src/Chordly -t:PublishContainer
+```
+
+Then tell compose to use your build by setting `CHORDLY_IMAGE=chordly:latest` in `.env` or in your shell.
 
 ## Set up the secrets
 
@@ -55,8 +61,10 @@ After a code change, build the image again and run `docker compose up -d`.
 ## Without compose
 
 ```powershell
-docker run -d -p 127.0.0.1:8085:8085 -e CHORDLY_DISCORD_TOKEN_FILE=/run/secrets/discord_token -e CHORDLY_HTTP_TOKEN_FILE=/run/secrets/mcp_http_token -v ${PWD}/.bot-token:/run/secrets/discord_token:ro -v ${PWD}/.mcp-http-token:/run/secrets/mcp_http_token:ro -v chordly-data:/home/app chordly
+docker run -d -p 127.0.0.1:8085:8085 -e CHORDLY_DISCORD_TOKEN_FILE=/run/secrets/discord_token -e CHORDLY_HTTP_TOKEN_FILE=/run/secrets/mcp_http_token -v ${PWD}/.bot-token:/run/secrets/discord_token:ro -v ${PWD}/.mcp-http-token:/run/secrets/mcp_http_token:ro -v chordly-data:/home/app ghcr.io/kineticsoftware/chordly:latest
 ```
+
+If you built the image yourself, use `chordly` as the image name at the end of that command.
 
 You can pass `-e CHORDLY_DISCORD_TOKEN=... -e CHORDLY_HTTP_TOKEN=...` instead of the token files.
 

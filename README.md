@@ -12,7 +12,7 @@ It is written for .NET 10 with [NetCord](https://netcord.dev) (REST only) and th
 - **70 tools** that cover the Discord REST API. [API-COVERAGE.md](https://github.com/KineticSoftware/Chordly/blob/main/docs/API-COVERAGE.md) accounts for every operation.
 - **Read, change and delete are separate tools.** A client can ask for approval only on the destructive ones.
 - **Least-privilege permissions.** The bot never needs Administrator. Every tool lists the permissions it uses.
-- **Two ways to connect:** stdio, or HTTP. It runs as a `dnx` tool or in a container.
+- **Two ways to connect:** stdio, or HTTP. It runs as a `dnx` tool or as a container image from `ghcr.io`.
 - **A tool list in your browser** at `/tools` when the HTTP server is running.
 
 Status: this is version 0.1.1. MCP resources and subscriptions for incoming messages are parked, because the server is REST only.
