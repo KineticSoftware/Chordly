@@ -12,7 +12,7 @@ dotnet test --solution Chordly.slnx
 dotnet format Chordly.slnx
 ```
 
-The build treats warnings as errors. Tests run the real tools against a fake Discord HTTP layer (`tests/Chordly.Tests/Support`), so a new tool or option needs a test there. Run `dotnet format Chordly.slnx --verify-no-changes` before you push; CI checks it.
+The build treats warnings as errors. Tests run the real tools against a fake Discord HTTP layer (`tests/Chordly.Tests/Support`), so a new tool or option needs a test there. They need no token or network. A few also run the built server as a child process (command-line flags, stdio, an HTTP server on a free port) with the start-up check skipped. Run `dotnet format Chordly.slnx --verify-no-changes` before you push; CI checks it.
 
 ## How the code is laid out
 
@@ -25,6 +25,27 @@ The source is organised by domain. Each tool group (`Channels`, `Messages`, `Mem
 - **Tool names, groups and the map to NetCord methods** are listed in `docs/TOOLS.md`; `docs/API-COVERAGE.md` accounts for every Discord API operation. Adding or changing a tool means updating these.
 - **Coverage** of hand-written code must stay at or above the minimum in `.github/workflows/test.yml`. Raise the minimum when coverage rises; never lower it to get a build through.
 
+## Coverage
+
+`dotnet test` can measure how much of the code the tests run, with no paid tool. Add these options:
+
+- `--coverage`
+- `--coverage-output-format cobertura`
+- `--coverage-settings <full path of tests/coverage.settings.xml>`
+
+The settings leave out code the compiler generates, so the figure counts hand-written code only. The coverage run includes the child processes mentioned above.
+
+Then turn the result into a browsable report with the pinned local tool, ReportGenerator:
+
+```powershell
+dotnet test --solution Chordly.slnx --coverage --coverage-output-format cobertura --coverage-settings (Resolve-Path tests\coverage.settings.xml) --results-directory .\TestResults
+dotnet tool restore
+dotnet reportgenerator "-reports:.\TestResults\**\*.cobertura.xml" "-targetdir:.\TestResults\report" "-reporttypes:Html" "-assemblyfilters:+Chordly" "-filefilters:-*.g.cs"
+```
+
+Open `TestResults\report\index.html`.
+
+In GitHub Actions the `Test` workflow does the same on every pull request. The run page shows a per-test summary (the testing platform's GitHub reporter, `--report-gh`, which also annotates failures) and the coverage summary. The HTML report is attached to the run as the `coverage-report` artifact. The workflow fails if line coverage of hand-written code on Linux drops below 95%.
 ## Style
 
 - Keep per-call code allocation-free where it is sensible: spans, pooled `StringBuilder`s, `SearchValues`, `FrozenDictionary`, source-generated JSON, regex and logging; no LINQ, closures or throwaway strings on paths that run on every call. Say in the pull request what you avoided.
