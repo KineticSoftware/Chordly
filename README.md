@@ -15,7 +15,7 @@ It is written for .NET 10 with [NetCord](https://netcord.dev) (REST only) and th
 - **Two ways to connect:** stdio, or HTTP. It runs as a `dnx` tool or in a container.
 - **A tool list in your browser** at `/tools` when the HTTP server is running.
 
-Status: this is version 0.1.0, the first release. MCP resources and subscriptions for incoming messages are parked, because the server is REST only.
+Status: this is version 0.1.1. MCP resources and subscriptions for incoming messages are parked, because the server is REST only.
 
 ## Quickstart
 
