@@ -1,0 +1,31 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got. Leave out tokens and private server details.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `chordly --version`, or the package or image version.
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: How you run it
+      options: [stdio with dnx, stdio with dotnet run, HTTP, container]
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console output
+      description: The start-up summary and the line for the failing call. Remove anything private.
+      render: text

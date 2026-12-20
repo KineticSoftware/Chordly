@@ -1,0 +1,39 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "description": "Discord server management for MCP clients: read and send messages, manage channels, roles and members, with every tool declaring the exact Discord permissions it needs.",
+  "name": "io.github.KineticSoftware/chordly",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "identifier": "Chordly",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [],
+      "environmentVariables": [
+        {
+          "name": "CHORDLY_DISCORD_TOKEN",
+          "description": "The Discord bot token. The bot needs no Administrator permission; run the server with --print-invite to get a least-privilege invite link.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "CHORDLY_DISCORD_GUILD_ID",
+          "description": "Optional default server ID, so tools can leave guildId out.",
+          "isRequired": false
+        },
+        {
+          "name": "CHORDLY_READONLY",
+          "description": "Set to true to offer only the tools that do not change anything.",
+          "isRequired": false
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/KineticSoftware/Chordly",
+    "source": "github"
+  }
+}
