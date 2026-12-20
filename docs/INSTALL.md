@@ -6,7 +6,7 @@ Chordly runs three ways. Pick the one that fits.
 |---|---|
 | The `dnx` package | Using it. No clone and no build. |
 | From source | Changing the code. |
-| A container | A bot that stays online. See [CONTAINER.md](CONTAINER.md). |
+| A container | A bot that stays online. See [CONTAINER.md](CONTAINER.md). You can pull the image from ghcr.io. |
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) for the first two. You also need a bot token and a bot in your server. [DISCORD-SETUP.md](DISCORD-SETUP.md) covers that.
 

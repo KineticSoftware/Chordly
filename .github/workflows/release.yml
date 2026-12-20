@@ -1,5 +1,5 @@
 # A tag that starts with v (for example v0.1.0) builds, tests and packs Chordly, publishes the package to NuGet,
-# lists it in the MCP registry and creates the GitHub Release. Run it by hand (Actions, Release, Run workflow) for a
+# lists it in the MCP registry, pushes the container image to GitHub's registry and creates the GitHub Release. Run it by hand (Actions, Release, Run workflow) for a
 # dry run: it builds, tests, packs and checks server.json, and publishes nothing.
 #
 # One-time setup, done by the owner on the websites (no secret passes through this repository's code):
@@ -9,6 +9,8 @@
 #   MCP registry: nothing to store; the job signs in with this workflow's GitHub identity, which proves ownership of
 #     io.github.KineticSoftware/*. The package README holds the line "mcp-name: io.github.KineticSoftware/chordly".
 #   Repository settings: create the environment "release" and, to pause before anything is published, require a reviewer.
+#   Container image: nothing to store. The job signs in to ghcr.io with the workflow's own token. The first push creates the
+#     package as private, so open it under the organisation's Packages and set its visibility to public once.
 name: Release
 
 on:
@@ -142,7 +144,24 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" nupkgs/*.nupkg --repo "$GITHUB_REPOSITORY" --title "Chordly ${TAG#v}" --generate-notes
 
-  # The container image stays local for now (PLAN.md, section 12). To publish it to GHCR, uncomment this job, give it
-  # packages: write, and push the image that container.yml builds.
-  # publish-image:
-  #   ...
+  # The image is built with the .NET SDK's container support, as container.yml does, and pushed to
+  # ghcr.io/kineticsoftware/chordly with the version from the project and "latest" as tags. The token is the workflow's own.
+  publish-image:
+    name: Publish the container image
+    needs: build
+    if: ${{ github.ref_type == 'tag' }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the image and push it to ghcr.io
+        env:
+          DOTNET_CONTAINER_REGISTRY_UNAME: ${{ github.actor }}
+          DOTNET_CONTAINER_REGISTRY_PWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: dotnet publish src/Chordly --configuration Release -t:PublishContainer -p:ContainerRegistry=ghcr.io -p:ContainerRepository=kineticsoftware/chordly

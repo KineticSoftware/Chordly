@@ -38,7 +38,7 @@
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
-  <!-- Container image: dotnet publish src/Chordly -t:PublishContainer (no Dockerfile; goes to the local Docker daemon). -->
+  <!-- Container image: dotnet publish src/Chordly -t:PublishContainer (no Dockerfile; goes to the local Docker daemon). The release workflow pushes it to ghcr.io/kineticsoftware/chordly. -->
   <PropertyGroup>
     <ContainerRepository>chordly</ContainerRepository>
     <ContainerImageTags>$(Version);latest</ContainerImageTags>
@@ -46,6 +46,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Links the registry package to this repository, which is what lets the workflow's own token push it. -->
+    <ContainerLabel Include="org.opencontainers.image.source" Value="https://github.com/KineticSoftware/Chordly" />
     <ContainerPort Include="8085" Type="tcp" />
     <ContainerEnvironmentVariable Include="CHORDLY_TRANSPORT" Value="http" />
     <ContainerEnvironmentVariable Include="CHORDLY_HTTP_URL" Value="http://0.0.0.0:8085" />
