@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-20): **phases 1 to 5 are done and 0.1.1 is released**: 70 tools, stdio and HTTP transports,
+> Status (2026-12-20): **phases 1 to 5 are done and 0.1.2 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. 0.1.0 and 0.1.1 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: whatever the first users report, the swappable Discord helpers (R-030) and the opt-in live smoke test (R-103).
+> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1 and 0.1.2 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: whatever the first users report, the swappable Discord helpers (R-030) and the opt-in live smoke test (R-103).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
