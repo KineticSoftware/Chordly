@@ -46,6 +46,15 @@ public class PackageMetadataTests
     }
 
     [Fact]
+    public void Server_json_description_fits_the_registry_limit()
+    {
+        // The registry rejects a description longer than 100 characters, and only says so when it is asked to validate.
+        var description = ServerJson().GetProperty("description").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(description));
+        Assert.True(description.Length <= 100, $"The description is {description.Length} characters; the registry allows 100.");
+    }
+
+    [Fact]
     public void The_package_names_its_owner_and_home_the_same_way_everywhere()
     {
         const string Home = "https://github.com/KineticSoftware/Chordly";

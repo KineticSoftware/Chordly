@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "description": "Discord server management for MCP clients: read and send messages, manage channels, roles and members, with every tool declaring the exact Discord permissions it needs.",
+  "description": "Discord server management for MCP clients, each tool declaring the Discord permissions it needs.",
   "name": "io.github.KineticSoftware/chordly",
   "version": "0.1.0",
   "packages": [
