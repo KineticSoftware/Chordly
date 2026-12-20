@@ -21,17 +21,31 @@ if (PermissionDump.IsRequested(args))
     return PermissionDump.Run(Console.Out);
 }
 
+// Every CHORDLY_ setting may also be given as an option (--discord-token-file for CHORDLY_DISCORD_TOKEN_FILE); an option wins.
+CommandLineSettings commandLine;
+try
+{
+    commandLine = CommandLineSettings.Parse(args);
+}
+catch (ArgumentException ex)
+{
+    await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+    return 2;
+}
+
+var settings = commandLine.Over(Environment.GetEnvironmentVariable);
+
 if (HealthCheck.IsRequested(args))
 {
-    return await HealthCheck.RunAsync(args, Environment.GetEnvironmentVariable, Console.Error);
+    return await HealthCheck.RunAsync(args, settings, Console.Error);
 }
 
 if (InviteCommand.IsRequested(args))
 {
-    return InviteCommand.Run(args, Environment.GetEnvironmentVariable, Console.Out, Console.Error);
+    return InviteCommand.Run(args, settings, Console.Out, Console.Error);
 }
 
-if (SecretFiles.Problem(Environment.GetEnvironmentVariable) is { } secretProblem)
+if (SecretFiles.Problem(settings) is { } secretProblem)
 {
     await Console.Error.WriteLineAsync($"ERROR: {secretProblem}");
     return 2;
@@ -40,7 +54,7 @@ if (SecretFiles.Problem(Environment.GetEnvironmentVariable) is { } secretProblem
 LaunchOptions launch;
 try
 {
-    launch = LaunchOptions.Parse(args, Environment.GetEnvironmentVariable);
+    launch = LaunchOptions.Parse(args, settings);
 }
 catch (ArgumentException ex)
 {
@@ -49,13 +63,13 @@ catch (ArgumentException ex)
 }
 
 return launch.Transport == TransportKind.Http
-    ? await RunHttpAsync(args, launch)
-    : await RunStdioAsync(args, launch);
+    ? await RunHttpAsync(args, launch, settings)
+    : await RunStdioAsync(args, launch, settings);
 
-static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch)
+static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<string, string?> settings)
 {
     var builder = Host.CreateApplicationBuilder(args);
-    builder.Configuration.AddDiscordEnvironmentAliases().AddDiscordLogDefaults();
+    builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
 
     // stdout carries the MCP protocol; every log line must go to stderr.
     builder.Logging.AddDiscordConsole(toStandardError: true);
@@ -71,10 +85,10 @@ static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch)
     return await VerifyAndRunAsync(host, launch, () => host.RunAsync());
 }
 
-static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch)
+static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<string, string?> settings)
 {
     var builder = WebApplication.CreateBuilder(args);
-    builder.Configuration.AddDiscordEnvironmentAliases().AddDiscordLogDefaults();
+    builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
     builder.Logging.AddDiscordConsole(toStandardError: false);
     builder.WebHost.UseUrls(launch.HttpUrl);
 
