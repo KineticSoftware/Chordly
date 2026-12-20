@@ -19,9 +19,17 @@ public partial class CommandLineSettingsTests
     public void The_value_may_be_attached_with_an_equals_sign()
         => Assert.Equal("a=b", Lookup(["--persona-file=a=b"], "CHORDLY_PERSONA_FILE"));
 
+    [Theory]
+    [InlineData("--Tool-Groups")]
+    [InlineData("--TOOL-GROUPS")]
+    [InlineData("--tool_groups")]
+    [InlineData("--toolgroups")]
+    public void Only_the_lower_case_spelling_with_dashes_is_accepted(string option)
+        => Assert.Throws<ArgumentException>(() => CommandLineSettings.Parse([option, "Messages"]));
+
     [Fact]
-    public void Option_names_are_not_case_sensitive()
-        => Assert.Equal("Messages", Lookup(["--Tool-Groups", "Messages"], "CHORDLY_TOOL_GROUPS"));
+    public void The_lower_case_spelling_with_dashes_is_accepted()
+        => Assert.Equal("Messages", Lookup(["--tool-groups", "Messages"], "CHORDLY_TOOL_GROUPS"));
 
     [Fact]
     public void An_option_without_a_value_means_true()

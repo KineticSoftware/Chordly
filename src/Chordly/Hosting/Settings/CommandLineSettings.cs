@@ -4,7 +4,7 @@ namespace Chordly.Hosting.Settings;
 
 /// <summary>
 /// Every <c>CHORDLY_*</c> setting can also be given as a command-line option: drop the prefix, lower-case the name and use dashes,
-/// so <c>CHORDLY_DISCORD_TOKEN_FILE</c> becomes <c>--discord-token-file</c>. The value follows the option (<c>--readonly true</c>)
+/// so <c>CHORDLY_DISCORD_TOKEN_FILE</c> becomes <c>--discord-token-file</c>. Only that spelling is accepted: <c>--Discord-Token-File</c> and <c>--discord_token_file</c> are errors. The value follows the option (<c>--readonly true</c>)
 /// or is attached (<c>--readonly=true</c>); an option with no value means <c>true</c>. An option wins over the environment variable.
 /// An option that is neither a setting nor a command is an error, because a typo such as <c>--read-only</c> would otherwise be
 /// ignored without a word.
@@ -100,11 +100,12 @@ internal sealed class CommandLineSettings
                 continue;
             }
 
+            // Lower case letters, digits and dashes only, so there is exactly one way to write each option.
             var variable = Prefix + name.ToUpperInvariant().Replace('-', '_');
-            if (!Known.Contains(variable))
+            if (!IsOptionName(name) || !Known.Contains(variable))
             {
                 throw new ArgumentException(
-                    $"Unknown option '--{name}'. A setting is its CHORDLY_ variable without the prefix, in lower case with dashes, "
+                    $"Unknown option '--{name}'. A setting is its CHORDLY_ variable without the prefix, in lower case with dashes (only that spelling works), "
                     + "for example --discord-token-file for CHORDLY_DISCORD_TOKEN_FILE (see the README).");
             }
 
@@ -114,6 +115,22 @@ internal sealed class CommandLineSettings
         }
 
         return new CommandLineSettings(values);
+    }
+
+    /// <summary>Whether a name is written the one accepted way: lower case letters, digits and dashes.</summary>
+    /// <param name="name">The text after the two dashes.</param>
+    /// <returns>True when every character is a lower case letter, a digit or a dash.</returns>
+    private static bool IsOptionName(string name)
+    {
+        foreach (var c in name)
+        {
+            if (!(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>A lookup that answers from the command-line options first and from <paramref name="getEnvironmentVariable"/> otherwise.</summary>

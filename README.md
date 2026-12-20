@@ -93,7 +93,7 @@ The server verifies the token with Discord at startup and explains failures on s
 
 ### Settings as command-line options
 
-Every `CHORDLY_` variable can be passed as an option instead: drop the prefix, write the name in lower case and use dashes. An option wins over the variable of the same name.
+Every `CHORDLY_` variable can be passed as an option instead: drop the prefix, write the name in lower case and use dashes (only that spelling works: `--Tool-Groups` and `--tool_groups` are refused). An option wins over the variable of the same name.
 
 | Variable | Option |
 |---|---|
