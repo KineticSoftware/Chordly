@@ -11,12 +11,39 @@ send messages, manage channels and roles, and moderate a server. No Docker is re
 > [Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327-Discord-Developer-Policy) and
 > [Developer Terms of Service](https://support-dev.discord.com/hc/en-us/articles/8562894815383-Discord-Developer-Terms-of-Service).
 
-> **Status: 0.1.0, the first release is being prepared.** 70 tools cover the Discord REST API (docs/API-COVERAGE.md accounts for every operation; read, change and
+> **Status: 0.1.0, the first release.** 70 tools cover the Discord REST API (docs/API-COVERAGE.md accounts for every operation; read, change and
 > delete are separate tools, so a client can ask for approval only on the destructive ones). It runs over stdio or
 > HTTP, in a container or as a `dnx` tool, and the tools are listed at `/tools`. The map of tools to NetCord methods is in
 > [docs/TOOLS.md](docs/TOOLS.md). MCP resources and subscriptions for incoming messages are parked (the server is
 > REST-only). The plan is in [PLAN.md](PLAN.md); requirements and research notes are in
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
+## Quickstart
+
+Four steps from nothing to an MCP client that can use your Discord server. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), which provides the `dnx` command that downloads and runs the package from [nuget.org](https://www.nuget.org/packages/Chordly).
+
+**1. Create a bot and copy its token.** In the [Discord Developer Portal](https://discord.com/developers/applications) choose *New Application*, open the *Bot* page and choose *Reset Token*. Discord shows the token once: copy it. It is a password for the bot, so keep it out of git and never paste it into a chat. On the same page, switch on *Message Content Intent* if you want the bot to read what other people write (without it Discord blanks that text).
+
+**2. Invite the bot to your server.** Give the token to the command (it is only read to find the bot's application ID, nothing is sent to Discord) and open the link it prints. It asks for the least permissions the tools need, never Administrator. Pick the tool groups you use:
+
+```powershell
+$env:CHORDLY_DISCORD_TOKEN = "YOUR_DISCORD_BOT_TOKEN"
+dnx Chordly --yes -- --print-invite --groups Messages,Channels
+```
+
+On macOS or Linux, set the variable with `export CHORDLY_DISCORD_TOKEN="YOUR_DISCORD_BOT_TOKEN"` instead.
+
+**3. Add the server to your MCP client** (this example is Claude Code; [Connect a client](#connect-a-client) has Claude Desktop, Cursor, Codex and n8n):
+
+```powershell
+claude mcp add discord --env CHORDLY_DISCORD_TOKEN=YOUR_DISCORD_BOT_TOKEN -- dnx Chordly --yes
+```
+
+The client stores that token in its own settings. To keep it in a file instead, set `CHORDLY_DISCORD_TOKEN_FILE` to the file's path (see [Tokens from files](#tokens-from-files)).
+
+**4. Try it.** Restart the client and ask it something harmless, such as "list the channels in my Discord server". `dnx Chordly --yes -- --version` prints the installed version, and the server logs a start-up summary to stderr, including whether the token was accepted.
+
+The first start downloads the package, so it takes a few seconds. If a client cannot find `dnx`, use `dotnet dnx` instead.
+
 ## Requirements
 
 - .NET 10 SDK
@@ -47,7 +74,7 @@ dotnet run --project src/Chordly -- --transport http
 claude mcp add discord --transport http http://127.0.0.1:8085/mcp
 ```
 
-**As a package with `dnx`** (.NET 10; no clone or build of the source needed). The package is published with the first release; until then, pack it yourself as shown further down:
+**As a package with `dnx`** (.NET 10; no clone or build of the source needed). The package is on [nuget.org](https://www.nuget.org/packages/Chordly) and listed in the MCP registry as `io.github.KineticSoftware/chordly`:
 
 ```powershell
 claude mcp add discord -- dnx Chordly --yes
@@ -59,7 +86,7 @@ Pass `CHORDLY_DISCORD_TOKEN` to the client's environment as usual. To try a buil
 dotnet pack src/Chordly --output C:\nupkgs
 claude mcp add discord -- dnx Chordly --source C:\nupkgs --version 0.1.0 --yes
 ```
-NuGet keeps an unpacked copy of every version it has run, so after you change the code and pack the same version again, `dnx` still runs the old copy. Either pack a new version (`dotnet pack src/Chordly --output C:\nupkgs -p:Version=0.1.1-dev1`, then `--version 0.1.1-dev1`) or stop the server and delete `%USERPROFILE%\.nuget\packages\chordly\0.1.0`.
+NuGet keeps an unpacked copy of every version it has run, so after you change the code and pack the same version again, `dnx` still runs the old copy (the same goes for a local pack of a version that is also on nuget.org: the cached copy wins until you delete it). Either pack a new version (`dotnet pack src/Chordly --output C:\nupkgs -p:Version=0.1.1-dev1`, then `--version 0.1.1-dev1`) or stop the server and delete `%USERPROFILE%\.nuget\packages\chordly\0.1.0`.
 
 Options: `--transport stdio|http` (or `CHORDLY_TRANSPORT`), `--url http://127.0.0.1:8085` (or `CHORDLY_HTTP_URL`). `--version` prints the version and the commit it was built from, and the server logs both when it starts.
 The server verifies the token with Discord at startup and explains failures on stderr.

@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-20): **phases 1, 2, 4 and 5 are done and the package is built (phase 3)**: 70 tools, stdio and HTTP transports,
+> Status (2026-12-20): **phases 1 to 5 are done and 0.1.0 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. Next: the first release (NuGet, then the MCP registry).
+> Discord's API, and a public repository with its protections. 0.1.0 is on NuGet and in the MCP registry. Next: the container image on GHCR (undecided) and whatever the first users report.
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
