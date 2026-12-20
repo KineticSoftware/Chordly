@@ -52,7 +52,7 @@ The first start downloads the package, so it takes a few seconds. If a client ca
 
 ## Run it locally
 
-Every setting is an environment variable starting with `CHORDLY_`.
+Every setting is an environment variable starting with `CHORDLY_`, and can also be given as a command-line option (see [Settings as command-line options](#settings-as-command-line-options)).
 
 Set the token (no quotes) and, optionally, a default server so `guildId` can be omitted:
 
@@ -91,6 +91,24 @@ NuGet keeps an unpacked copy of every version it has run, so after you change th
 Options: `--transport stdio|http` (or `CHORDLY_TRANSPORT`), `--url http://127.0.0.1:8085` (or `CHORDLY_HTTP_URL`). `--version` prints the version and the commit it was built from, and the server logs both when it starts.
 The server verifies the token with Discord at startup and explains failures on stderr.
 
+### Settings as command-line options
+
+Every `CHORDLY_` variable can be passed as an option instead: drop the prefix, write the name in lower case and use dashes (only that spelling works: `--Tool-Groups` and `--tool_groups` are refused). An option wins over the variable of the same name.
+
+| Variable | Option |
+|---|---|
+| `CHORDLY_DISCORD_TOKEN_FILE` | `--discord-token-file C:\secrets\bot-token` |
+| `CHORDLY_PERSONA_FILE` | `--persona-file C:\voices\persona.md` |
+| `CHORDLY_READONLY` | `--readonly` (no value means `true`; `--readonly=false` turns it off) |
+| `CHORDLY_TOOL_GROUPS` | `--tool-groups Messages,Channels` |
+
+The value follows the option or is attached with `=` (`--persona-file=persona.md`). So a client can be added without any environment variables:
+
+```powershell
+claude mcp add discord -- dnx Chordly --yes --discord-token-file C:\secrets\bot-token --persona-file C:\voices\persona.md
+```
+
+An option that is not a setting is refused at start-up (`Unknown option '--read-only'`), so a typo cannot silently leave a setting off. Put the token in a file (`--discord-token-file`) rather than passing it as `--discord-token`: command lines are visible in process listings. The options that run commands (`--print-invite`, `--healthcheck`, `--version`, ...) and the host's own `--Section:Key=value` settings work as before.
 ### Securing the HTTP transport
 
 The tools can ban members and delete channels, so the HTTP server is locked down by default:

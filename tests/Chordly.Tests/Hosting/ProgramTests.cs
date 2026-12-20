@@ -80,6 +80,24 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task A_setting_can_be_given_as_an_option_instead_of_an_environment_variable()
+    {
+        var (exit, output, _) = await RunAsync(["--print-invite", "--discord-token", FakeDiscordHandler.Token], env => env["CHORDLY_DISCORD_TOKEN"] = null);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_option_that_is_not_a_setting_stops_the_server_instead_of_being_ignored()
+    {
+        var (exit, _, error) = await RunAsync(["--read-only"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("Unknown option '--read-only'", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_health_check_flag_fails_when_nothing_is_listening()
     {
         var (exit, _, error) = await RunAsync(["--healthcheck", "--url", $"http://127.0.0.1:{FreePort()}"]);
