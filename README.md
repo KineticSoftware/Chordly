@@ -17,6 +17,33 @@ send messages, manage channels and roles, and moderate a server. No Docker is re
 > [docs/TOOLS.md](docs/TOOLS.md). MCP resources and subscriptions for incoming messages are parked (the server is
 > REST-only). The plan is in [PLAN.md](PLAN.md); requirements and research notes are in
 > [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/FINDINGS.md](docs/FINDINGS.md).
+## Quickstart
+
+Four steps from nothing to an MCP client that can use your Discord server. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), which provides the `dnx` command that downloads and runs the package from [nuget.org](https://www.nuget.org/packages/Chordly).
+
+**1. Create a bot and copy its token.** In the [Discord Developer Portal](https://discord.com/developers/applications) choose *New Application*, open the *Bot* page and choose *Reset Token*. Discord shows the token once: copy it. It is a password for the bot, so keep it out of git and never paste it into a chat. On the same page, switch on *Message Content Intent* if you want the bot to read what other people write (without it Discord blanks that text).
+
+**2. Invite the bot to your server.** Give the token to the command (it is only read to find the bot's application ID, nothing is sent to Discord) and open the link it prints. It asks for the least permissions the tools need, never Administrator. Pick the tool groups you use:
+
+```powershell
+$env:CHORDLY_DISCORD_TOKEN = "YOUR_DISCORD_BOT_TOKEN"
+dnx Chordly --yes -- --print-invite --groups Messages,Channels
+```
+
+On macOS or Linux, set the variable with `export CHORDLY_DISCORD_TOKEN="YOUR_DISCORD_BOT_TOKEN"` instead.
+
+**3. Add the server to your MCP client** (this example is Claude Code; [Connect a client](#connect-a-client) has Claude Desktop, Cursor, Codex and n8n):
+
+```powershell
+claude mcp add discord --env CHORDLY_DISCORD_TOKEN=YOUR_DISCORD_BOT_TOKEN -- dnx Chordly --yes
+```
+
+The client stores that token in its own settings. To keep it in a file instead, set `CHORDLY_DISCORD_TOKEN_FILE` to the file's path (see [Tokens from files](#tokens-from-files)).
+
+**4. Try it.** Restart the client and ask it something harmless, such as "list the channels in my Discord server". `dnx Chordly --yes -- --version` prints the installed version, and the server logs a start-up summary to stderr, including whether the token was accepted.
+
+The first start downloads the package, so it takes a few seconds. If a client cannot find `dnx`, use `dotnet dnx` instead.
+
 ## Requirements
 
 - .NET 10 SDK
