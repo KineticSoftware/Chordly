@@ -1,5 +1,7 @@
-# Runs the server as a long-lived container. Build the image once (and again after code changes):
-#   dotnet publish src/Chordly -t:PublishContainer
+# Runs the server as a long-lived container, from the image published with each release (ghcr.io/kineticsoftware/chordly).
+# To update it later: docker compose pull, then docker compose up -d.
+# To run your own build instead, build it with: dotnet publish src/Chordly -t:PublishContainer
+# and set CHORDLY_IMAGE=chordly:latest (in .env or the shell).
 # The two tokens are Docker secrets, read from files next to this file (neither is ever committed or put in the environment):
 #   .bot-token         the Discord bot token
 #   .mcp-http-token    the bearer token clients send (16 characters or more, for example from: openssl rand -hex 24)
@@ -12,7 +14,7 @@ name: chordly
 
 services:
   chordly:
-    image: chordly:latest
+    image: ${CHORDLY_IMAGE:-ghcr.io/kineticsoftware/chordly:latest}
     restart: unless-stopped
     ports:
       # Loopback only. Remove the 127.0.0.1 prefix to reach it from other machines (then a strong CHORDLY_HTTP_TOKEN matters even more).

@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-20): **phases 1 to 5 are done and 0.1.0 is released**: 70 tools, stdio and HTTP transports,
+> Status (2026-12-20): **phases 1 to 5 are done and 0.1.1 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. 0.1.0 is on NuGet and in the MCP registry. The container image goes to GHCR with each release from 0.1.1. Next: whatever the first users report.
+> Discord's API, and a public repository with its protections. 0.1.0 and 0.1.1 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: whatever the first users report, the swappable Discord helpers (R-030) and the opt-in live smoke test (R-103).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
@@ -136,7 +136,7 @@ Repository bootstrap (step 0, done 2026-12-15): `git init -b main`, `.gitignore`
 
 Built with the SDK's container support, no Dockerfile: `dotnet publish src/Chordly -t:PublishContainer`, configured in the csproj (`ContainerRepository`, tags `$(Version)` and `latest`, `ContainerFamily` `noble-chiseled`, port 8085, `CHORDLY_TRANSPORT=http`, `CHORDLY_HTTP_URL=http://0.0.0.0:8085`, `CHORDLY_HTTP_TOOLS_PAGE=true`, `CHORDLY_DATA_DIR=/home/app`). The image runs as the non-root `app` user (1654); secrets are supplied at run time and never baked in. `docker-compose.yml` is the shared-server mode: loopback port, Docker secrets for the two tokens, a named volume on `/home/app`, a health check, a read-only filesystem and no capabilities. The image has no shell, so `--healthcheck` makes the binary its own probe. CI builds the image and runs a Trivy scan on every pull request.
 
-Decision (2026-12-16): images go to the local Docker daemon only, and CI only proves that the image builds and starts. Decision (2026-12-20, R-090): from 0.1.1 the release workflow also pushes the image to GHCR, as `ghcr.io/kineticsoftware/chordly`.
+Decision (2026-12-16): images go to the local Docker daemon only, and CI only proves that the image builds and starts. Decision (2026-12-20, R-090): from 0.1.1 the release workflow also pushes the image to GHCR, as `ghcr.io/kineticsoftware/chordly`, in the `release` environment so it needs the same approval as the other publishing jobs. `docker-compose.yml` now runs that image by default, and `CHORDLY_IMAGE=chordly:latest` selects a local build instead.
 
 ## 11. Phase 3 — the package (in progress)
 
@@ -157,7 +157,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 **Repository set-up (R-088, R-089).** README with install and client configs and a statement that the project is not affiliated with Discord; `SECURITY.md` and private vulnerability reporting; `CONTRIBUTING.md`; issue and pull request templates; branch protection requiring the CI checks; secret scanning with push protection; Dependabot for NuGet (NetCord is a pinned prerelease, so bumps need review) and for GitHub Actions; least-privilege workflow permissions; actions pinned to commit SHAs.
 
-**Release (R-090).** A `v*` tag runs the release workflow: it builds, tests and packs, publishes the NuGet package (trusted publishing preferred over a long-lived API key), lists it in the MCP registry as `io.github.KineticSoftware/chordly`, and creates the GitHub Release. The container image is pushed to `ghcr.io/kineticsoftware/chordly` by the same workflow from 0.1.1.
+**Release (R-090).** A `v*` tag runs the release workflow: it builds, tests and packs, publishes the NuGet package (trusted publishing preferred over a long-lived API key), lists it in the MCP registry as `io.github.KineticSoftware/chordly`, and creates the GitHub Release. The container image is pushed to `ghcr.io/kineticsoftware/chordly` by the same workflow from 0.1.1. The organisation has to allow public packages, and the package is set to public once after its first push.
 
 **The name.** The project is called Chordly. Discord's branding page forbids its marks "or any mark confusingly similar" in a product name, bots included, so spellings that sound like Discord and names ending in "-cord" were ruled out. It appears in the NuGet package ID (`Chordly`), the tool command (`chordly`), `.mcp/server.json` (`io.github.KineticSoftware/chordly`), the container image (`chordly`), the assembly and namespace (`Chordly`), the solution and project folders, and the docs. The Developer Policy has been read and its main rules are summarised in the README. No trademark search was run: this is a non-commercial open-source project, and a rename stays possible if a name conflict ever appears.
 
@@ -213,7 +213,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 2. **Tool names are free to change.** Tools may be renamed and merged to cut the count, and every NetCord REST API a bot can use should have a tool (M5: 85 tools became 65).
 3. **REST-only is fine for now.**
 4. **Destructive tools rely on client approval through annotations.** Elicitation stays an off-by-default option (R-019).
-5. **Container images go to the local Docker daemon only** (revisited in phase 4).
+5. **Container images go to the local Docker daemon only** (revisited in phase 4: from 0.1.1 they are also pushed to GHCR).
 
 **2026-12-17**
 6. **Do not encrypt the token files.** Closed, won't do.
