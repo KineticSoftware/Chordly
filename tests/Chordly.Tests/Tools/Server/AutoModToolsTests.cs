@@ -162,7 +162,7 @@ public class AutoModToolsTests
     [InlineData("exemptChannelIds", 51, "at most 50 channels")]
     [InlineData("keywords", 1001, "keywords can list at most 1000")]
     [InlineData("regexPatterns", 11, "at most 10 patterns")]
-    [InlineData("allowList", 1001, "allowList can list at most 1000")]
+    [InlineData("allowList", 1001, "allowList can list at most 100 words for keyword and member_profile rules, and 1000")]
     public async Task A_rule_refuses_lists_longer_than_discord_allows(string key, int count, string expected)
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), DefaultGuild);
@@ -317,5 +317,77 @@ public class AutoModToolsTests
         Assert.Contains("No audit log entries about 12345 in the 2 newest entries checked", miss.Text, StringComparison.Ordinal);
         Assert.True(bad.IsError);
         Assert.Contains("targetId", bad.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("keyword", "keywords")]
+    [InlineData("member_profile", "keywords")]
+    public async Task A_new_keyword_or_profile_rule_allows_at_most_100_words_through(string trigger, string field)
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        var words = Enumerable.Range(1, 101).Select(i => $"w{i}").ToArray();
+
+        var (isError, text) = await CallAsync(
+            server, "save_automod_rule", ("name", "r"), ("triggerType", trigger), (field, new[] { "x" }), ("allowList", words), ("blockUserInteraction", true));
+
+        Assert.True(isError);
+        Assert.Contains("allowList can list at most 100 words for keyword and member_profile rules", text, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
+    [Fact]
+    public async Task A_new_preset_rule_may_allow_more_than_100_words_through()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Post, $"/guilds/{GuildId}/auto-moderation/rules", RuleJson());
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        var words = Enumerable.Range(1, 101).Select(i => $"w{i}").ToArray();
+
+        var (isError, text) = await CallAsync(
+            server, "save_automod_rule", ("name", "r"), ("triggerType", "keyword_preset"), ("presets", new[] { "slurs" }), ("allowList", words), ("blockMessage", true));
+
+        Assert.False(isError, text);
+        Assert.Equal(101, Body(discord, "POST").GetProperty("trigger_metadata").GetProperty("allow_list").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("blockMessage", false)]
+    [InlineData("blockUserInteraction", false)]
+    [InlineData("alertChannelId", "")]
+    public async Task An_edit_that_would_leave_a_rule_with_no_action_is_refused(string key, object value)
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", ("ruleId", RuleId.ToString()), ("enabled", false), (key, value));
+
+        Assert.True(isError);
+        Assert.Contains("would leave the rule with no action", text, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
+    [Fact]
+    public async Task An_edit_may_turn_one_action_off_while_giving_another()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Patch, $"/guilds/{GuildId}/auto-moderation/rules/{RuleId}", RuleJson());
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", ("ruleId", RuleId.ToString()), ("blockMessage", false), ("alertChannelId", Alert.ToString()));
+
+        Assert.False(isError, text);
+        var actions = Body(discord, "PATCH").GetProperty("actions");
+        Assert.Equal(1, actions.GetArrayLength());
+        Assert.Equal(2, actions[0].GetProperty("type").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_bad_alert_channel_is_reported_under_the_argument_that_takes_it()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", ("name", "r"), ("triggerType", "spam"), ("alertChannelId", "abc"));
+
+        Assert.True(isError);
+        Assert.Contains("alertChannelId", text, StringComparison.Ordinal);
     }
 }

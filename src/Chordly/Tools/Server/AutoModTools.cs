@@ -98,7 +98,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
     /// <param name="eventType">message_send or member_update (default depends on the trigger: member_update for member_profile, otherwise message_send)</param>
     /// <param name="keywords">Words to match; use * as a wildcard at the start or end (up to 1000)</param>
     /// <param name="regexPatterns">Regular expressions to match (up to 10, Rust syntax)</param>
-    /// <param name="allowList">Words that are allowed even if they match (up to 100)</param>
+    /// <param name="allowList">Words that are allowed even if they match (up to 100, or 1000 for keyword_preset)</param>
     /// <param name="presets">For keyword_preset: profanity, sexual_content and/or slurs</param>
     /// <param name="mentionLimit">For mention_spam: the most mentions allowed in one message (1-50)</param>
     /// <param name="mentionRaidProtection">For mention_spam: also react to mention raids</param>
@@ -127,7 +127,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         [Description("message_send or member_update (default depends on the trigger: member_update for member_profile, otherwise message_send)")] string? eventType = null,
         [Description("Words to match; use * as a wildcard at the start or end (up to 1000)")] string[]? keywords = null,
         [Description("Regular expressions to match (up to 10, Rust syntax)")] string[]? regexPatterns = null,
-        [Description("Words that are allowed even if they match (up to 100)")] string[]? allowList = null,
+        [Description("Words that are allowed even if they match (up to 100, or 1000 for keyword_preset)")] string[]? allowList = null,
         [Description("For keyword_preset: profanity, sexual_content and/or slurs")] string[]? presets = null,
         [Description("For mention_spam: the most mentions allowed in one message (1-50)")] int? mentionLimit = null,
         [Description("For mention_spam: also react to mention raids")] bool? mentionRaidProtection = null,

@@ -29,6 +29,11 @@ internal sealed record AutoModRuleRequest(
 {
     private const int MaxTimeoutSeconds = 2_419_200;
 
+    // Discord's limits on the allow list: keyword presets take more words than the other trigger types do.
+    private const int MaxAllowedWords = 100;
+    private const int MaxAllowedPresetWords = 1000;
+    private const string AllowListTooLong = "allowList can list at most 100 words for keyword and member_profile rules, and 1000 for keyword_preset rules.";
+
     /// <summary>Checks the arguments of <c>save_automod_rule</c> that mean the same for a new rule and an edit.</summary>
     /// <param name="name">The rule's name.</param>
     /// <param name="triggerType">The trigger type's word.</param>
@@ -97,6 +102,11 @@ internal sealed record AutoModRuleRequest(
         }
 
         RequireTriggerFields(kind, Metadata);
+        if (kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile && Metadata?.AllowList?.Count() > MaxAllowedWords)
+        {
+            throw new McpException(AllowListTooLong);
+        }
+
         if (Actions is not { Count: > 0 })
         {
             throw new McpException("A rule needs at least one action: blockMessage, alertChannelId, timeoutSeconds or blockUserInteraction.");
@@ -124,12 +134,19 @@ internal sealed record AutoModRuleRequest(
         }
     }
 
-    /// <summary>Refuses an edit that changes nothing.</summary>
+    /// <summary>Refuses an edit that changes nothing, or whose action fields leave no action to replace the rule's actions with.</summary>
     public void RequireChange()
     {
         if (Name is null && Event is null && Metadata is null && Actions is null && Enabled is null && ExemptRoles is null && ExemptChannels is null)
         {
             throw new McpException("Nothing to change: give a name, eventType, trigger fields, actions, enabled or exemptions.");
+        }
+
+        if (Actions is { Count: 0 })
+        {
+            throw new McpException(
+                "These action fields would leave the rule with no action, because they replace all of its actions. " +
+                "Give blockMessage true, alertChannelId, timeoutSeconds or blockUserInteraction true, or leave the action fields out.");
         }
     }
 
@@ -172,9 +189,10 @@ internal sealed record AutoModRuleRequest(
             throw new McpException("regexPatterns can list at most 10 patterns.");
         }
 
-        if (allowList is { Length: > 1000 })
+        // An edit does not say its trigger type, so only the largest limit can be checked here.
+        if (allowList is { Length: > MaxAllowedPresetWords })
         {
-            throw new McpException("allowList can list at most 1000 words.");
+            throw new McpException(AllowListTooLong);
         }
 
         return new AutoModerationRuleTriggerMetadataProperties
@@ -214,13 +232,13 @@ internal sealed record AutoModRuleRequest(
     /// <summary>Builds the rule's actions from the tool's parameters, or null when none were given.</summary>
     /// <param name="block">Whether to block the message.</param>
     /// <param name="blockText">The explanation shown to the person whose message was blocked.</param>
-    /// <param name="alertChannel">ID of the channel to send an alert to.</param>
+    /// <param name="alertChannelId">ID of the channel to send an alert to.</param>
     /// <param name="timeoutSeconds">How long to time the member out for.</param>
     /// <param name="blockInteraction">Whether to block the member's interactions (for profile rules).</param>
     /// <returns>The actions, or null.</returns>
-    private static List<AutoModerationActionProperties>? BuildActions(bool? block, string? blockText, string? alertChannel, int? timeoutSeconds, bool? blockInteraction)
+    private static List<AutoModerationActionProperties>? BuildActions(bool? block, string? blockText, string? alertChannelId, int? timeoutSeconds, bool? blockInteraction)
     {
-        if (block is null && blockText is null && alertChannel is null && timeoutSeconds is null && blockInteraction is null)
+        if (block is null && blockText is null && alertChannelId is null && timeoutSeconds is null && blockInteraction is null)
         {
             return null;
         }
@@ -239,11 +257,11 @@ internal sealed record AutoModRuleRequest(
             });
         }
 
-        if (!string.IsNullOrWhiteSpace(alertChannel))
+        if (!string.IsNullOrWhiteSpace(alertChannelId))
         {
             actions.Add(new AutoModerationActionProperties(AutoModerationActionType.SendAlertMessage)
             {
-                Metadata = new AutoModerationActionMetadataProperties { ChannelId = SnowflakeParser.Require(alertChannel, nameof(alertChannel)) },
+                Metadata = new AutoModerationActionMetadataProperties { ChannelId = SnowflakeParser.Require(alertChannelId, nameof(alertChannelId)) },
             });
         }
 
