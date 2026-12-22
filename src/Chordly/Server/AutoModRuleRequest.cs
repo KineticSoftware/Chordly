@@ -13,6 +13,7 @@ namespace Chordly.Server;
 /// <param name="Trigger">The trigger type.</param>
 /// <param name="Event">The event the rule checks.</param>
 /// <param name="Metadata">The trigger settings.</param>
+/// <param name="MentionRaidProtection">Mention-raid protection as given, since <paramref name="Metadata"/> cannot tell false from left out.</param>
 /// <param name="Actions">The actions.</param>
 /// <param name="Enabled">Whether the rule is on.</param>
 /// <param name="ExemptRoles">Roles the rule ignores; empty clears them.</param>
@@ -22,12 +23,21 @@ internal sealed record AutoModRuleRequest(
     AutoModerationRuleTriggerType? Trigger,
     AutoModerationRuleEventType? Event,
     AutoModerationRuleTriggerMetadataProperties? Metadata,
+    bool? MentionRaidProtection,
     List<AutoModerationActionProperties>? Actions,
     bool? Enabled,
     ulong[]? ExemptRoles,
     ulong[]? ExemptChannels)
 {
     private const int MaxTimeoutSeconds = 2_419_200;
+
+    private const int MaxWordLength = 60;
+    private const int MaxPatternLength = 260;
+
+    // Discord's limits on the allow list: keyword presets take more words than the other trigger types do.
+    private const int MaxAllowedWords = 100;
+    private const int MaxAllowedPresetWords = 1000;
+    private const string AllowListTooLong = "allowList can list at most 100 words for keyword and member_profile rules, and 1000 for keyword_preset rules.";
 
     /// <summary>Checks the arguments of <c>save_automod_rule</c> that mean the same for a new rule and an edit.</summary>
     /// <param name="name">The rule's name.</param>
@@ -83,10 +93,13 @@ internal sealed record AutoModRuleRequest(
             ToolArguments.RequireText(name, nameof(name));
         }
 
-        return new AutoModRuleRequest(name, trigger, evt, metadata, actions, enabled, roles, channels);
+        return new AutoModRuleRequest(name, trigger, evt, metadata, mentionRaidProtection, actions, enabled, roles, channels);
     }
 
-    /// <summary>The new rule, refusing one without a name, a trigger type, what its trigger needs or an action.</summary>
+    /// <summary>
+    /// The new rule, refusing one without a name, a trigger type, what its trigger needs or an action, or with something its
+    /// trigger type does not allow.
+    /// </summary>
     /// <returns>The rule to create.</returns>
     public AutoModerationRuleProperties ToNewRule()
     {
@@ -101,6 +114,8 @@ internal sealed record AutoModRuleRequest(
         {
             throw new McpException("A rule needs at least one action: blockMessage, alertChannelId, timeoutSeconds or blockUserInteraction.");
         }
+
+        RequireFits(kind);
 
         return new AutoModerationRuleProperties(
             name.Trim(),
@@ -124,12 +139,67 @@ internal sealed record AutoModRuleRequest(
         }
     }
 
-    /// <summary>Refuses an edit that changes nothing.</summary>
+    /// <summary>Refuses an edit that changes nothing, or whose action fields leave no action to replace the rule's actions with.</summary>
     public void RequireChange()
     {
         if (Name is null && Event is null && Metadata is null && Actions is null && Enabled is null && ExemptRoles is null && ExemptChannels is null)
         {
             throw new McpException("Nothing to change: give a name, eventType, trigger fields, actions, enabled or exemptions.");
+        }
+
+        if (Actions is { Count: 0 })
+        {
+            throw new McpException(
+                "These action fields would leave the rule with no action, because they replace all of its actions. " +
+                "Give blockMessage true, alertChannelId, timeoutSeconds or blockUserInteraction true, or leave the action fields out.");
+        }
+    }
+
+    /// <summary>Whether something given is only allowed on some trigger types, so an edit has to read the rule to check it.</summary>
+    public bool DependsOnTriggerType => Metadata is not null || TimesMembersOut;
+
+    /// <summary>Whether one of the actions given is a timeout.</summary>
+    private bool TimesMembersOut => Actions?.Exists(static a => a.Type == AutoModerationActionType.Timeout) == true;
+
+    /// <summary>Refuses what a rule of this trigger type cannot have.</summary>
+    /// <param name="kind">The trigger type of the new rule, or of the rule being edited.</param>
+    public void RequireFits(AutoModerationRuleTriggerType kind)
+    {
+        var matchesText = kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile;
+        if (Metadata is { } settings)
+        {
+            var preset = kind == AutoModerationRuleTriggerType.KeywordPreset;
+            var mention = kind == AutoModerationRuleTriggerType.MentionSpam;
+            RequireSetting(kind, settings.KeywordFilter is not null, matchesText, "keywords", "keyword and member_profile");
+            RequireSetting(kind, settings.RegexPatterns is not null, matchesText, "regexPatterns", "keyword and member_profile");
+            RequireSetting(kind, settings.AllowList is not null, matchesText || preset, "allowList", "keyword, member_profile and keyword_preset");
+            RequireSetting(kind, settings.Presets is not null, preset, "presets", "keyword_preset");
+            RequireSetting(kind, settings.MentionTotalLimit is not null, mention, "mentionLimit", "mention_spam");
+            RequireSetting(kind, MentionRaidProtection is not null, mention, "mentionRaidProtection", "mention_spam");
+        }
+
+        if (matchesText && Metadata?.AllowList?.Count() > MaxAllowedWords)
+        {
+            throw new McpException(AllowListTooLong);
+        }
+
+        if (kind is not (AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.MentionSpam) && TimesMembersOut)
+        {
+            throw new McpException($"A {Word(kind)} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.");
+        }
+    }
+
+    /// <summary>Refuses a trigger setting that was given for a trigger type that does not take it.</summary>
+    /// <param name="kind">The rule's trigger type.</param>
+    /// <param name="given">Whether the setting was given.</param>
+    /// <param name="taken">Whether that trigger type takes it.</param>
+    /// <param name="parameter">The tool parameter name for the error message.</param>
+    /// <param name="types">The trigger types that take it, for the error message.</param>
+    private static void RequireSetting(AutoModerationRuleTriggerType kind, bool given, bool taken, string parameter, string types)
+    {
+        if (given && !taken)
+        {
+            throw new McpException($"A {Word(kind)} rule cannot take {parameter}: {parameter} is only for {types} rules.");
         }
     }
 
@@ -172,10 +242,15 @@ internal sealed record AutoModRuleRequest(
             throw new McpException("regexPatterns can list at most 10 patterns.");
         }
 
-        if (allowList is { Length: > 1000 })
+        // The limit every trigger type has; RequireFits checks the smaller one once the type is known.
+        if (allowList is { Length: > MaxAllowedPresetWords })
         {
-            throw new McpException("allowList can list at most 1000 words.");
+            throw new McpException(AllowListTooLong);
         }
+
+        RequireLengths(keywords, MaxWordLength, "word", nameof(keywords));
+        RequireLengths(regexPatterns, MaxPatternLength, "pattern", nameof(regexPatterns));
+        RequireLengths(allowList, MaxWordLength, "word", nameof(allowList));
 
         return new AutoModerationRuleTriggerMetadataProperties
         {
@@ -190,6 +265,48 @@ internal sealed record AutoModRuleRequest(
             MentionTotalLimit = ToolArguments.OptionalRange(mentionLimit, 1, 50, nameof(mentionLimit)),
             MentionRaidProtectionEnabled = raidProtection ?? false,
         };
+    }
+
+    /// <summary>The word the tool takes for a trigger type, so that errors name types the way callers give them.</summary>
+    /// <param name="kind">The trigger type.</param>
+    /// <returns>The word, or Discord's number for a type this tool does not know.</returns>
+    private static string Word(AutoModerationRuleTriggerType kind) => kind switch
+    {
+        AutoModerationRuleTriggerType.Keyword => "keyword",
+        AutoModerationRuleTriggerType.Spam => "spam",
+        AutoModerationRuleTriggerType.KeywordPreset => "keyword_preset",
+        AutoModerationRuleTriggerType.MentionSpam => "mention_spam",
+        AutoModerationRuleTriggerType.UserProfile => "member_profile",
+        _ => kind.ToString(),
+    };
+
+    /// <summary>Refuses an entry longer than Discord takes, counting characters as code points so an emoji counts once.</summary>
+    /// <param name="entries">The entries, or null.</param>
+    /// <param name="max">The most characters one may have.</param>
+    /// <param name="what">What one entry is, for the error message.</param>
+    /// <param name="parameter">The tool parameter name for the error message.</param>
+    private static void RequireLengths(string[]? entries, int max, string what, string parameter)
+    {
+        for (var i = 0; i < entries?.Length; i++)
+        {
+            // The number of UTF-16 units is never below the number of characters, so most entries need no counting.
+            var entry = entries[i];
+            if (entry?.Length <= max)
+            {
+                continue;
+            }
+
+            var characters = 0;
+            foreach (var _ in entry.AsSpan().EnumerateRunes())
+            {
+                characters++;
+            }
+
+            if (characters > max)
+            {
+                throw new McpException($"Each {what} in {parameter} can be at most {max} characters.");
+            }
+        }
     }
 
     /// <summary>Refuses a trigger type that lacks the settings it needs, naming the missing ones.</summary>
@@ -207,20 +324,20 @@ internal sealed record AutoModRuleRequest(
         };
         if (missing is not null)
         {
-            throw new McpException($"A {kind} rule needs {missing}.");
+            throw new McpException($"A {Word(kind)} rule needs {missing}.");
         }
     }
 
     /// <summary>Builds the rule's actions from the tool's parameters, or null when none were given.</summary>
     /// <param name="block">Whether to block the message.</param>
     /// <param name="blockText">The explanation shown to the person whose message was blocked.</param>
-    /// <param name="alertChannel">ID of the channel to send an alert to.</param>
+    /// <param name="alertChannelId">ID of the channel to send an alert to.</param>
     /// <param name="timeoutSeconds">How long to time the member out for.</param>
     /// <param name="blockInteraction">Whether to block the member's interactions (for profile rules).</param>
     /// <returns>The actions, or null.</returns>
-    private static List<AutoModerationActionProperties>? BuildActions(bool? block, string? blockText, string? alertChannel, int? timeoutSeconds, bool? blockInteraction)
+    private static List<AutoModerationActionProperties>? BuildActions(bool? block, string? blockText, string? alertChannelId, int? timeoutSeconds, bool? blockInteraction)
     {
-        if (block is null && blockText is null && alertChannel is null && timeoutSeconds is null && blockInteraction is null)
+        if (block is null && blockText is null && alertChannelId is null && timeoutSeconds is null && blockInteraction is null)
         {
             return null;
         }
@@ -239,11 +356,11 @@ internal sealed record AutoModRuleRequest(
             });
         }
 
-        if (!string.IsNullOrWhiteSpace(alertChannel))
+        if (!string.IsNullOrWhiteSpace(alertChannelId))
         {
             actions.Add(new AutoModerationActionProperties(AutoModerationActionType.SendAlertMessage)
             {
-                Metadata = new AutoModerationActionMetadataProperties { ChannelId = SnowflakeParser.Require(alertChannel, nameof(alertChannel)) },
+                Metadata = new AutoModerationActionMetadataProperties { ChannelId = SnowflakeParser.Require(alertChannelId, nameof(alertChannelId)) },
             });
         }
 
