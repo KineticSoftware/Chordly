@@ -98,7 +98,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
     /// <param name="eventType">message_send or member_update (default depends on the trigger: member_update for member_profile, otherwise message_send)</param>
     /// <param name="keywords">Words to match; use * as a wildcard at the start or end (up to 1000, 60 characters each)</param>
     /// <param name="regexPatterns">Regular expressions to match (up to 10, Rust syntax, 260 characters each)</param>
-    /// <param name="allowList">Words that are allowed even if they match (up to 100, or 1000 for keyword_preset; 60 characters each)</param>
+    /// <param name="allowList">Words that are allowed even if they match (keyword, member_profile and keyword_preset rules; up to 100, or 1000 for keyword_preset; 60 characters each)</param>
     /// <param name="presets">For keyword_preset: profanity, sexual_content and/or slurs</param>
     /// <param name="mentionLimit">For mention_spam: the most mentions allowed in one message (1-50)</param>
     /// <param name="mentionRaidProtection">For mention_spam: also react to mention raids</param>
@@ -116,7 +116,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
     [McpServerTool(Name = "save_automod_rule", Title = "Create or edit auto moderation rule", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ManageGuild, Optional = Permissions.ModerateUsers, When = "Moderate Members is needed for a rule that times members out (timeoutSeconds)")]
     [Description("Create an auto moderation rule (leave ruleId out; give name, triggerType and at least one action) or edit one (give ruleId and only what changes). " +
-        "triggerType: keyword (keywords and/or regexPatterns), spam, keyword_preset (presets: profanity, sexual_content, slurs), mention_spam (mentionLimit) or member_profile (keywords and/or regexPatterns, checked on names and profiles). " +
+        "triggerType: keyword (keywords and/or regexPatterns), spam, keyword_preset (presets: profanity, sexual_content, slurs), mention_spam (mentionLimit) or member_profile (keywords and/or regexPatterns, checked on names and profiles). A setting that does not belong to the rule's type is refused. " +
         "Actions: blockMessage (with an optional blockMessageText shown to the author), alertChannelId, timeoutSeconds (up to 28 days, keyword and mention_spam rules only) or blockUserInteraction (member_profile). " +
         "When you edit, any trigger field you give replaces the rule's whole trigger setting and any action field replaces all its actions. A rule's trigger type cannot be changed. Not idempotent when it creates")]
     public async Task<string> SaveAutoModRule(
@@ -127,7 +127,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         [Description("message_send or member_update (default depends on the trigger: member_update for member_profile, otherwise message_send)")] string? eventType = null,
         [Description("Words to match; use * as a wildcard at the start or end (up to 1000, 60 characters each)")] string[]? keywords = null,
         [Description("Regular expressions to match (up to 10, Rust syntax, 260 characters each)")] string[]? regexPatterns = null,
-        [Description("Words that are allowed even if they match (up to 100, or 1000 for keyword_preset; 60 characters each)")] string[]? allowList = null,
+        [Description("Words that are allowed even if they match (keyword, member_profile and keyword_preset rules; up to 100, or 1000 for keyword_preset; 60 characters each)")] string[]? allowList = null,
         [Description("For keyword_preset: profanity, sexual_content and/or slurs")] string[]? presets = null,
         [Description("For mention_spam: the most mentions allowed in one message (1-50)")] int? mentionLimit = null,
         [Description("For mention_spam: also react to mention raids")] bool? mentionRaidProtection = null,

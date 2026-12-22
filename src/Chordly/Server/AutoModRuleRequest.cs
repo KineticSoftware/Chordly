@@ -13,6 +13,7 @@ namespace Chordly.Server;
 /// <param name="Trigger">The trigger type.</param>
 /// <param name="Event">The event the rule checks.</param>
 /// <param name="Metadata">The trigger settings.</param>
+/// <param name="MentionRaidProtection">Mention-raid protection as given, since <paramref name="Metadata"/> cannot tell false from left out.</param>
 /// <param name="Actions">The actions.</param>
 /// <param name="Enabled">Whether the rule is on.</param>
 /// <param name="ExemptRoles">Roles the rule ignores; empty clears them.</param>
@@ -22,6 +23,7 @@ internal sealed record AutoModRuleRequest(
     AutoModerationRuleTriggerType? Trigger,
     AutoModerationRuleEventType? Event,
     AutoModerationRuleTriggerMetadataProperties? Metadata,
+    bool? MentionRaidProtection,
     List<AutoModerationActionProperties>? Actions,
     bool? Enabled,
     ulong[]? ExemptRoles,
@@ -91,7 +93,7 @@ internal sealed record AutoModRuleRequest(
             ToolArguments.RequireText(name, nameof(name));
         }
 
-        return new AutoModRuleRequest(name, trigger, evt, metadata, actions, enabled, roles, channels);
+        return new AutoModRuleRequest(name, trigger, evt, metadata, mentionRaidProtection, actions, enabled, roles, channels);
     }
 
     /// <summary>
@@ -154,7 +156,7 @@ internal sealed record AutoModRuleRequest(
     }
 
     /// <summary>Whether something given is only allowed on some trigger types, so an edit has to read the rule to check it.</summary>
-    public bool DependsOnTriggerType => Metadata?.AllowList?.Count() > MaxAllowedWords || TimesMembersOut;
+    public bool DependsOnTriggerType => Metadata is not null || TimesMembersOut;
 
     /// <summary>Whether one of the actions given is a timeout.</summary>
     private bool TimesMembersOut => Actions?.Exists(static a => a.Type == AutoModerationActionType.Timeout) == true;
@@ -163,7 +165,20 @@ internal sealed record AutoModRuleRequest(
     /// <param name="kind">The trigger type of the new rule, or of the rule being edited.</param>
     public void RequireFits(AutoModerationRuleTriggerType kind)
     {
-        if (kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile && Metadata?.AllowList?.Count() > MaxAllowedWords)
+        var matchesText = kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile;
+        if (Metadata is { } settings)
+        {
+            var preset = kind == AutoModerationRuleTriggerType.KeywordPreset;
+            var mention = kind == AutoModerationRuleTriggerType.MentionSpam;
+            RequireSetting(kind, settings.KeywordFilter is not null, matchesText, "keywords", "keyword and member_profile");
+            RequireSetting(kind, settings.RegexPatterns is not null, matchesText, "regexPatterns", "keyword and member_profile");
+            RequireSetting(kind, settings.AllowList is not null, matchesText || preset, "allowList", "keyword, member_profile and keyword_preset");
+            RequireSetting(kind, settings.Presets is not null, preset, "presets", "keyword_preset");
+            RequireSetting(kind, settings.MentionTotalLimit is not null, mention, "mentionLimit", "mention_spam");
+            RequireSetting(kind, MentionRaidProtection is not null, mention, "mentionRaidProtection", "mention_spam");
+        }
+
+        if (matchesText && Metadata?.AllowList?.Count() > MaxAllowedWords)
         {
             throw new McpException(AllowListTooLong);
         }
@@ -171,6 +186,20 @@ internal sealed record AutoModRuleRequest(
         if (kind is not (AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.MentionSpam) && TimesMembersOut)
         {
             throw new McpException($"A {Word(kind)} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.");
+        }
+    }
+
+    /// <summary>Refuses a trigger setting that was given for a trigger type that does not take it.</summary>
+    /// <param name="kind">The rule's trigger type.</param>
+    /// <param name="given">Whether the setting was given.</param>
+    /// <param name="taken">Whether that trigger type takes it.</param>
+    /// <param name="parameter">The tool parameter name for the error message.</param>
+    /// <param name="types">The trigger types that take it, for the error message.</param>
+    private static void RequireSetting(AutoModerationRuleTriggerType kind, bool given, bool taken, string parameter, string types)
+    {
+        if (given && !taken)
+        {
+            throw new McpException($"A {Word(kind)} rule cannot take {parameter}: {parameter} is only for {types} rules.");
         }
     }
 

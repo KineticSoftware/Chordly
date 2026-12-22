@@ -494,4 +494,72 @@ public class AutoModToolsTests
         Assert.False(isError, text);
         Assert.Equal([HttpMethod.Get, HttpMethod.Patch], discord.Requests.Select(r => r.Method));
     }
+
+    /// <summary>A trigger setting by argument name, with a value that is valid for the types that take it.</summary>
+    private static object Setting(string key) => key switch
+    {
+        "mentionLimit" => 5,
+        "mentionRaidProtection" => false,
+        "presets" => new[] { "slurs" },
+        _ => new[] { "x" },
+    };
+
+    [Theory]
+    [InlineData("spam", null, "keywords", "keyword and member_profile")]
+    [InlineData("keyword_preset", "presets", "regexPatterns", "keyword and member_profile")]
+    [InlineData("mention_spam", "mentionLimit", "allowList", "keyword, member_profile and keyword_preset")]
+    [InlineData("keyword", "keywords", "presets", "keyword_preset")]
+    [InlineData("keyword", "keywords", "mentionLimit", "mention_spam")]
+    [InlineData("member_profile", "keywords", "mentionRaidProtection", "mention_spam")]
+    public async Task A_new_rule_refuses_a_setting_that_belongs_to_another_type(string trigger, string? needed, string key, string types)
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        List<(string, object?)> arguments = [("name", "r"), ("triggerType", trigger), ("blockUserInteraction", true), (key, Setting(key))];
+        if (needed is not null)
+        {
+            arguments.Add((needed, Setting(needed)));
+        }
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", [.. arguments]);
+
+        Assert.True(isError);
+        Assert.Contains($"A {trigger} rule cannot take {key}: {key} is only for {types} rules.", text, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
+    [Theory]
+    [InlineData(3, "keywords")]
+    [InlineData(1, "presets")]
+    [InlineData(4, "mentionLimit")]
+    [InlineData(1, "mentionRaidProtection")]
+    [InlineData(5, "allowList")]
+    public async Task An_edit_refuses_a_setting_that_belongs_to_another_type(int trigger, string key)
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/auto-moderation/rules/{RuleId}", RuleJson(trigger: trigger));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", ("ruleId", RuleId.ToString()), (key, Setting(key)));
+
+        Assert.True(isError);
+        Assert.Contains($"rule cannot take {key}", text, StringComparison.Ordinal);
+        Assert.Equal(HttpMethod.Get, Assert.Single(discord.Requests).Method);
+    }
+
+    [Theory]
+    [InlineData(1, "keywords")]
+    [InlineData(6, "regexPatterns")]
+    [InlineData(4, "presets")]
+    [InlineData(5, "mentionRaidProtection")]
+    public async Task An_edit_may_change_a_setting_that_belongs_to_the_rules_type(int trigger, string key)
+    {
+        var route = $"/guilds/{GuildId}/auto-moderation/rules/{RuleId}";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, route, RuleJson(trigger: trigger)).On(HttpMethod.Patch, route, RuleJson(trigger: trigger));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_automod_rule", ("ruleId", RuleId.ToString()), (key, Setting(key)));
+
+        Assert.False(isError, text);
+        Assert.Equal([HttpMethod.Get, HttpMethod.Patch], discord.Requests.Select(r => r.Method));
+    }
 }
