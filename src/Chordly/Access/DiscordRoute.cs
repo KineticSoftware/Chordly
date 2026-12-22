@@ -42,9 +42,9 @@ internal enum RouteTarget
 /// <summary>A request to Discord sorted by what it acts on.</summary>
 /// <param name="Target">The kind of thing.</param>
 /// <param name="Id">The server, channel, webhook or purchase ID.</param>
-/// <param name="Extra">The webhook token, the invite code or the application ID that a look-up needs.</param>
+/// <param name="LookUpLength">For what has to be looked up: how much of the path is the address to read it at.</param>
 /// <param name="BodyChannel">The body field that names a second channel, when there is one.</param>
-internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, string? Extra = null, string? BodyChannel = null)
+internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, int LookUpLength = 0, string? BodyChannel = null)
 {
     private const int MaxSegments = 12;
 
@@ -87,10 +87,10 @@ internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, s
             case "webhooks" when TryId(second, out var webhook):
                 // Editing a webhook with the bot's token can move it, and the new channel is only in the body.
                 var moved = method == HttpMethod.Patch && count == 2 ? "channel_id" : null;
-                return new(RouteTarget.Webhook, webhook, count > 2 ? third.ToString() : null, moved);
+                return new(RouteTarget.Webhook, webhook, parts[count > 2 ? 2 : 1].End.Value, moved);
 
             case "invites" when count > 1:
-                return new(RouteTarget.Invite, Extra: second.ToString());
+                return new(RouteTarget.Invite, LookUpLength: parts[1].End.Value);
 
             case "stage-instances" when count == 1:
                 return post ? new(RouteTarget.ChannelInBody, BodyChannel: "channel_id") : default;
@@ -122,7 +122,7 @@ internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, s
                 return get ? new(RouteTarget.EntitlementList) : post ? new(RouteTarget.NewEntitlement) : default;
 
             case "applications" when third is "entitlements":
-                return TryId(path[parts[3]], out var entitlement) ? new(RouteTarget.Entitlement, entitlement, second.ToString()) : default;
+                return TryId(path[parts[3]], out var entitlement) ? new(RouteTarget.Entitlement, entitlement, parts[3].End.Value) : default;
 
             case "applications" when third is "emojis" or "commands" or "role-connections" or "activity-instances":
                 return new(RouteTarget.BotWide);

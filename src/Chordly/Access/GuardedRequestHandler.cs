@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -24,6 +25,9 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <summary>How many look-ups are remembered before the memory is cleared.</summary>
     private const int MaxRemembered = 10_000;
 
+    /// <summary>A check that let its request through, so that one answered from memory costs nothing.</summary>
+    private static readonly Task<HttpResponseMessage?> Allowed = Task.FromResult<HttpResponseMessage?>(null);
+
     // A channel, webhook or invite never moves to another server, so what was looked up stays true.
     private readonly ConcurrentDictionary<string, Owner> _owners = new(StringComparer.Ordinal);
 
@@ -41,17 +45,22 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
         => policy.Restricts ? new GuardedRequestHandler(inner, policy) : inner;
 
     /// <inheritdoc />
-    public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
-        var (root, path) = SplitPath(request.RequestUri!);
-        var route = DiscordRoute.Classify(request.Method, path);
-
-        if (await CheckAsync(request, route, root, cancellationToken) is { } failedLookup)
+        Task<HttpResponseMessage?> check;
+        try
         {
-            return failedLookup;
+            check = CheckAsync(request, cancellationToken);
+        }
+        catch (McpException refused)
+        {
+            // A refusal comes back through the task, as callers of an asynchronous method expect.
+            return Task.FromException<HttpResponseMessage>(refused);
         }
 
-        return await inner.SendAsync(request, cancellationToken);
+        return check.IsCompletedSuccessfully && check.Result is null
+            ? inner.SendAsync(request, cancellationToken)
+            : SendWhenCheckedAsync(check, request, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -60,100 +69,97 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <inheritdoc />
     public void Dispose() => inner.Dispose();
 
-    /// <summary>Splits an address into the API root and the path after it.</summary>
-    /// <param name="address">The request's address.</param>
-    /// <returns>The root, such as <c>https://discord.com/api/v10/</c>, and the path, such as <c>channels/1</c>.</returns>
-    private static (string Root, string Path) SplitPath(Uri address)
+    /// <summary>Sends a request once its check has finished, unless the check failed or has an answer of its own.</summary>
+    /// <param name="check">The check.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Discord's answer.</returns>
+    private async Task<HttpResponseMessage> SendWhenCheckedAsync(Task<HttpResponseMessage?> check, HttpRequestMessage request, CancellationToken cancellationToken)
+        => await check ?? await inner.SendAsync(request, cancellationToken);
+
+    /// <summary>Finds the path after the API version in an address, such as <c>channels/1</c>.</summary>
+    /// <param name="pathAndQuery">The address from its first slash, such as <c>/api/v10/channels/1?limit=5</c>.</param>
+    /// <returns>Where the path is; empty when there is no API version.</returns>
+    private static Range PathIn(ReadOnlySpan<char> pathAndQuery)
     {
-        var whole = address.GetLeftPart(UriPartial.Path);
-        var version = whole.IndexOf("/api/v", StringComparison.Ordinal);
-        var end = version < 0 ? -1 : whole.IndexOf('/', version + "/api/v".Length);
-        return end < 0 ? (whole, string.Empty) : (whole[..(end + 1)], whole[(end + 1)..]);
+        var query = pathAndQuery.IndexOf('?');
+        var end = query < 0 ? pathAndQuery.Length : query;
+        var version = pathAndQuery[..end].IndexOf("/api/v", StringComparison.Ordinal);
+        if (version < 0)
+        {
+            return end..end;
+        }
+
+        var afterVersion = version + "/api/v".Length;
+        var slash = pathAndQuery[afterVersion..end].IndexOf('/');
+        return slash < 0 ? end..end : (afterVersion + slash + 1)..end;
     }
 
     /// <summary>Checks one request.</summary>
     /// <param name="request">The request.</param>
-    /// <param name="route">What it acts on.</param>
-    /// <param name="root">The API root, for look-ups.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Null to send the request, or Discord's answer to a look-up that failed, so the caller sees why.</returns>
     /// <exception cref="McpException">The request is outside the limits.</exception>
-    private async Task<HttpResponseMessage?> CheckAsync(HttpRequestMessage request, DiscordRoute route, string root, CancellationToken cancellationToken)
+    private Task<HttpResponseMessage?> CheckAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        // The connection reads the same property to send the request, and the address keeps it.
+        var address = request.RequestUri!;
+        var pathAndQuery = address.PathAndQuery;
+        var (start, length) = PathIn(pathAndQuery).GetOffsetAndLength(pathAndQuery.Length);
+        var path = pathAndQuery.AsSpan(start, length);
+        var route = DiscordRoute.Classify(request.Method, path);
+
         switch (route.Target)
         {
             case RouteTarget.BotWide:
-                return null;
+                return Allowed;
 
             case RouteTarget.Server:
                 RequireServer(route.Id);
-                return null;
+                return Allowed;
+
+            case RouteTarget.Channel when route.BodyChannel is null:
+                return CheckChannelAsync(route.Id, address, start, cancellationToken);
 
             case RouteTarget.Channel:
-                if (await CheckChannelAsync(route.Id, root, cancellationToken) is { } failed)
-                {
-                    return failed;
-                }
-
-                return route.BodyChannel is null ? null : await CheckBodyChannelAsync(request, route.BodyChannel, root, cancellationToken);
+                return CheckBothAsync(CheckChannelAsync(route.Id, address, start, cancellationToken), request, route.BodyChannel, start, cancellationToken);
 
             case RouteTarget.ChannelInBody:
-                return await CheckBodyChannelAsync(request, route.BodyChannel!, root, cancellationToken);
+                return CheckBodyChannelAsync(request, route.BodyChannel!, start, cancellationToken);
 
             case RouteTarget.NewDirectMessage:
-                using (var body = await ReadBodyAsync(request, cancellationToken))
-                {
-                    if (!policy.AllowsDirectMessage(IdOf(body?.RootElement, "recipient_id")))
-                    {
-                        throw new McpException(DirectRefused);
-                    }
-                }
-
-                return null;
+                return CheckNewDirectMessageAsync(request, cancellationToken);
 
             // The rest only matter when servers are limited.
             case RouteTarget.Webhook when policy.LimitsServers:
-                var webhook = route.Extra is null ? $"webhooks/{route.Id}" : $"webhooks/{route.Id}/{route.Extra}";
-                if (await CheckOwnerAsync(root, webhook, static json => new Owner(IdOf(json, "guild_id")), cancellationToken) is { } unknownWebhook)
-                {
-                    return unknownWebhook;
-                }
-
-                return route.BodyChannel is null ? null : await CheckBodyChannelAsync(request, route.BodyChannel, root, cancellationToken);
+                var webhook = CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(IdOf(json, "guild_id")), cancellationToken);
+                return route.BodyChannel is null ? webhook : CheckBothAsync(webhook, request, route.BodyChannel, start, cancellationToken);
 
             case RouteTarget.Invite when policy.LimitsServers:
-                return await CheckOwnerAsync(root, $"invites/{route.Extra}", static json => new Owner(IdOf(json, "guild_id") ?? IdOf(Child(json, "guild"), "id")), cancellationToken);
+                return CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(IdOf(json, "guild_id") ?? IdOf(Child(json, "guild"), "id")), cancellationToken);
 
             case RouteTarget.Entitlement when policy.LimitsServers:
-                return await CheckOwnerAsync(
-                    root,
-                    $"applications/{route.Extra}/entitlements/{route.Id}",
+                return CheckOwnerAsync(
+                    address,
+                    start,
+                    path[..route.LookUpLength],
                     static json => new Owner(IdOf(json, "guild_id"), Direct: IdOf(json, "guild_id") is null),
                     cancellationToken,
                     userOwnedIsFine: true);
 
             case RouteTarget.EntitlementList when policy.LimitsServers:
-                RequireServer(QueryId(request.RequestUri!, "guild_id")
+                RequireServer(QueryId(pathAndQuery.AsSpan(start + length), "guild_id")
                     ?? throw new McpException("With CHORDLY_ALLOWED_GUILD_IDS set, entitlements can only be listed for one server: give its guildId."));
-                return null;
+                return Allowed;
 
             case RouteTarget.NewEntitlement when policy.LimitsServers:
-                using (var body = await ReadBodyAsync(request, cancellationToken))
-                {
-                    // owner_type 1 is a server, 2 a user.
-                    if (body?.RootElement is { } owner && owner.TryGetProperty("owner_type", out var type) && type.ValueKind == JsonValueKind.Number && type.GetInt32() == 1)
-                    {
-                        RequireServer(IdOf(owner, "owner_id") ?? throw new McpException(Unplaced));
-                    }
-                }
-
-                return null;
+                return CheckNewEntitlementAsync(request, cancellationToken);
 
             case RouteTarget.Unknown when policy.LimitsServers:
                 throw new McpException(Unplaced);
 
             default:
-                return null;
+                return Allowed;
         }
     }
 
@@ -170,13 +176,21 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
 
     /// <summary>Checks a channel, which may be a direct message.</summary>
     /// <param name="channelId">The channel.</param>
-    /// <param name="root">The API root.</param>
+    /// <param name="address">The address of the request being checked.</param>
+    /// <param name="pathStart">Where the path after the API version starts in it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Null when allowed, or Discord's answer when the look-up failed.</returns>
-    private Task<HttpResponseMessage?> CheckChannelAsync(ulong channelId, string root, CancellationToken cancellationToken)
-        => CheckOwnerAsync(
-            root,
-            $"channels/{channelId}",
+    private Task<HttpResponseMessage?> CheckChannelAsync(ulong channelId, Uri address, int pathStart, CancellationToken cancellationToken)
+    {
+        // Formatted by hand: an interpolated write boxes the number until the method is optimised.
+        const string Prefix = "channels/";
+        Span<char> path = stackalloc char["channels/18446744073709551615".Length];
+        Prefix.CopyTo(path);
+        channelId.TryFormat(path[Prefix.Length..], out var digits, default, CultureInfo.InvariantCulture);
+        return CheckOwnerAsync(
+            address,
+            pathStart,
+            path[..(Prefix.Length + digits)],
             static json =>
             {
                 // Type 1 is a direct message, type 3 a group.
@@ -192,59 +206,136 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
                 return new Owner(null, Direct: true, user);
             },
             cancellationToken);
+    }
+
+    /// <summary>Finishes one check, then checks the channel the request names in its body.</summary>
+    /// <param name="first">The check of what the path names.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="field">The body field.</param>
+    /// <param name="pathStart">Where the path after the API version starts in the address.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Null when allowed, or Discord's answer when a look-up failed.</returns>
+    private async Task<HttpResponseMessage?> CheckBothAsync(Task<HttpResponseMessage?> first, HttpRequestMessage request, string field, int pathStart, CancellationToken cancellationToken)
+        => await first ?? await CheckBodyChannelAsync(request, field, pathStart, cancellationToken);
 
     /// <summary>Checks the channel a request names in its body, if it names one.</summary>
     /// <param name="request">The request.</param>
     /// <param name="field">The body field.</param>
-    /// <param name="root">The API root.</param>
+    /// <param name="pathStart">Where the path after the API version starts in the address.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Null when allowed, or Discord's answer when the look-up failed.</returns>
     /// <exception cref="McpException">The body cannot be read.</exception>
-    private async Task<HttpResponseMessage?> CheckBodyChannelAsync(HttpRequestMessage request, string field, string root, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage?> CheckBodyChannelAsync(HttpRequestMessage request, string field, int pathStart, CancellationToken cancellationToken)
     {
         ulong? channel;
-        using (var body = await ReadBodyAsync(request, cancellationToken))
+        using (var body = await RequestBody.ReadAsync(request, cancellationToken) ?? throw new McpException(Unplaced))
         {
-            var json = body?.RootElement ?? throw new McpException(Unplaced);
-            channel = field == "message_reference" ? IdOf(Child(json, field), "channel_id") : IdOf(json, field);
+            var (within, name) = field == "message_reference" ? (field, "channel_id") : (null, field);
+            if (!body.TryFindId(within, name, out channel))
+            {
+                throw new McpException(Unplaced);
+            }
         }
 
-        return channel is { } id ? await CheckChannelAsync(id, root, cancellationToken) : null;
+        return channel is { } id ? await CheckChannelAsync(id, request.RequestUri!, pathStart, cancellationToken) : null;
     }
 
-    /// <summary>Looks up where something lives, unless it is remembered, and refuses it when that is not allowed.</summary>
-    /// <param name="root">The API root.</param>
-    /// <param name="path">What to read.</param>
+    /// <summary>Checks who a new direct message is with.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Null when allowed.</returns>
+    /// <exception cref="McpException">That user may not be messaged.</exception>
+    private async Task<HttpResponseMessage?> CheckNewDirectMessageAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        ulong? recipient = null;
+        using (var body = await RequestBody.ReadAsync(request, cancellationToken))
+        {
+            body?.TryFindId(null, "recipient_id", out recipient);
+        }
+
+        return policy.AllowsDirectMessage(recipient) ? null : throw new McpException(DirectRefused);
+    }
+
+    /// <summary>Checks who a new test entitlement is for.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Null when allowed.</returns>
+    /// <exception cref="McpException">It is for a server that is not listed.</exception>
+    private async Task<HttpResponseMessage?> CheckNewEntitlementAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        using var body = await RequestBody.ReadAsync(request, cancellationToken);
+
+        // owner_type 1 is a server, 2 a user.
+        if (body is not null && body.TryFindId(null, "owner_type", out var type) && type == 1)
+        {
+            body.TryFindId(null, "owner_id", out var owner);
+            RequireServer(owner ?? throw new McpException(Unplaced));
+        }
+
+        return null;
+    }
+
+    /// <summary>Checks who something belongs to, from memory when it has been looked up before.</summary>
+    /// <param name="address">The address of the request being checked.</param>
+    /// <param name="pathStart">Where the path after the API version starts in it.</param>
+    /// <param name="path">What to read, such as <c>channels/1</c>.</param>
     /// <param name="read">Takes the owner from Discord's answer.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="userOwnedIsFine">True when something that belongs to a user rather than a server is allowed.</param>
     /// <returns>Null when allowed, or Discord's answer when the look-up failed.</returns>
-    private async Task<HttpResponseMessage?> CheckOwnerAsync(string root, string path, Func<JsonElement, Owner> read, CancellationToken cancellationToken, bool userOwnedIsFine = false)
+    private Task<HttpResponseMessage?> CheckOwnerAsync(Uri address, int pathStart, ReadOnlySpan<char> path, Func<JsonElement, Owner> read, CancellationToken cancellationToken, bool userOwnedIsFine = false)
     {
-        if (!_owners.TryGetValue(path, out var owner))
+        // Found by the characters themselves, so that no key has to be built for what is already known.
+        if (_owners.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(path, out var owner))
         {
-            using var lookup = new HttpRequestMessage(HttpMethod.Get, root + path);
-            var response = await inner.SendAsync(lookup, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                return await RelayAsync(response, cancellationToken);
-            }
-
-            using (response)
-            {
-                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-                owner = read(json.RootElement);
-            }
-
-            if (_owners.Count >= MaxRemembered)
-            {
-                _owners.Clear();
-            }
-
-            _owners[path] = owner;
+            Judge(owner, userOwnedIsFine);
+            return Allowed;
         }
 
+        var apiRoot = string.Concat(address.GetLeftPart(UriPartial.Authority), address.PathAndQuery.AsSpan(0, pathStart));
+        return LookUpAsync(apiRoot, path.ToString(), read, userOwnedIsFine, cancellationToken);
+    }
+
+    /// <summary>Reads who something belongs to from Discord, remembers it and checks it.</summary>
+    /// <param name="apiRoot">The API root.</param>
+    /// <param name="path">What to read.</param>
+    /// <param name="read">Takes the owner from Discord's answer.</param>
+    /// <param name="userOwnedIsFine">True when something that belongs to a user rather than a server is allowed.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Null when allowed, or Discord's answer when the look-up failed.</returns>
+    private async Task<HttpResponseMessage?> LookUpAsync(string apiRoot, string path, Func<JsonElement, Owner> read, bool userOwnedIsFine, CancellationToken cancellationToken)
+    {
+        using var lookup = new HttpRequestMessage(HttpMethod.Get, apiRoot + path);
+        var response = await inner.SendAsync(lookup, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return await RelayAsync(response, cancellationToken);
+        }
+
+        Owner owner;
+        using (response)
+        {
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            owner = read(json.RootElement);
+        }
+
+        if (_owners.Count >= MaxRemembered)
+        {
+            _owners.Clear();
+        }
+
+        _owners[path] = owner;
+        Judge(owner, userOwnedIsFine);
+        return null;
+    }
+
+    /// <summary>Refuses an owner that is outside the limits.</summary>
+    /// <param name="owner">Who it belongs to.</param>
+    /// <param name="userOwnedIsFine">True when something that belongs to a user rather than a server is allowed.</param>
+    /// <exception cref="McpException">It is outside the limits, or belongs to no one Chordly can name.</exception>
+    private void Judge(Owner owner, bool userOwnedIsFine)
+    {
         if (owner.Guild is { } guild)
         {
             RequireServer(guild);
@@ -260,8 +351,6 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
         {
             throw new McpException(Unplaced);
         }
-
-        return null;
     }
 
     /// <summary>
@@ -282,30 +371,6 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
         {
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             return new HttpResponseMessage(response.StatusCode) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
-        }
-    }
-
-    /// <summary>Reads a request's JSON body and leaves it able to be sent.</summary>
-    /// <param name="request">The request.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The body, or null when there is none or it is not JSON.</returns>
-    private static async Task<JsonDocument?> ReadBodyAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        if (request.Content is not { } content)
-        {
-            return null;
-        }
-
-        // Buffered so that the request can still be sent after it has been read.
-        await content.LoadIntoBufferAsync(cancellationToken);
-        var bytes = await content.ReadAsByteArrayAsync(cancellationToken);
-        try
-        {
-            return JsonDocument.Parse(bytes);
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 
@@ -336,18 +401,23 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     }
 
     /// <summary>An ID from the address's query.</summary>
-    /// <param name="address">The request's address.</param>
+    /// <param name="query">The query, with or without its question mark.</param>
     /// <param name="name">The query field.</param>
     /// <returns>The ID, or null.</returns>
-    private static ulong? QueryId(Uri address, string name)
+    private static ulong? QueryId(ReadOnlySpan<char> query, ReadOnlySpan<char> name)
     {
-        foreach (var pair in address.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        var rest = query.TrimStart('?');
+        while (!rest.IsEmpty)
         {
-            var equals = pair.IndexOf('=', StringComparison.Ordinal);
-            if (equals > 0 && pair.AsSpan(0, equals).SequenceEqual(name) && ulong.TryParse(pair.AsSpan(equals + 1), out var id))
+            var next = rest.IndexOf('&');
+            var pair = next < 0 ? rest : rest[..next];
+            var equals = pair.IndexOf('=');
+            if (equals > 0 && pair[..equals].SequenceEqual(name) && ulong.TryParse(pair[(equals + 1)..], out var id))
             {
                 return id;
             }
+
+            rest = next < 0 ? [] : rest[(next + 1)..];
         }
 
         return null;
