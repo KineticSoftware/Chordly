@@ -15,8 +15,6 @@ namespace Chordly.Tools.Channels;
 [ToolGroup("Channels")]
 public sealed class StageTools(RestClient rest, GuildResolver guilds)
 {
-    private const int MaxTopicLength = 120;
-
     /// <summary>
     /// Start a live stage in a stage channel, or change the topic or privacy of the one that is running. The stage ends with
     /// end_stage_instance
@@ -45,37 +43,14 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var level = privacy is null ? (StageInstancePrivacyLevel?)null : (privacy.Trim().ToLowerInvariant() switch
-        {
-            "guild_only" or "guild" => StageInstancePrivacyLevel.GuildOnly,
-            "public" => StageInstancePrivacyLevel.Public,
-            _ => throw new McpException("privacy must be 'guild_only' or 'public'."),
-        });
+        var level = StageSettings.ParsePrivacy(privacy);
         var linked = SnowflakeParser.Optional(eventId, nameof(eventId));
-        if (topic is not null)
-        {
-            ToolArguments.RequireText(topic, nameof(topic));
-            if (topic.Trim().Length > MaxTopicLength)
-            {
-                throw new McpException($"topic is {topic.Trim().Length} characters; Discord allows at most {MaxTopicLength}.");
-            }
-        }
+        StageSettings.CheckTopic(topic);
 
         var (stage, created) = await DiscordErrors.RunAsync(async () =>
         {
-            if (await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not StageGuildChannel)
-            {
-                throw new McpException($"Channel {channel} is not a stage channel.");
-            }
-
-            StageInstance? running = null;
-            try
-            {
-                running = await rest.GetStageInstanceAsync(channel, cancellationToken: cancellationToken);
-            }
-            catch (RestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-            }
+            await ChannelOps.RequireStageChannelAsync(rest, guild, channel, cancellationToken);
+            var running = await ChannelOps.FindStageAsync(rest, channel, cancellationToken);
 
             if (running is null)
             {
@@ -123,11 +98,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
 
         await DiscordErrors.RunAsync(async () =>
         {
-            if (await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not StageGuildChannel)
-            {
-                throw new McpException($"Channel {channel} is not a stage channel.");
-            }
-
+            await ChannelOps.RequireStageChannelAsync(rest, guild, channel, cancellationToken);
             await rest.DeleteStageInstanceAsync(channel, ToolArguments.Reason(reason), cancellationToken);
         });
 

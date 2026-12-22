@@ -122,4 +122,94 @@ internal static class ChannelOps
         var updated = await RawRest.PatchChannelAsync(rest, channel, body, ToolArguments.Reason(reason), cancellationToken);
         return (existing, (string?)updated?["name"] ?? existing.Name);
     }
+
+    /// <summary>The live stage of a stage channel.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="channel">ID of the stage channel.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The stage, or null when none is live.</returns>
+    public static async Task<StageInstance?> FindStageAsync(RestClient rest, ulong channel, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await rest.GetStageInstanceAsync(channel, cancellationToken: cancellationToken);
+        }
+        catch (RestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Fetches a channel and checks it is a stage channel of the server.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="channel">ID of the channel.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that finishes when the channel is checked.</returns>
+    public static async Task RequireStageChannelAsync(RestClient rest, ulong guild, ulong channel, CancellationToken cancellationToken)
+    {
+        if (await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not StageGuildChannel)
+        {
+            throw new McpException($"Channel {channel} is not a stage channel.");
+        }
+    }
+
+    /// <summary>Refuses a channel that is not a thread of the server.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="thread">ID of the channel.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that finishes when the channel is checked.</returns>
+    public static async Task RequireThreadAsync(RestClient rest, ulong guild, ulong thread, CancellationToken cancellationToken)
+    {
+        if (await ChannelDescriptions.GetInGuildAsync(rest, guild, thread, cancellationToken) is not GuildThread)
+        {
+            throw new McpException($"Channel {thread} is not a thread.");
+        }
+    }
+
+    /// <summary>Sets or clears the status line of a voice channel.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="channel">The channel, which must be a voice channel.</param>
+    /// <param name="status">The new status; an empty string clears it.</param>
+    /// <param name="reason">Reason for the audit log.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that finishes when Discord has answered.</returns>
+    public static async Task SetVoiceStatusAsync(RestClient rest, IGuildChannel channel, string status, string? reason, CancellationToken cancellationToken)
+    {
+        if (channel is not VoiceGuildChannel)
+        {
+            throw new McpException($"Channel {channel.Id} is not a voice channel, so it has no status line.");
+        }
+
+        await rest.SetVoiceGuildChannelStatusAsync(channel.Id, new VoiceGuildChannelStatusProperties { Status = status }, ToolArguments.Reason(reason), cancellationToken);
+    }
+
+    /// <summary>Adds the pinned flag and tags of a forum post to an edit body after checking the tags exist.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="body">The edit body being built.</param>
+    /// <param name="thread">The post being edited.</param>
+    /// <param name="pinned">Whether to pin or unpin it, or null.</param>
+    /// <param name="tags">The tag IDs to set, or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>A task that finishes when the fields are added.</returns>
+    public static async Task ApplyPostFieldsAsync(RestClient rest, JsonObject body, GuildThread thread, bool? pinned, List<ulong>? tags, CancellationToken cancellationToken)
+    {
+        if (pinned is { } pin)
+        {
+            body["flags"] = (int)(pin ? thread.Flags | ChannelFlags.Pinned : thread.Flags & ~ChannelFlags.Pinned);
+        }
+
+        if (tags is not null)
+        {
+            var parent = await ChannelDescriptions.GetInGuildAsync(rest, thread.GuildId, thread.ParentId, cancellationToken);
+            if (parent is not ForumGuildChannel forum)
+            {
+                throw new McpException($"Thread {thread.Id} is not a forum post, so it has no tags.");
+            }
+
+            ForumTagInput.RequireKnown(forum, tags);
+            body["applied_tags"] = new JsonArray([.. tags.Select(t => (JsonNode)JsonValue.Create(t.ToString(CultureInfo.InvariantCulture))!)]);
+        }
+    }
 }

@@ -23,6 +23,32 @@ public sealed record ForumTagInput(
     /// <summary>The longest tag name.</summary>
     internal const int MaxNameLength = 20;
 
+    /// <summary>Parses a comma-separated list of forum tag IDs.</summary>
+    /// <param name="tagIds">The comma-separated IDs, or null.</param>
+    /// <returns>The tag IDs.</returns>
+    internal static List<ulong> ParseIds(string? tagIds)
+    {
+        List<ulong> tags = [];
+        foreach (var word in ToolArguments.EnumerateWords(tagIds))
+        {
+            tags.Add(SnowflakeParser.Require(word, "tagIds"));
+        }
+
+        return tags;
+    }
+
+    /// <summary>Refuses tag IDs the forum does not have.</summary>
+    /// <param name="forum">The forum channel.</param>
+    /// <param name="tags">The tag IDs.</param>
+    internal static void RequireKnown(ForumGuildChannel forum, IEnumerable<ulong> tags)
+    {
+        var unknown = tags.Where(t => forum.AvailableTags.All(a => a.Id != t)).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new McpException($"Unknown tag ID(s) for forum {forum.Name}: {string.Join(", ", unknown)}. get_channel on the forum lists its tags.");
+        }
+    }
+
     /// <summary>Checks the entries before anything is looked up or sent.</summary>
     /// <param name="tags">The entries, or null.</param>
     internal static void Check(List<ForumTagInput>? tags)
@@ -160,17 +186,3 @@ public sealed record ForumTagInput(
         return new JsonArray([.. list.Select(t => (JsonNode)t)]);
     }
 }
-
-/// <summary>The forum and voice defaults <c>save_channel</c> can give a new channel.</summary>
-/// <param name="VideoQuality">Voice video quality, or null.</param>
-/// <param name="ArchiveMinutes">Default auto-archive time for threads, or null.</param>
-/// <param name="ReactionEmoji">Default reaction emoji, or null.</param>
-/// <param name="ThreadSlowmode">Slowmode new threads start with, or null.</param>
-/// <param name="Tags">The forum's first tags, or null.</param>
-internal sealed record ForumDefaults(VideoQualityMode? VideoQuality, int? ArchiveMinutes, DefaultEmoji? ReactionEmoji, int? ThreadSlowmode, List<ForumTagInput>? Tags);
-
-/// <summary>A default reaction emoji: set to a Unicode character or a custom emoji, or cleared.</summary>
-/// <param name="Clear">True when the emoji is to be removed.</param>
-/// <param name="Id">The custom emoji ID, if it is one.</param>
-/// <param name="Name">The Unicode character, if it is one.</param>
-internal readonly record struct DefaultEmoji(bool Clear, ulong? Id, string? Name);
