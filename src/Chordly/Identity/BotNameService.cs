@@ -1,7 +1,7 @@
+using Chordly.Access;
 using Chordly.Common;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Presence;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NetCord.Gateway;
 using NetCord.Rest;

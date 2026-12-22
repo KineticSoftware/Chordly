@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Identity;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;

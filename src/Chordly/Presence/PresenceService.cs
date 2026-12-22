@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Chordly.Common;
-using Chordly.Hosting.Settings;
-using Microsoft.Extensions.Hosting;
+using Chordly.Configuration;
 using Microsoft.Extensions.Options;
 using NetCord.Gateway;
 using NetCord;

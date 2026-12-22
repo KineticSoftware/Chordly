@@ -1,4 +1,4 @@
-using Chordly.Access;
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
 

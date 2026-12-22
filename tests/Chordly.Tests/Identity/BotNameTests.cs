@@ -1,11 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 using Chordly.Identity;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using NetCord;
 using static Chordly.Tests.Support.McpTestHelpers;
 

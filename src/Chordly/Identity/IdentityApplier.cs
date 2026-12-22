@@ -1,5 +1,6 @@
-using Chordly.Common;
-using Chordly.Hosting.Settings;
+using Chordly.Access;
+using Chordly.Configuration;
+using Chordly.Images;
 using NetCord.Rest;
 
 namespace Chordly.Identity;

@@ -1,8 +1,9 @@
+using Chordly.Configuration;
+using Chordly.Images;
 using System.Text;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
-using Chordly.Emojis;
 using Chordly.Messages;
 using Chordly.Tests.Support;
 using NetCord.Rest;
@@ -76,9 +77,9 @@ public class AllocationTests
         var json = "[" + string.Join(',', Enumerable.Range(1, 250).Select(i => FakeDiscordHandler.RoleJson((ulong)(700000000000000000 + i), $"role {i}", color: 255, position: i, permissions: 1024))) + "]";
         var rest = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", json).CreateClient();
         var roles = await rest.GetGuildRolesAsync(GuildId, cancellationToken: TestContext.Current.CancellationToken);
-        var text = Chordly.Roles.RoleTools.Describe(roles);
+        var text = Chordly.Tools.Roles.RoleTools.Describe(roles);
 
-        var bytes = PerCall(() => Chordly.Roles.RoleTools.Describe(roles), 50);
+        var bytes = PerCall(() => Chordly.Tools.Roles.RoleTools.Describe(roles), 50);
 
         // Was about 133,800 bytes.
         Assert.True(bytes <= (text.Length * 2) + 8_000, $"Describe(250 roles) allocated {bytes} bytes for {text.Length * 2} bytes of text");
@@ -202,7 +203,7 @@ public class AllocationTests
     [Fact]
     public void Checking_an_http_request_against_the_guard_does_not_allocate()
     {
-        var guard = new Chordly.Hosting.Http.HttpGuard("http://127.0.0.1:8085", new Chordly.Hosting.Settings.HttpAccessOptions { Token = "0123456789abcdef0123" });
+        var guard = new Chordly.Hosting.Http.HttpGuard("http://127.0.0.1:8085", new HttpAccessOptions { Token = "0123456789abcdef0123" });
 
         // Was 40 bytes per request: the host name without its port was a new string.
         var status = -1;
@@ -232,7 +233,7 @@ public class AllocationTests
     {
         var v4 = System.Net.IPAddress.Parse("8.8.8.8");
         var v6 = System.Net.IPAddress.Parse("2606:4700:4700::1111");
-        Assert.Equal(0, Allocated(() => Assert.True(EmojiImage.IsPublic(v4) && EmojiImage.IsPublic(v6))));
+        Assert.Equal(0, Allocated(() => Assert.True(RemoteImage.IsPublic(v4) && RemoteImage.IsPublic(v6))));
     }
 
     [Fact]
@@ -246,9 +247,9 @@ public class AllocationTests
     [Fact]
     public void Reading_an_audit_log_action_name_does_not_allocate()
     {
-        Assert.Equal(NetCord.AuditLogEvent.AutoModerationBlockMessage, Chordly.Server.AutoModTools.ParseAction("automoderation_block_message"));
+        Assert.Equal(NetCord.AuditLogEvent.AutoModerationBlockMessage, Chordly.Tools.Server.AutoModTools.ParseAction("automoderation_block_message"));
 
-        var bytes = Allocated(() => Chordly.Server.AutoModTools.ParseAction("AutoModerationBlockMessage"));
+        var bytes = Allocated(() => Chordly.Tools.Server.AutoModTools.ParseAction("AutoModerationBlockMessage"));
 
         Assert.Equal(0, bytes);
     }

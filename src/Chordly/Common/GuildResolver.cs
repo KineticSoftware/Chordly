@@ -1,4 +1,4 @@
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 

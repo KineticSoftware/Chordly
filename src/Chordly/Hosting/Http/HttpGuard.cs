@@ -1,7 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 
 namespace Chordly.Hosting.Http;
 

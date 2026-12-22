@@ -1,4 +1,4 @@
-using Chordly.Hosting.Logging;
+using Chordly.Common;
 using ModelContextProtocol.Protocol;
 
 namespace Chordly.Presence;
@@ -91,7 +91,7 @@ internal static class PresenceMood
     /// <summary>read, write or destructive, from a tool's annotations; the same classes as the call log.</summary>
     /// <param name="annotations">The tool's annotations, or null.</param>
     /// <returns>The kind.</returns>
-    public static ActivityKind KindOf(ToolAnnotations? annotations) => ToolCallLog.KindOf(annotations) switch
+    public static ActivityKind KindOf(ToolAnnotations? annotations) => ToolKinds.Of(annotations) switch
     {
         "read" => ActivityKind.Read,
         "DESTRUCTIVE" => ActivityKind.Destructive,

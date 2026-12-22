@@ -1,6 +1,5 @@
 using System.Net;
-using Chordly.Hosting.Http;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Hosting;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Logging;

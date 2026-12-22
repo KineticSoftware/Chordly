@@ -1,5 +1,5 @@
 using System.IO.Pipelines;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Hosting;
 using Chordly.Presence;
 using Microsoft.Extensions.DependencyInjection;

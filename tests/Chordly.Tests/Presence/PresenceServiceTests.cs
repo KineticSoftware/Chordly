@@ -1,4 +1,4 @@
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Presence;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Logging;

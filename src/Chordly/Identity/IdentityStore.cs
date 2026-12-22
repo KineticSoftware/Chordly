@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Text.Json;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Microsoft.Extensions.Options;
 
 namespace Chordly.Identity;

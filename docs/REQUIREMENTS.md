@@ -102,7 +102,7 @@ Total: 1+7+10+7+5+4+6+7+6+5+4+4+3+8+5 = **82**. The server additionally ships 3 
 | R-055 | Applying the identity at startup is opt-in and a failure only logs a warning | Design | M2 | `IdentityApplier` tests | Done | |
 | R-056 | Tools say so when Discord is hiding message content (Message Content intent off) instead of returning silently empty results | Design | M2 | `MessageToolsTests`, live with the intent off | Done | F-016 |
 | R-057 | Webhook tokens are secrets: the full URL is returned once by `save_webhook` when it creates one, `get_webhooks` masks it, and `send_webhook_message` accepts only Discord webhook URLs | Design | M3 | `WebhookToolsTests`, live | Done | F-021 |
-| R-058 | A tool that downloads a URL (emoji image) must refuse non-public addresses, redirects and oversized or non-image data | Design, security | M3 | `EmojiImage` tests, live with localhost and 169.254.169.254 | Done | F-022 |
+| R-058 | A tool that downloads a URL (emoji image) must refuse non-public addresses, redirects and oversized or non-image data | Design, security | M3 | `RemoteImage` tests, live with localhost and 169.254.169.254 | Done | F-022 |
 | R-059 | The bot must not be able to lock itself out through a tool (denying itself View Channels, Manage Channels or Manage Roles on a channel) | Design | M3 | Unit test, live | Done | F-024 |
 | R-060 | A missing-permission error names the permissions the tool needs, whether Discord answers 50013 or 50001 | Design | M3 | `DiscordErrors` tests, live denial run | Done | F-019 |
 

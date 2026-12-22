@@ -1,3 +1,5 @@
+using Chordly.Configuration;
+
 namespace Chordly.Hosting.Settings;
 
 internal static class ConfigurationExtensions
@@ -25,7 +27,7 @@ internal static class ConfigurationExtensions
             values["Discord:Token"] = token;
         }
 
-        if (Clean(getEnvironmentVariable("CHORDLY_DISCORD_GUILD_ID")) is { } guildId)
+        if (SettingText.Clean(getEnvironmentVariable("CHORDLY_DISCORD_GUILD_ID")) is { } guildId)
         {
             values["Discord:DefaultGuildId"] = guildId;
         }
@@ -69,28 +71,9 @@ internal static class ConfigurationExtensions
     /// <param name="key">The configuration key to set.</param>
     private static void Map(Dictionary<string, string?> values, Func<string, string?> getEnvironmentVariable, string variable, string key)
     {
-        if (Clean(getEnvironmentVariable(variable)) is { } value)
+        if (SettingText.Clean(getEnvironmentVariable(variable)) is { } value)
         {
             values[key] = value;
         }
-    }
-
-    /// <summary>Trims a setting and treats empty text as not set.</summary>
-    /// <param name="value">The raw value.</param>
-    /// <returns>The trimmed value, or null.</returns>
-    internal static string? Clean(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var trimmed = value.Trim();
-        if (trimmed.Length >= 2 && trimmed[0] == trimmed[^1] && trimmed[0] is '"' or '\'')
-        {
-            trimmed = trimmed[1..^1].Trim();
-        }
-
-        return trimmed.Length == 0 ? null : trimmed;
     }
 }

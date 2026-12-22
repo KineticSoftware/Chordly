@@ -59,14 +59,20 @@ chordly/
 ├─ src/Chordly/
 │  ├─ Program.cs                  # arguments → stdio or http host
 │  ├─ persona.md                  # the shipped writing voice (optional)
-│  ├─ Channels/ Messages/ Members/ Roles/ Server/ Emojis/ Events/ Invites/ Webhooks/ Monetization/
-│  │                              # one folder per tool group: its tool classes, helpers and argument records
-│  ├─ Access/                     # permission catalog and names, [RequiresDiscordPermissions], get_permissions
+│  ├─ Tools/                      # the MCP tools and their argument records, one folder per tool group:
+│  │                              # Access/ Channels/ Emojis/ Events/ Identity/ Invites/ Members/ Messages/
+│  │                              # Monetization/ Roles/ Server/ Webhooks/
+│  ├─ Channels/ Emojis/ Invites/ Messages/ Server/ Webhooks/
+│  │                              # what those tools are built from: formatting, parsing, look-ups
 │  ├─ Identity/                   # bot name, avatar, banner, bio and /botname
-│  ├─ Presence/                   # online status, moods, server persona
-│  ├─ Common/                     # what every group uses: argument parsing, ID parsing, error mapping, call limits
-│  └─ Hosting/                    # start-up and configuration: Settings/ (options, token files, tool filter),
-│                                 # Http/ (guard, health check, /tools page), Logging/, the version and start-up summary
+│  ├─ Presence/                   # online status, moods, server persona and the server instructions
+│  ├─ Access/                     # what a call may do: permission catalog and names, error messages that name
+│  │                              # the missing permission, the server allow-list
+│  ├─ Images/                     # loading a picture from a file, data or an https address
+│  ├─ Common/                     # small things several folders use: argument and ID parsing, the default server
+│  ├─ Configuration/              # the settings and how secrets are read; uses no other folder
+│  └─ Hosting/                    # puts the application together: Settings/ (mapping, checks, tool filter),
+│                                 # Filters/ (time limit, confirmation), Http/, Logging/, version and start-up summary
 └─ tests/Chordly.Tests/        # xUnit v3; fake Discord handler, in-memory MCP client
    ├─ (same folders as src)       # one test class per class (the tools run against the fake Discord handler);
    │                              # Hosting/ProgramTests runs the built server as a child process
@@ -89,6 +95,8 @@ A single project (YAGNI). Split a core library only if a second host appears.
 **Start-up self-check:** parse the token, then `GET /users/@me` once; a failure prints an actionable message to stderr and exits non-zero.
 
 **Layer rules**
+- Tool classes live under `Tools/`. They use the rest of the code, and nothing outside `Tools/` uses them (`LayoutTests`).
+- Folders never depend on each other in a circle. `Hosting/` puts the application together, so it may use every folder and none uses it; `Configuration/` uses no other folder (`LayoutTests`).
 - Tool methods are thin: validate → resolve IDs → call NetCord → format a result.
 - `GuildResolver` implements the default-guild fallback once; `DiscordErrors` turns a Discord error (and its code) into a fix-it message that names the missing permission.
 - Rate limits: NetCord retries on 429 without a cap, so every call has a time limit (`Discord:ToolCallTimeoutSeconds`, default 120) that ends a stuck call with a retryable error; every call takes the request's `CancellationToken`.

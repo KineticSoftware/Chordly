@@ -1,5 +1,5 @@
+using Chordly.Configuration;
 using Chordly.Hosting;
-using Chordly.Hosting.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;

@@ -1,5 +1,5 @@
 using System.Net;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Identity;
 using Chordly.Presence;
 using Chordly.Tests.Support;

@@ -1,5 +1,5 @@
 using Chordly.Access;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 
 namespace Chordly.Tests.Support;
 

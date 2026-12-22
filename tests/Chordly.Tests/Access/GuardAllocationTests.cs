@@ -1,8 +1,8 @@
 using System.Net;
-using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.Json;
 using Chordly.Access;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Tests.Support;
 using NetCord.Rest;
 

@@ -1,10 +1,9 @@
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Settings;
 using Chordly.Presence;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using NetCord.Rest;
