@@ -192,6 +192,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 | Slash command and interaction tools | **Not planned (2026-12-22).** They only help when a program is there to answer the interactions. |
 | Summarise and classify tools using client sampling | **Not planned (2026-12-22).** The client's model can do both from `read_messages`. |
 | A tool that runs a chain of tools | **Not planned (2026-12-22).** Clients already chain calls. |
+| File uploads on messages | **Dropped (2026-12-22)** (R-118). An upload tool could be made to send the bot token file out of the machine. |
 | Encrypting the token files at rest | **Won't do (2026-12-17).** A mounted Docker secret is read-only, the key would sit beside the ciphertext, and rewriting an operator's file is a surprising side effect. Token files are plain text with file permissions as the protection. |
 | Repeating the live permission check for every milestone | **Dropped (2026-12-17)** (R-052). |
 | The MCP Inspector as a verification tool | **Dropped (2026-12-17)** (R-009). The `/tools` page lists the tools; clients and the SDK client cover calls. |
@@ -225,9 +226,9 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 9. **Drop the per-milestone live permission re-check.**
 10. **Prepare a public repository in another location** with a clean, logical commit history (phase 4).
 
-## 17. Phase 6: limits, files, previews, setup help, incoming messages and change plans (planned 2026-12-22)
+## 17. Phase 6: limits, previews, setup help, incoming messages and change plans (planned 2026-12-22)
 
-**Goal.** Add seven things that a comparison with another Discord MCP server showed to be worth having. The owner asked for all seven. Nothing here is built yet. Requirements R-115 to R-122 track them.
+**Goal.** Add things that a comparison with another Discord MCP server showed to be worth having. The owner asked for all seven that were found, then dropped file uploads (stage 3) because of the risk below. Requirements R-115 to R-122 track them.
 
 **How each one lands.** One pull request per stage, with tests and the guides updated in the same change. Everything new is off by default, or behaves as before by default, so an existing setup does not change on upgrade.
 
@@ -241,19 +242,15 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 - **Bot-wide things** that belong to no server (application emojis, the bot's own profile) stay allowed. Entitlement routes are checked by the server they name.
 - **Start-up.** A value that is not an ID stops the server. So does a default server that is not in the list. The start-up summary shows the limit.
 
-`CHORDLY_DIRECT_MESSAGES` covers direct messages, which belong to no server: `true`, `false`, or a list of user IDs.
+`CHORDLY_DIRECT_MESSAGES` covers direct messages, which belong to no server: `true`, `false`, or a list of user IDs. It is `true` by default, and `false` by default when a server allow-list is set (decided 2026-12-22).
 
 ### Stage 2: preview mode (R-117)
 
 `CHORDLY_PREVIEW=true` lets every tool run its checks and reads, then stops at the first request that would change something and reports it: method, route and body, with tokens masked. It uses the same request handler as stage 1. It differs from read-only mode, which hides the tools that write. A tool that would write more than once reports only its first write, and the result says so.
 
-### Stage 3: file uploads (R-118)
+### Stage 3: file uploads (R-118) — dropped
 
-`send_message`, `send_webhook_message` and `edit_message` take up to 10 attachments, each as base64 data, an `https` address or a local file.
-
-- A download uses the guarded loader that pictures already use, which refuses private and loopback addresses.
-- A local file is read only from inside `CHORDLY_FILES_DIR`. With that unset, local files are refused. Without this rule a message could carry the bot token file out of the machine.
-- Paths are resolved (including links) before the folder check.
+Dropped by the owner on 2026-12-22. A tool that uploads files could be made to send a file from the server's own machine, such as the bot token file. No tool reads a local file today, and it stays that way. Messages still carry embeds, polls and stickers.
 
 ### Stage 4: setup help (R-119)
 
@@ -280,7 +277,7 @@ The largest stage, in two parts.
 
 ### Order
 
-Stages 1 to 6 as numbered: the limits come first because every later stage relies on them. A minor release (0.2.0) follows stage 3.
+Stages 1, 2, 4, 5 and 6: the limits come first because every later stage relies on them. A minor release (0.2.0) follows stage 2.
 
 ### Also queued
 
@@ -293,7 +290,8 @@ Smaller items that were already open. Each is its own change.
 - A live check of `review_join_request`.
 - A gitleaks allow-list for the two placeholder tokens in tests.
 
-### Open questions for the owner
+### Decided by the owner (2026-12-22)
 
-1. With a server allow-list set, should direct messages default to off? The plan proposes yes, since a locked-down setup would not expect them.
-2. Should stage 6 include blueprints at all, or stop at change plans?
+1. With a server allow-list set, direct messages default to off.
+2. Whether to build blueprints is decided after change plans are working.
+3. File uploads are dropped.

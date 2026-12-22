@@ -192,20 +192,20 @@ The plan is in [PLAN.md](../PLAN.md) §13.
 | R-112 | Dependency updates (NuGet, NetCord beta pin) arrive as reviewable PRs (Dependabot or Renovate) | Design | M1 | Config present | Done | `.github/dependabot.yml`: NuGet (NetCord, ModelContextProtocol and test packages grouped), GitHub Actions and the .NET SDK; `DependabotConfigTests`. R-089 still covers the other protections |
 | R-113 | Maintain this inventory and FINDINGS.md as work proceeds; update before closing each milestone | User | all | Milestone checklist | In progress | An ongoing practice, applied in every pull request since M1, so it stays open. Statuses of R-010, R-105, R-107 and R-111 were brought up to date on 2026-12-20 |
 
-## 13. Phase 6: limits, files, previews, setup help, incoming messages, change plans (user request, 2026-12-22)
+## 13. Phase 6: limits, previews, setup help, incoming messages, change plans (user request, 2026-12-22)
 
 The plan is in [PLAN.md](../PLAN.md) §17.
 
 | ID | Requirement | Source | Milestone | Verification | Status | Notes |
 |---|---|---|---|---|---|---|
 | R-115 | `CHORDLY_ALLOWED_GUILD_IDS` limits every call to the listed servers, whichever ID the call names, and refuses a route it cannot classify | User | Phase 6 | Tests per route shape; every route in `API-COVERAGE.md` is classified; refused calls send nothing | Planned | Enforced in the request handler |
-| R-116 | `CHORDLY_DIRECT_MESSAGES` turns direct messages off, or limits them to listed users | User | Phase 6 | Tests for sending and reading, by user ID and by channel ID | Planned | |
+| R-116 | `CHORDLY_DIRECT_MESSAGES` turns direct messages off, or limits them to listed users; off by default when a server allow-list is set | User | Phase 6 | Tests for sending and reading, by user ID and by channel ID | Planned | |
 | R-117 | `CHORDLY_PREVIEW=true` sends no request that changes anything and reports what would have been sent, with secrets masked | User | Phase 6 | A test calls every writing tool and sees no write leave | Planned | |
-| R-118 | Messages can carry files from base64 data, a guarded `https` download, or a file inside `CHORDLY_FILES_DIR` | User | Phase 6 | Tests for each source, for escapes from the folder and for private addresses | Planned | |
+| R-118 | Messages can carry files from base64 data, a guarded `https` download, or a file inside `CHORDLY_FILES_DIR` | User | Phase 6 | Tests for each source, for escapes from the folder and for private addresses | Dropped | Dropped by the owner on 2026-12-22: an upload tool could be made to send the bot token file out of the machine |
 | R-119 | `--doctor` reports what is wrong with a setup without changing anything, and `--client-config` prints client settings without the token | User | Phase 6 | Process tests with a fake Discord | Planned | |
 | R-120 | With `CHORDLY_EVENTS=true`, direct messages and mentions can be fetched by a read-only tool from a bounded queue, using no privileged intent | User | Phase 6 | Tests with a fake gateway; a live check on the scratch server | Planned | Off by default |
 | R-121 | A change to existing channels, roles and overwrites can be planned, applied only if nothing drifted, and restored | User | Phase 6 | Tests for drift, partial failure and restore | Planned | |
-| R-122 | A set of new categories, channels and roles can be planned, applied and removed again | User | Phase 6 | Tests; a live check on the scratch server | Planned | Open question in PLAN.md §17 |
+| R-122 | A set of new categories, channels and roles can be planned, applied and removed again | User | Phase 6 | Tests; a live check on the scratch server | Planned | Built only if the owner says so after change plans work (PLAN.md §17) |
 
 ## Milestone close-out checklist
 
