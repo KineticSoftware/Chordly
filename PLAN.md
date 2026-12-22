@@ -232,7 +232,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 ## 17. Phase 6: limits, previews, setup help, incoming messages and change plans (planned 2026-12-22)
 
-**Goal.** Add things that a comparison with another Discord MCP server showed to be worth having. The owner asked for all seven that were found, then dropped file uploads (stage 3) because of the risk below. Requirements R-115 to R-122 track them.
+**Goal.** Close gaps and improve what is there. A call can reach any server the bot is in. Nothing shows what a change would send before it is sent. A setup cannot be checked as a whole. The server cannot wait for new messages. A set of changes cannot be reviewed or undone. This phase addresses each of these. File uploads (stage 3) are dropped because of the risk below. Requirements R-115 to R-122 track the work.
 
 **How each one lands.** One pull request per stage, with tests and the guides updated in the same change. Everything new is off by default, or behaves as before by default, so an existing setup does not change on upgrade.
 
