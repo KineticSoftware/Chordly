@@ -85,7 +85,9 @@ internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, s
                 return new(RouteTarget.BotWide);
 
             case "webhooks" when TryId(second, out var webhook):
-                return new(RouteTarget.Webhook, webhook, count > 2 ? third.ToString() : null);
+                // Editing a webhook with the bot's token can move it, and the new channel is only in the body.
+                var moved = method == HttpMethod.Patch && count == 2 ? "channel_id" : null;
+                return new(RouteTarget.Webhook, webhook, count > 2 ? third.ToString() : null, moved);
 
             case "invites" when count > 1:
                 return new(RouteTarget.Invite, Extra: second.ToString());

@@ -14,7 +14,7 @@ namespace Chordly.Tools.Monetization;
 /// <summary>The bot application's paid offers: SKUs, who has bought them, and subscriptions. Needs an application with monetization enabled.</summary>
 [McpServerToolType]
 [ToolGroup("Monetization")]
-public sealed class MonetizationTools(RestClient rest, BotUser bot)
+public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolver guilds, AccessPolicy access)
 {
     private const int MaxList = 100;
 
@@ -70,7 +70,8 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot)
                 var filter = new EntitlementsPaginationProperties
                 {
                     UserId = SnowflakeParser.Optional(userId, nameof(userId)),
-                    GuildId = SnowflakeParser.Optional(guildId, nameof(guildId)),
+                    // With a server list only one server's can be asked for, so the default server stands in.
+                    GuildId = SnowflakeParser.Optional(guildId, nameof(guildId)) ?? (access.LimitsServers && guilds.TryResolve(out var fallback) ? fallback : null),
                     SkuIds = skuIds is null ? null : ToolArguments.Ids(skuIds, nameof(skuIds)),
                     ExcludeEnded = excludeEnded,
                     BatchSize = limit,

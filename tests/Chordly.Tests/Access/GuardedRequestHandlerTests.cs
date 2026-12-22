@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
@@ -165,6 +166,62 @@ public class GuardedRequestHandlerTests
     }
 
     [Fact]
+    public async Task A_webhook_cannot_be_moved_to_another_server()
+    {
+        var inner = Discord()
+            .On(HttpMethod.Get, "/webhooks/8", $$"""{"id":"8","type":1,"guild_id":"{{Mine}}","channel_id":"5"}""")
+            .On(HttpMethod.Patch, "/webhooks/8", "{}");
+        using var guard = Guard(inner);
+        using var move = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = new StringContent("""{"channel_id":"6"}""") };
+        using var rename = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = new StringContent("""{"name":"new"}""") };
+
+        await Assert.ThrowsAsync<McpException>(() => guard.SendAsync(move, TestContext.Current.CancellationToken));
+        NothingChanged(inner);
+
+        using var response = await guard.SendAsync(rename, TestContext.Current.CancellationToken);
+        Assert.True(response.IsSuccessStatusCode);
+    }
+
+    [Fact]
+    public async Task A_listed_server_past_the_first_200_is_still_shown()
+    {
+        var others = string.Join(',', Enumerable.Range(1000, 200).Select(n => Server(n.ToString(CultureInfo.InvariantCulture))));
+        var discord = new FakeDiscordHandler
+        {
+            // The first page is 200 servers that are not listed; the listed one is on the second.
+            Override = r => r.PathAndQuery.StartsWith("/users/@me/guilds", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[" + (r.PathAndQuery.Contains("after=1199", StringComparison.Ordinal) ? Server(Mine) : others) + "]"),
+                }
+                : null,
+        }.On(HttpMethod.Get, "/users/@me", """{"id":"111111111111111111","username":"bot","discriminator":"0","avatar":null}""");
+        await using var server = await ServerAsync(discord);
+
+        var (isError, text) = await McpTestHelpers.CallAsync(server, "get_bot_identity", ("include", "servers"));
+
+        Assert.False(isError, text);
+        Assert.Contains($"Server {Mine}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Server 1000", text, StringComparison.Ordinal);
+    }
+
+    private static string Server(string id) => $$"""{"id":"{{id}}","name":"Server {{id}}","icon":null,"owner":false,"permissions":"0","features":[]}""";
+
+    [Fact]
+    public async Task Entitlements_are_listed_for_the_default_server_when_none_is_named()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/users/@me", """{"id":"111111111111111111","username":"bot","discriminator":"0","avatar":null}""")
+            .On(HttpMethod.Get, "/applications/111111111111111111/entitlements", "[]");
+        await using var server = await TestMcpServer.StartAsync(discord, Mine, configure: o => o.AllowedGuildIds = Mine);
+
+        var (isError, text) = await McpTestHelpers.CallAsync(server, "get_monetization", ("what", "entitlements"));
+
+        Assert.False(isError, text);
+        Assert.Contains(discord.Requests, r => r.PathAndQuery.Contains($"guild_id={Mine}", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Without_limits_nothing_is_looked_up()
     {
         var discord = Discord().On(HttpMethod.Get, "/channels/6/messages", "[]");
@@ -199,21 +256,12 @@ public class GuardedRequestHandlerTests
             "POST /applications/{application_id}/emojis",
         ];
 
-        var covered = File.ReadAllLines(RepoRoot.File("docs", "API-COVERAGE.md"))
-            .Where(l => l.StartsWith("| ", StringComparison.Ordinal))
-            .Select(l => l.Split('|', StringSplitOptions.TrimEntries))
-            .Where(c => c.Length > 3 && c[1].Contains(" `/", StringComparison.Ordinal) && c[3].StartsWith('`'))
-            .Select(c => c[1].Split(' ', 2))
-            .Select(c => (Method: c[0], Path: c[1].Trim('`')))
-            .ToList();
-        Assert.True(covered.Count > 150, $"Only {covered.Count} covered operations were read.");
-
-        var inner = new FakeDiscordHandler { Override = OtherServersAnswer };
+        var inner = new FakeDiscordHandler { Override = r => Answer(r, Theirs) };
         using var guard = Guard(inner);
         var passed = new List<string>();
-        foreach (var (method, path) in covered)
+        foreach (var (method, path) in Covered())
         {
-            using var request = Request(method, path);
+            using var request = Request(method, path, Theirs, "6");
             try
             {
                 (await guard.SendAsync(request, TestContext.Current.CancellationToken)).Dispose();
@@ -227,23 +275,60 @@ public class GuardedRequestHandlerTests
         Assert.Equal(botWide.Order(StringComparer.Ordinal), passed.Order(StringComparer.Ordinal));
     }
 
-    private static NetCord.Rest.IRestRequestHandler Guard(FakeDiscordHandler inner)
-        => Chordly.Access.GuardedRequestHandler.Wrap(inner, Policies.From(new ChordlyOptions { AllowedGuildIds = Mine }));
+    // A request the guard does not know is refused too, so the test above cannot show that a route is missing from the guard.
+    [Fact]
+    public async Task Every_operation_a_tool_covers_still_works_for_a_listed_server()
+    {
+        var inner = new FakeDiscordHandler { Override = r => Answer(r, Mine) };
+        using var guard = Guard(inner, direct: "true");
+        var refused = new List<string>();
+        foreach (var (method, path) in Covered())
+        {
+            using var request = Request(method, path, Mine, "5");
+            try
+            {
+                (await guard.SendAsync(request, TestContext.Current.CancellationToken)).Dispose();
+            }
+            catch (McpException e)
+            {
+                refused.Add($"{method} {path}: {e.Message}");
+            }
+        }
 
-    /// <summary>Every look-up says the thing is in another server; everything else succeeds.</summary>
-    private static HttpResponseMessage OtherServersAnswer(FakeDiscordHandler.Recorded request)
+        Assert.Empty(refused);
+    }
+
+    /// <summary>The method and path of every Discord operation that a tool covers.</summary>
+    private static List<(string Method, string Path)> Covered()
+    {
+        var covered = File.ReadAllLines(RepoRoot.File("docs", "API-COVERAGE.md"))
+            .Where(l => l.StartsWith("| ", StringComparison.Ordinal))
+            .Select(l => l.Split('|', StringSplitOptions.TrimEntries))
+            .Where(c => c.Length > 3 && c[1].Contains(" `/", StringComparison.Ordinal) && c[3].StartsWith('`'))
+            .Select(c => c[1].Split(' ', 2))
+            .Select(c => (Method: c[0], Path: c[1].Trim('`')))
+            .ToList();
+        Assert.True(covered.Count > 150, $"Only {covered.Count} covered operations were read.");
+        return covered;
+    }
+
+    private static NetCord.Rest.IRestRequestHandler Guard(FakeDiscordHandler inner, string? direct = null)
+        => Chordly.Access.GuardedRequestHandler.Wrap(inner, Policies.From(new ChordlyOptions { AllowedGuildIds = Mine, DirectMessages = direct }));
+
+    /// <summary>Every look-up says the thing is in the given server; everything else succeeds.</summary>
+    private static HttpResponseMessage Answer(FakeDiscordHandler.Recorded request, string server)
         => new(HttpStatusCode.OK)
         {
-            Content = new StringContent(request.Method == HttpMethod.Get ? $$$"""{"type":0,"guild_id":"{{{Theirs}}}","guild":{"id":"{{{Theirs}}}"}}""" : "{}"),
+            Content = new StringContent(request.Method == HttpMethod.Get ? $$$"""{"type":0,"guild_id":"{{{server}}}","guild":{"id":"{{{server}}}"}}""" : "{}"),
         };
 
-    /// <summary>A request for an operation, with every ID in its path and body pointing at another server.</summary>
-    private static HttpRequestMessage Request(string method, string path)
+    /// <summary>A request for an operation, with every ID in its path, query and body pointing at the given server.</summary>
+    private static HttpRequestMessage Request(string method, string path, string server, string channel)
     {
         var filled = path
-            .Replace("{guild_id}", Theirs, StringComparison.Ordinal)
-            .Replace("{channel_id}", "6", StringComparison.Ordinal)
-            .Replace("{webhook_channel_id}", "6", StringComparison.Ordinal);
+            .Replace("{guild_id}", server, StringComparison.Ordinal)
+            .Replace("{channel_id}", channel, StringComparison.Ordinal)
+            .Replace("{webhook_channel_id}", channel, StringComparison.Ordinal);
         while (filled.IndexOf('{', StringComparison.Ordinal) is var open and >= 0)
         {
             var close = filled.IndexOf('}', open);
@@ -251,10 +336,16 @@ public class GuardedRequestHandlerTests
             filled = filled[..open] + (name.EndsWith("token", StringComparison.Ordinal) || name == "code" || name == "emoji_name" ? "abc" : "42") + filled[(close + 1)..];
         }
 
+        // The real client always names the server when it lists entitlements under a server list.
+        if (method == "GET" && filled.EndsWith("/entitlements", StringComparison.Ordinal))
+        {
+            filled += "?guild_id=" + server;
+        }
+
         var request = new HttpRequestMessage(new HttpMethod(method), "https://discord.com/api/v10" + filled);
         if (method is "POST" or "PUT" or "PATCH")
         {
-            request.Content = new StringContent($$"""{"recipient_id":"{{Friend}}","channel_id":"6","webhook_channel_id":"6","owner_type":1,"owner_id":"{{Theirs}}"}""");
+            request.Content = new StringContent($$"""{"recipient_id":"{{Friend}}","channel_id":"{{channel}}","webhook_channel_id":"{{channel}}","owner_type":1,"owner_id":"{{server}}"}""");
         }
 
         return request;

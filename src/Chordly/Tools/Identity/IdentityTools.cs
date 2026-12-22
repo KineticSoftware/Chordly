@@ -75,8 +75,7 @@ public sealed class IdentityTools(RestClient rest, GuildResolver guilds, Identit
 
         if (includeServers)
         {
-            var servers = await DiscordErrors.RunAsync(async () => await rest.GetCurrentUserGuildsAsync(new GuildsPaginationProperties { BatchSize = 200 }).Take(MaxServers).ToListAsync(cancellationToken), nameof(GetBotIdentity));
-            servers.RemoveAll(server => !access.AllowsServer(server.Id));
+            var servers = await DiscordErrors.RunAsync(async () => await rest.GetCurrentUserGuildsAsync(new GuildsPaginationProperties { BatchSize = 200 }).Where(server => access.AllowsServer(server.Id)).Take(MaxServers).ToListAsync(cancellationToken), nameof(GetBotIdentity));
             sb.Append(CultureInfo.InvariantCulture, $"\n\nServers ({servers.Count}{(servers.Count >= MaxServers ? " or more" : string.Empty)}):");
             foreach (var server in servers)
             {
