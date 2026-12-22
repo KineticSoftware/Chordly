@@ -13,7 +13,6 @@ namespace Chordly.Tools.Channels;
 [ToolGroup("Channels")]
 public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
 {
-
     /// <summary>
     /// Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement
     /// channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or
@@ -58,6 +57,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         var thread = await DiscordErrors.RunAsync(() => request.CreateAsync(rest, guild, channel, reason, cancellationToken));
         return ThreadText.Created(thread, guild);
     }
+
     /// <summary>
     /// List threads and forum posts. 'active' (the default) lists the server's active threads, or those of one channel when channelId is
     /// given. 'archived' lists up to 100 recent archived public threads of a channel and 'private' its archived private threads; both

@@ -15,7 +15,6 @@ namespace Chordly.Tools.Channels;
 [ToolGroup("Channels")]
 public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
 {
-
     /// <summary>
     /// List the channels of a server in position order, with type, name and ID. Filter by type, by category (parentId) or by part of the
     /// name (case-insensitive). To find a channel by name, pass nameContains
@@ -44,6 +43,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         var channels = await DiscordErrors.RunAsync(() => rest.GetGuildChannelsAsync(guild, cancellationToken: cancellationToken));
         return ChannelDescriptions.Filtered(channels, guild, wanted, parent, needle);
     }
+
     /// <summary>
     /// Get one channel, category, forum or thread in detail: settings, permission overwrites, forum tags, the live stage of a stage
     /// channel, and for a thread its owner, state and members
@@ -65,6 +65,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
 
         return await DiscordErrors.RunAsync(() => ChannelDetails.ReadAsync(rest, guild, id, cancellationToken));
     }
+
     /// <summary>
     /// Create a channel (leave channelId out, give name and type) or edit one (give channelId and only the fields to change). Types:
     /// text, announcement, voice, stage, forum, media, category. Editing also moves a channel between categories (categoryId, empty
@@ -210,6 +211,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
 
         return ChannelDescriptions.Updated(existing, newName, channel);
     }
+
     /// <summary>
     /// Delete a channel, category, forum or thread. This cannot be undone. Channels inside a deleted category are not deleted; they
     /// become uncategorised
