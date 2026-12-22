@@ -232,7 +232,7 @@ public class AutoModToolsTests
         var (isError, text) = await CallAsync(server, "save_automod_rule", ("name", "r"), ("triggerType", trigger), ("blockMessage", true));
 
         Assert.True(isError);
-        Assert.Contains(missing, text, StringComparison.Ordinal);
+        Assert.Contains($"A {trigger} rule needs {missing}.", text, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
     }
 
@@ -447,7 +447,7 @@ public class AutoModToolsTests
         var (isError, text) = await CallAsync(server, "save_automod_rule", [.. arguments]);
 
         Assert.True(isError);
-        Assert.Contains("timeoutSeconds is only for keyword and mention_spam rules", text, StringComparison.Ordinal);
+        Assert.Contains($"A {trigger} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.", text, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
     }
 

@@ -170,7 +170,7 @@ internal sealed record AutoModRuleRequest(
 
         if (kind is not (AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.MentionSpam) && TimesMembersOut)
         {
-            throw new McpException($"A {kind} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.");
+            throw new McpException($"A {Word(kind)} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.");
         }
     }
 
@@ -238,6 +238,19 @@ internal sealed record AutoModRuleRequest(
         };
     }
 
+    /// <summary>The word the tool takes for a trigger type, so that errors name types the way callers give them.</summary>
+    /// <param name="kind">The trigger type.</param>
+    /// <returns>The word, or Discord's number for a type this tool does not know.</returns>
+    private static string Word(AutoModerationRuleTriggerType kind) => kind switch
+    {
+        AutoModerationRuleTriggerType.Keyword => "keyword",
+        AutoModerationRuleTriggerType.Spam => "spam",
+        AutoModerationRuleTriggerType.KeywordPreset => "keyword_preset",
+        AutoModerationRuleTriggerType.MentionSpam => "mention_spam",
+        AutoModerationRuleTriggerType.UserProfile => "member_profile",
+        _ => kind.ToString(),
+    };
+
     /// <summary>Refuses an entry longer than Discord takes, counting characters as code points so an emoji counts once.</summary>
     /// <param name="entries">The entries, or null.</param>
     /// <param name="max">The most characters one may have.</param>
@@ -282,7 +295,7 @@ internal sealed record AutoModRuleRequest(
         };
         if (missing is not null)
         {
-            throw new McpException($"A {kind} rule needs {missing}.");
+            throw new McpException($"A {Word(kind)} rule needs {missing}.");
         }
     }
 
