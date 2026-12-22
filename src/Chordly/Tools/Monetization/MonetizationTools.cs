@@ -5,7 +5,6 @@ using Chordly.Access;
 using Chordly.Common;
 using Chordly.Identity;
 using ModelContextProtocol.Server;
-using ModelContextProtocol;
 using NetCord.Rest;
 using NetCord;
 

@@ -1,7 +1,7 @@
 using NetCord.Rest;
 using NetCord;
 
-namespace Chordly.Common;
+namespace Chordly.Images;
 
 /// <summary>Loads an operator-configured avatar or banner. Only PNG, JPEG and GIF files up to 8 MB are accepted.</summary>
 internal static class ImageLoader

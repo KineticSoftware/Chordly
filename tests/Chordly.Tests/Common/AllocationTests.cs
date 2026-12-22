@@ -1,12 +1,11 @@
+using Chordly.Configuration;
+using Chordly.Images;
 using System.Text;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
-using Chordly.Emojis;
 using Chordly.Messages;
 using Chordly.Tests.Support;
-using Chordly.Tools.Roles;
-using Chordly.Tools.Server;
 using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
@@ -204,7 +203,7 @@ public class AllocationTests
     [Fact]
     public void Checking_an_http_request_against_the_guard_does_not_allocate()
     {
-        var guard = new Chordly.Hosting.Http.HttpGuard("http://127.0.0.1:8085", new Chordly.Hosting.Settings.HttpAccessOptions { Token = "0123456789abcdef0123" });
+        var guard = new Chordly.Hosting.Http.HttpGuard("http://127.0.0.1:8085", new HttpAccessOptions { Token = "0123456789abcdef0123" });
 
         // Was 40 bytes per request: the host name without its port was a new string.
         var status = -1;
@@ -234,7 +233,7 @@ public class AllocationTests
     {
         var v4 = System.Net.IPAddress.Parse("8.8.8.8");
         var v6 = System.Net.IPAddress.Parse("2606:4700:4700::1111");
-        Assert.Equal(0, Allocated(() => Assert.True(EmojiImage.IsPublic(v4) && EmojiImage.IsPublic(v6))));
+        Assert.Equal(0, Allocated(() => Assert.True(RemoteImage.IsPublic(v4) && RemoteImage.IsPublic(v6))));
     }
 
     [Fact]

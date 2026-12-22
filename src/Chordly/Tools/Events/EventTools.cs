@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
-using Chordly.Events;
+using Chordly.Images;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -71,8 +71,8 @@ public sealed partial class EventTools(RestClient rest, GuildResolver guilds)
         var repeat = repeats is null ? null : RepeatChoice(repeats);
         var cover = await PictureInput.LoadAsync(image, nameof(image), "event cover images", cancellationToken);
 
-        var start = scheduledStartTime is null ? (DateTimeOffset?)null : EventTimes.Parse(scheduledStartTime, nameof(scheduledStartTime));
-        var end = scheduledEndTime is null ? (DateTimeOffset?)null : EventTimes.Parse(scheduledEndTime, nameof(scheduledEndTime));
+        var start = scheduledStartTime is null ? (DateTimeOffset?)null : IsoTime.Parse(scheduledStartTime, nameof(scheduledStartTime));
+        var end = scheduledEndTime is null ? (DateTimeOffset?)null : IsoTime.Parse(scheduledEndTime, nameof(scheduledEndTime));
         var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
         if (start is { } from && end is { } to && to <= from)
         {
@@ -428,7 +428,7 @@ public sealed partial class EventTools(RestClient rest, GuildResolver guilds)
                 throw new McpException("originalStartTime is required to create a change (when the occurrence would have started).");
             }
 
-            body["original_scheduled_start_time"] = EventTimes.Parse(originalStartTime, nameof(originalStartTime)).UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+            body["original_scheduled_start_time"] = IsoTime.Parse(originalStartTime, nameof(originalStartTime)).UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         }
         else if (originalStartTime is not null)
         {
@@ -485,7 +485,7 @@ public sealed partial class EventTools(RestClient rest, GuildResolver guilds)
     {
         if (value is not null)
         {
-            body[key] = value.Trim().Length == 0 ? null : EventTimes.Parse(value, name).UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
+            body[key] = value.Trim().Length == 0 ? null : IsoTime.Parse(value, name).UtcDateTime.ToString(TimeFormat, CultureInfo.InvariantCulture);
         }
     }
 

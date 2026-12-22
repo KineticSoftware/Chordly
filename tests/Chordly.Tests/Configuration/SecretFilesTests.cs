@@ -1,9 +1,10 @@
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 using Chordly.Invites;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
 
-namespace Chordly.Tests.Hosting.Settings;
+namespace Chordly.Tests.Configuration;
 
 public class SecretFilesTests
 {

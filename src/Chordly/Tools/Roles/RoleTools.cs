@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text;
 using Chordly.Access;
 using Chordly.Common;
-using Chordly.Emojis;
+using Chordly.Images;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -362,7 +362,7 @@ public sealed class RoleTools(RestClient rest, GuildResolver guilds)
     /// <returns>The picture with its detected format.</returns>
     private static async Task<ImageProperties> LoadIconAsync(string? icon, string? iconUrl, CancellationToken cancellationToken)
     {
-        var bytes = await EmojiImage.LoadBytesAsync(icon, iconUrl, handler: null, EmojiImage.MaxBytes, "role icons", cancellationToken, nameof(icon), nameof(iconUrl));
+        var bytes = await RemoteImage.LoadBytesAsync(icon, iconUrl, handler: null, RemoteImage.MaxBytes, "role icons", cancellationToken, nameof(icon), nameof(iconUrl));
         try
         {
             return new ImageProperties(ImageLoader.Detect(bytes, "The role icon"), bytes);

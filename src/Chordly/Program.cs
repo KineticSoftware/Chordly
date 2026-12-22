@@ -1,5 +1,6 @@
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Logging;
 using Chordly.Hosting.Settings;
@@ -7,7 +8,6 @@ using Chordly.Hosting;
 using Chordly.Identity;
 using Chordly.Invites;
 using Microsoft.Extensions.Options;
-using ModelContextProtocol;
 using NetCord.Rest;
 
 if (BuildInfo.IsRequested(args))

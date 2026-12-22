@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Chordly.Tests.Support;
-using Chordly.Tools.Invites;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Tools.Invites;

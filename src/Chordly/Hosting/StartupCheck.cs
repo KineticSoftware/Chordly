@@ -1,4 +1,3 @@
-using System.Net.Http;
 using NetCord.Rest;
 
 namespace Chordly.Hosting;

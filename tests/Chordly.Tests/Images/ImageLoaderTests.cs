@@ -1,6 +1,6 @@
-using Chordly.Common;
+using Chordly.Images;
 
-namespace Chordly.Tests.Common;
+namespace Chordly.Tests.Images;
 
 /// <summary>Loading identity images from files.</summary>
 public class ImageLoaderTests

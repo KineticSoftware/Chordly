@@ -1,7 +1,5 @@
 using Microsoft.Extensions.Configuration.Memory;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Console;
-using Microsoft.Extensions.Logging;
 
 namespace Chordly.Hosting.Logging;
 

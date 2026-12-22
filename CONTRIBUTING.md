@@ -16,11 +16,12 @@ The build treats warnings as errors. Tests run the real tools against a fake Dis
 
 ## How the code is laid out
 
-The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`, `Messages`, `Members`, `Roles`, `Server` and so on). A tool class and its argument records go there. What tools are built from (formatting, parsing, look-ups, services) goes in the folder for its subject outside `Tools/`, such as `Messages/` or `Events/`, and `Common/` and `Hosting/` hold what everything shares. Tools use that code, never the other way round. Tests mirror the folders. PLAN.md describes the layout and the reasons for it.
+The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`, `Messages`, `Members`, `Roles`, `Server` and so on). A tool class and its argument records go there. What tools are built from (formatting, parsing, look-ups, services) goes in the folder for its subject outside `Tools/`, such as `Messages/` or `Channels/`. `Common/` holds the small things several folders use, `Configuration/` the settings, and `Hosting/` puts the application together. Tools use that code, never the other way round, and folders never depend on each other in a circle. Tests mirror the folders. PLAN.md describes the layout and the reasons for it.
 
 ## Rules the tests enforce
 
 - **Tools stay under `Tools/`**, and code outside it does not use them (`LayoutTests`).
+- **No circles between folders**, and nothing outside start-up code uses `Hosting/` (`LayoutTests`).
 - **Every method has an XML comment** that covers all its parameters (`DocCommentTests`). A tool's description is its comment.
 - **Every tool declares the Discord permissions it needs** with `[RequiresDiscordPermissions]`; `docs/PERMISSIONS.md` is generated from them (`scripts/gen-permissions.cs`) and checked.
 - **Tool names, groups and the map to NetCord methods** are listed in `docs/TOOLS.md`; `docs/API-COVERAGE.md` accounts for every Discord API operation. Adding or changing a tool means updating these.

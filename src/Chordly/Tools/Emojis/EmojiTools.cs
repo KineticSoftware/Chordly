@@ -1,11 +1,10 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using System.Text;
 using Chordly.Access;
 using Chordly.Common;
-using Chordly.Emojis;
 using Chordly.Identity;
+using Chordly.Images;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -289,7 +288,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         if (existing is not { } editing)
         {
             ToolArguments.RequireText(emojiName, nameof(name));
-            var picture = await EmojiImage.LoadAsync(image, imageUrl, handler: null, cancellationToken);
+            var picture = await RemoteImage.LoadAsync(image, imageUrl, handler: null, cancellationToken);
             CustomEmoji created = where == "application"
                 ? await DiscordErrors.RunAsync(() => rest.CreateApplicationEmojiAsync(app, new ApplicationEmojiProperties(emojiName, picture), ToolArguments.Reason(reason), cancellationToken))
                 : await DiscordErrors.RunAsync(() => rest.CreateGuildEmojiAsync(
@@ -365,7 +364,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
                 throw new McpException("tags is required when creating a sticker: a few comma-separated words.");
             }
 
-            var bytes = await EmojiImage.LoadBytesAsync(image, imageUrl, handler: null, MaxStickerBytes, "stickers", cancellationToken);
+            var bytes = await RemoteImage.LoadBytesAsync(image, imageUrl, handler: null, MaxStickerBytes, "stickers", cancellationToken);
             var format = DetectStickerFormat(bytes);
             var sticker = await DiscordErrors.RunAsync(() => rest.CreateGuildStickerAsync(
                 guild,

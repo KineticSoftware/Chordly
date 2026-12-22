@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json;
+using System.Text;
 using ModelContextProtocol;
 using NetCord.Rest;
 
@@ -228,7 +228,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     private async Task<HttpResponseMessage?> CheckBodyChannelAsync(HttpRequestMessage request, string field, int pathStart, CancellationToken cancellationToken)
     {
         ulong? channel;
-        using (var body = await RequestBody.ReadAsync(request, cancellationToken) ?? throw new McpException(Unplaced))
+        using (var body = await RequestJson.ReadAsync(request, cancellationToken) ?? throw new McpException(Unplaced))
         {
             var (within, name) = field == "message_reference" ? (field, "channel_id") : (null, field);
             if (!body.TryFindId(within, name, out channel))
@@ -248,7 +248,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     private async Task<HttpResponseMessage?> CheckNewDirectMessageAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ulong? recipient = null;
-        using (var body = await RequestBody.ReadAsync(request, cancellationToken))
+        using (var body = await RequestJson.ReadAsync(request, cancellationToken))
         {
             body?.TryFindId(null, "recipient_id", out recipient);
         }
@@ -263,7 +263,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <exception cref="McpException">It is for a server that is not listed.</exception>
     private async Task<HttpResponseMessage?> CheckNewEntitlementAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        using var body = await RequestBody.ReadAsync(request, cancellationToken);
+        using var body = await RequestJson.ReadAsync(request, cancellationToken);
 
         // owner_type 1 is a server, 2 a user.
         if (body is not null && body.TryFindId(null, "owner_type", out var type) && type == 1)

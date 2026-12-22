@@ -1,10 +1,10 @@
 using System.Globalization;
 using ModelContextProtocol;
 
-namespace Chordly.Events;
+namespace Chordly.Common;
 
-/// <summary>The times given for events and server settings.</summary>
-internal static class EventTimes
+/// <summary>Times given as tool arguments.</summary>
+internal static class IsoTime
 {
     /// <summary>Reads an ISO 8601 time, taking a time without an offset as UTC.</summary>
     /// <param name="text">The text given.</param>

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Text;
 using System.Text.Json;
 
 namespace Chordly.Access;
@@ -8,7 +7,7 @@ namespace Chordly.Access;
 /// A request's JSON body, written into a borrowed buffer so that looking at it allocates nothing that grows with it (R-421). The
 /// request writes it out again when it is sent: buffering it in the content instead would keep a copy of the whole body.
 /// </summary>
-internal sealed class RequestBody : Stream
+internal sealed class RequestJson : Stream
 {
     private byte[] _buffer = ArrayPool<byte>.Shared.Rent(1024);
 
@@ -37,7 +36,7 @@ internal sealed class RequestBody : Stream
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The body, to be disposed; or null when the request has none that is JSON.</returns>
-    public static async Task<RequestBody?> ReadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public static async Task<RequestJson?> ReadAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         // Only JSON is read. It can be written again, which a file's stream cannot.
         if (request.Content is not { Headers.ContentType.MediaType: "application/json" } content)
@@ -45,7 +44,7 @@ internal sealed class RequestBody : Stream
             return null;
         }
 
-        var body = new RequestBody();
+        var body = new RequestJson();
         await content.CopyToAsync(body, cancellationToken);
         return body;
     }

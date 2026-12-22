@@ -5,7 +5,6 @@ using System.Text.Json;
 using System.Text.Unicode;
 using System.Text;
 using Chordly.Common;
-using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
@@ -38,7 +37,7 @@ internal static partial class ToolCallLog
             }
 
             var tool = context.Params?.Name ?? "(unknown)";
-            var kind = KindOf((context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Annotations);
+            var kind = ToolKinds.Of((context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Annotations);
             var shown = FormatArguments(context.Params?.Arguments);
             var arguments = shown.Length == 0 ? shown : " " + shown;
             var started = Stopwatch.GetTimestamp();
@@ -94,12 +93,6 @@ internal static partial class ToolCallLog
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "{Tool} {Kind}{Arguments} -> cancelled by the client after {Elapsed} ms")]
     private static partial void Cancelled(ILogger logger, string tool, string kind, string arguments, long elapsed);
-
-    /// <summary>"read" changes nothing, "write" changes something, "DESTRUCTIVE" can destroy data (the same classes as docs/TOOLS.md).</summary>
-    /// <param name="annotations">The tool's annotations, or null.</param>
-    /// <returns><c>read</c>, <c>write</c> or <c>DESTRUCTIVE</c>.</returns>
-    internal static string KindOf(ToolAnnotations? annotations)
-        => annotations?.ReadOnlyHint == true ? "read" : annotations?.DestructiveHint == true ? "DESTRUCTIVE" : "write";
 
     /// <summary>
     /// The arguments as <c>name=value</c> pairs, each value cut to a short length so a long message or a base64 image cannot flood the

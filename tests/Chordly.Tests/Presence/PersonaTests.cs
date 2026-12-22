@@ -1,3 +1,4 @@
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 using Chordly.Hosting;
 using Chordly.Presence;
@@ -8,7 +9,7 @@ namespace Chordly.Tests.Presence;
 
 public class PersonaTests
 {
-    private static readonly string Base = ServiceCollectionExtensions.ServerInstructions;
+    private static readonly string Base = ServerPersona.BaseInstructions;
 
     private static string TempFile(string content)
     {

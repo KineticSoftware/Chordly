@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
 

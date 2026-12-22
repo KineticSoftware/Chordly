@@ -1,6 +1,6 @@
 using System.Collections.Frozen;
 using Chordly.Common;
-using Chordly.Hosting.Settings;
+using Chordly.Configuration;
 
 namespace Chordly.Access;
 

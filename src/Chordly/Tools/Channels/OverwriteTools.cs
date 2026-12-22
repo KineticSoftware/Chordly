@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;

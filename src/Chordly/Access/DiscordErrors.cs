@@ -1,10 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Text;
-using Chordly.Access;
 using ModelContextProtocol;
 using NetCord.Rest;
 
-namespace Chordly.Common;
+namespace Chordly.Access;
 
 /// <summary>Runs Discord calls and turns REST failures into actionable tool errors.</summary>
 internal static class DiscordErrors

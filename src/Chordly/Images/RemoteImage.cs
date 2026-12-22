@@ -1,18 +1,17 @@
 using System.Buffers;
 using System.Net.Sockets;
 using System.Net;
-using Chordly.Common;
 using ModelContextProtocol;
 using NetCord.Rest;
 
-namespace Chordly.Emojis;
+namespace Chordly.Images;
 
 /// <summary>
 /// Gets the image for a new custom emoji from base64 text or an https address. Because the address comes from a tool
 /// argument, the download refuses private, loopback and link-local addresses (checked on the address actually connected
 /// to, so DNS tricks cannot get around it), does not follow redirects, and stops at the 256 KB Discord allows.
 /// </summary>
-internal static class EmojiImage
+internal static class RemoteImage
 {
     internal const int MaxBytes = 256 * 1024;
 

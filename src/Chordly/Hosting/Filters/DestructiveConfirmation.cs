@@ -1,12 +1,11 @@
+using Chordly.Configuration;
 using Chordly.Hosting.Logging;
-using Chordly.Hosting.Settings;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 
-namespace Chordly.Common;
+namespace Chordly.Hosting.Filters;
 
 /// <summary>
 /// Optional confirmation before a destructive tool runs (R-019). Off by default: the normal protection is the client's own approval

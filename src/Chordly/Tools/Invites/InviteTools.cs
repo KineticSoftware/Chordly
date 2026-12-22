@@ -5,7 +5,6 @@ using System.Text;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
-using Chordly.Invites;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;

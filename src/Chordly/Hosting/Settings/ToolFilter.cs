@@ -1,7 +1,6 @@
 using Chordly.Access;
-using Microsoft.Extensions.DependencyInjection;
+using Chordly.Configuration;
 using ModelContextProtocol.Protocol;
-using ModelContextProtocol;
 
 namespace Chordly.Hosting.Settings;
 

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using Chordly.Access;
 using Chordly.Common;
-using Chordly.Server;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;

@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Chordly.Access;
 using Chordly.Common;
-using Chordly.Emojis;
+using Chordly.Images;
 using ModelContextProtocol;
 
 namespace Chordly.Tools.Emojis;
@@ -121,7 +122,7 @@ public sealed partial class EmojiTools
         if (existing is not { } editing)
         {
             ToolArguments.RequireText(name, nameof(name));
-            var bytes = await EmojiImage.LoadBytesAsync(audio, audioUrl, handler: null, MaxSoundBytes, "sounds", cancellationToken, nameof(audio), nameof(audioUrl));
+            var bytes = await RemoteImage.LoadBytesAsync(audio, audioUrl, handler: null, MaxSoundBytes, "sounds", cancellationToken, nameof(audio), nameof(audioUrl));
             body["sound"] = $"data:{SoundType(bytes)};base64,{Convert.ToBase64String(bytes)}";
             var created = await DiscordErrors.RunAsync(() => RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/soundboard-sounds", body, ToolArguments.Reason(reason), cancellationToken));
             return $"Created sound **{created?["name"]}** (ID: {created?["sound_id"]})";

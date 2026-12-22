@@ -35,6 +35,67 @@ public partial class LayoutTests
     [Fact]
     public void One_tool_group_does_not_use_another() => Assert.Empty(UsesAcross(fromTools: true));
 
+    [Fact]
+    public void Folders_do_not_depend_on_each_other_in_a_circle()
+    {
+        var graph = FolderDependencies();
+        var finished = new HashSet<string>();
+        var trail = new List<string>();
+
+        string? Circle(string folder)
+        {
+            if (trail.Contains(folder))
+            {
+                return string.Join(" -> ", trail.SkipWhile(f => f != folder).Append(folder));
+            }
+
+            if (finished.Contains(folder))
+            {
+                return null;
+            }
+
+            trail.Add(folder);
+            var circle = graph.GetValueOrDefault(folder)?.Select(Circle).FirstOrDefault(c => c is not null);
+            trail.Remove(folder);
+            finished.Add(folder);
+            return circle;
+        }
+
+        Assert.Null(graph.Keys.Order(StringComparer.Ordinal).Select(Circle).FirstOrDefault(c => c is not null));
+    }
+
+    // Hosting puts the application together, so it knows every feature and no feature knows it.
+    [Fact]
+    public void Only_the_start_up_code_uses_Hosting()
+        => Assert.Empty(FolderDependencies().Where(d => d.Value.Contains("Hosting")).Select(d => d.Key));
+
+    /// <summary>
+    /// Which top-level folders of the source each one uses. C# needs a namespace named to reach into another folder, so those are
+    /// what is read. Program.cs sits above the folders and is left out.
+    /// </summary>
+    private static Dictionary<string, SortedSet<string>> FolderDependencies()
+    {
+        var source = RepoRoot.File("src", "Chordly");
+        var folders = Directory.GetDirectories(source).Select(d => Path.GetFileName(d)).Where(f => f is not ("obj" or "bin")).ToList();
+        var named = new Regex($@"\busing (?:static )?Chordly\.(\w+)|(?<![\w.])(?:Chordly\.)?({string.Join('|', folders)})\.[A-Z]");
+
+        var graph = new Dictionary<string, SortedSet<string>>();
+        foreach (var folder in folders)
+        {
+            var uses = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(source, folder), "*.cs", SearchOption.AllDirectories))
+            {
+                var code = Comment().Replace(File.ReadAllText(file), string.Empty);
+                uses.UnionWith(named.Matches(code).Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value));
+            }
+
+            uses.Remove(folder);
+            graph[folder] = uses;
+        }
+
+        return graph;
+    }
+
     /// <summary>
     /// Where a source file names something in a tool group that is not its own. A group is recognised by its namespace and by the
     /// names of what it holds, since C# also accepts a shorter form such as <c>Messages.MessageTools</c>.

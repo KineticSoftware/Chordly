@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text;
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Images;
 using Chordly.Server;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;

@@ -3,7 +3,6 @@ using System.Globalization;
 using Chordly.Access;
 using Chordly.Common;
 using Chordly.Emojis;
-using Chordly.Messages;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;

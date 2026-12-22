@@ -1,4 +1,4 @@
-namespace Chordly.Hosting.Settings;
+namespace Chordly.Configuration;
 
 /// <summary>
 /// Secrets (the bot token and the HTTP bearer token) may come from a file instead of the environment: <c>CHORDLY_DISCORD_TOKEN_FILE</c> and
@@ -44,9 +44,9 @@ internal static class SecretFiles
     /// <returns>The value and the problem; at most one of them is set.</returns>
     private static (string? Value, string? Problem) Resolve(string variable, Func<string, string?> getEnvironmentVariable, Func<string, string>? readFile)
     {
-        var direct = ConfigurationExtensions.Clean(getEnvironmentVariable(variable));
+        var direct = SettingText.Clean(getEnvironmentVariable(variable));
         var fileVariable = variable + Suffix;
-        if (ConfigurationExtensions.Clean(getEnvironmentVariable(fileVariable)) is not { } path)
+        if (SettingText.Clean(getEnvironmentVariable(fileVariable)) is not { } path)
         {
             return (direct, null);
         }
@@ -66,7 +66,7 @@ internal static class SecretFiles
             return (null, $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}");
         }
 
-        return ConfigurationExtensions.Clean(content) is { } secret
+        return SettingText.Clean(content) is { } secret
             ? (secret, null)
             : (null, $"{fileVariable} points to '{path}', which is empty.");
     }

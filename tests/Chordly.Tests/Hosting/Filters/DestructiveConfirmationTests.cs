@@ -4,7 +4,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using static Chordly.Tests.Support.McpTestHelpers;
 
-namespace Chordly.Tests.Common;
+namespace Chordly.Tests.Hosting.Filters;
 
 /// <summary>The optional confirmation before a destructive tool runs (R-019).</summary>
 public class DestructiveConfirmationTests

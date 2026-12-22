@@ -1,10 +1,9 @@
 using System.Text.Json.Nodes;
-using Chordly.Emojis;
 using ModelContextProtocol;
 using NetCord.Rest;
 using NetCord;
 
-namespace Chordly.Common;
+namespace Chordly.Images;
 
 /// <summary>A picture a tool was given: whether one was given, and the image (empty when the tool asked for it to be removed).</summary>
 /// <param name="Given">False when the tool argument was left out, so the picture stays as it is.</param>
@@ -49,7 +48,7 @@ internal static class PictureInput
         }
 
         var isUrl = text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || text.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        var bytes = await EmojiImage.LoadBytesAsync(isUrl ? null : text, isUrl ? text : null, handler: null, MaxBytes, what, cancellationToken, name, name);
+        var bytes = await RemoteImage.LoadBytesAsync(isUrl ? null : text, isUrl ? text : null, handler: null, MaxBytes, what, cancellationToken, name, name);
         try
         {
             return new Picture(true, new ImageProperties(ImageLoader.Detect(bytes, name), bytes));

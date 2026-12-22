@@ -1,9 +1,8 @@
-using Chordly.Hosting.Settings;
-using Microsoft.Extensions.DependencyInjection;
+using Chordly.Configuration;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 
-namespace Chordly.Common;
+namespace Chordly.Hosting.Filters;
 
 /// <summary>
 /// Puts a time limit on every tool call. NetCord waits out a Discord rate limit and retries with no cap (see FINDINGS F-017),

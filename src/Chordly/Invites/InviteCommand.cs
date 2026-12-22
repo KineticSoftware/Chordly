@@ -1,8 +1,7 @@
 using System.Text;
 using Chordly.Access;
 using Chordly.Common;
-using Chordly.Hosting.Settings;
-using NetCord;
+using Chordly.Configuration;
 
 namespace Chordly.Invites;
 
