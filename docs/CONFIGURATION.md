@@ -61,6 +61,19 @@ Docker and Kubernetes secrets are files in `/run/secrets`, and the compose file 
 | `CHORDLY_TRANSPORT` | `stdio` (the default) or `http`. The option is `--transport`. |
 | `CHORDLY_HTTP_URL` | Where the HTTP server listens. The default is `http://127.0.0.1:8085`. The option is `--url`. |
 
+### Where the bot may act
+
+Neither is set by default, so an existing setup does not change.
+
+| Variable | Meaning |
+|---|---|
+| `CHORDLY_ALLOWED_GUILD_IDS` | Server IDs, comma-separated. The bot acts only in these. A call that names a channel, webhook or invite of another server is refused too. |
+| `CHORDLY_DIRECT_MESSAGES` | `true`, `false`, or user IDs, comma-separated. Unset means `true`, except that a server list makes it `false`. |
+
+The check sits where requests leave for Discord, so it covers every tool. A refused call sends nothing that changes anything. To place a channel, webhook or invite, the server first reads it once. The default server must be on the list.
+
+The limit is about where the bot acts. It does not stop `/botname` being registered for the application, and the operator's start-up log still names every server the bot is in.
+
 ### HTTP server
 
 These are explained in [HTTP-SERVER.md](HTTP-SERVER.md).

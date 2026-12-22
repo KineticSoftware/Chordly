@@ -37,7 +37,7 @@ public sealed class BotNameTests : IDisposable
     {
         IdentityStore store = new(_directory);
         var rest = discord.CreateClient();
-        return (new BotNameCommand(rest, new IdentityService(rest, store), store), store);
+        return (new BotNameCommand(rest, new IdentityService(rest, store, Policies.Open), store, Policies.Open), store);
     }
 
     // ---- store ----
@@ -260,13 +260,13 @@ public sealed class BotNameTests : IDisposable
         store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
         List<string> log = [];
 
-        var applied = await new IdentityService(discord.CreateClient(), store).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        var applied = await new IdentityService(discord.CreateClient(), store, Policies.Open).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, applied);
         Assert.Equal("Aurora", JsonElement.Parse(Assert.Single(discord.Requests, r => r.Method == HttpMethod.Patch).Body!).GetProperty("nick").GetString());
 
         var calm = Discord("Aurora");
-        applied = await new IdentityService(calm.CreateClient(), store).EnforceAsync(_ => Task.CompletedTask, TestContext.Current.CancellationToken);
+        applied = await new IdentityService(calm.CreateClient(), store, Policies.Open).EnforceAsync(_ => Task.CompletedTask, TestContext.Current.CancellationToken);
         Assert.Equal(0, applied);
         Assert.DoesNotContain(calm.Requests, r => r.Method == HttpMethod.Patch);
     }
@@ -281,7 +281,7 @@ public sealed class BotNameTests : IDisposable
         store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
         List<string> log = [];
 
-        var applied = await new IdentityService(discord.CreateClient(), store).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
+        var applied = await new IdentityService(discord.CreateClient(), store, Policies.Open).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, applied);
         Assert.Contains("WARNING", Assert.Single(log), StringComparison.Ordinal);

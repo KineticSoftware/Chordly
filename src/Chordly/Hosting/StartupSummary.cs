@@ -1,3 +1,4 @@
+using Chordly.Access;
 using Chordly.Common;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Settings;
@@ -42,6 +43,10 @@ internal static partial class StartupSummary
             ? $"presence {options.Presence.Status}{(PresenceService.HasFixedText(options.Presence) ? string.Empty : " with a status that follows what the bot does")}"
             : "presence off (the bot shows offline)";
         Features(logger, presence, options.Commands.Enabled ? "on" : "off", ServerPersona.IsOn(options.Persona) ? "on" : "off");
+        if (services.GetRequiredService<AccessPolicy>().Describe() is { } limits)
+        {
+            Limits(logger, limits);
+        }
 
         try
         {
@@ -106,6 +111,9 @@ internal static partial class StartupSummary
 
     [LoggerMessage(EventId = 18, Level = LogLevel.Information, Message = "One line is logged per tool call. More detail: Logging__LogLevel__NetCord=Debug (every Discord request). Less: Logging__LogLevel__Chordly.Tools=Warning.")]
     private static partial void Hint(ILogger logger);
+
+    [LoggerMessage(EventId = 21, Level = LogLevel.Information, Message = "Limits: {Limits}")]
+    private static partial void Limits(ILogger logger, string limits);
 
     [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "Chordly {Version} (commit {Commit})")]
     private static partial void Version(ILogger logger, string version, string commit);

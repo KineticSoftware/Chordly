@@ -1,3 +1,4 @@
+using Chordly.Access;
 using Chordly.Common;
 using Chordly.Hosting.Http;
 using Chordly.Presence;
@@ -42,6 +43,12 @@ public sealed class ChordlyOptions
     /// protection is the client's own approval prompt. A client without elicitation is not asked.
     /// </summary>
     public bool ConfirmDestructive { get; set; }
+
+    /// <summary>The servers the bot may act in, comma-separated; unset means any (R-115).</summary>
+    public string? AllowedGuildIds { get; set; }
+
+    /// <summary><c>true</c>, <c>false</c> or user IDs; unset means on, or off when <see cref="AllowedGuildIds"/> is set (R-116).</summary>
+    public string? DirectMessages { get; set; }
 
     /// <summary>Where the server keeps its small state files (the per-server bot identities). Defaults to a <c>Chordly</c> folder in the user's local application data.</summary>
     public string? DataDirectory { get; set; }
@@ -181,6 +188,11 @@ internal sealed class ChordlyOptionsValidator : IValidateOptions<ChordlyOptions>
         {
             return ValidateOptionsResult.Fail(
                 "CHORDLY_DISCORD_GUILD_ID must be a Discord server ID (digits only).");
+        }
+
+        if (!AccessPolicy.TryCreate(options, out _, out var accessProblem))
+        {
+            return ValidateOptionsResult.Fail(accessProblem!);
         }
 
         if (options.ToolCallTimeoutSeconds is < 0 or > 3600)

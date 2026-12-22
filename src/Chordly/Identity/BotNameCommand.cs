@@ -1,3 +1,4 @@
+using Chordly.Access;
 using System.Globalization;
 using Chordly.Common;
 using ModelContextProtocol;
@@ -10,7 +11,7 @@ namespace Chordly.Identity;
 /// The <c>/botname</c> slash command: <c>set</c>, <c>reset</c>, <c>show</c> and <c>bio</c>. This class holds the rules and
 /// the effects (so they can be tested without a gateway); <c>BotNameService</c> only moves interactions in and out.
 /// </summary>
-public sealed class BotNameCommand(RestClient rest, IdentityService identity, IdentityStore store)
+public sealed class BotNameCommand(RestClient rest, IdentityService identity, IdentityStore store, AccessPolicy access)
 {
     public const string Name = "botname";
     public const string SetName = "set";
@@ -64,6 +65,11 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <returns>The text to show the invoker.</returns>
     public async Task<string> RunAsync(ulong guild, Permissions invoker, string invokerName, ulong invokerId, string subcommand, string? value, CancellationToken cancellationToken)
     {
+        if (!access.AllowsServer(guild))
+        {
+            return "I am not set up to act in this server.";
+        }
+
         if (!IsAllowed(invoker))
         {
             return "You need the Manage Server permission to change how the bot is named.";

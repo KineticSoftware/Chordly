@@ -28,6 +28,16 @@
           "name": "CHORDLY_READONLY",
           "description": "Set to true to offer only the tools that do not change anything.",
           "isRequired": false
+        },
+        {
+          "name": "CHORDLY_ALLOWED_GUILD_IDS",
+          "description": "Optional comma-separated server IDs. The bot acts only in these, and direct messages are off unless turned on.",
+          "isRequired": false
+        },
+        {
+          "name": "CHORDLY_DIRECT_MESSAGES",
+          "description": "Optional: true, false, or comma-separated user IDs that may be messaged.",
+          "isRequired": false
         }
       ]
     }
