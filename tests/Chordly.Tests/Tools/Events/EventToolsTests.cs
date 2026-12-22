@@ -1,7 +1,7 @@
-using Chordly.Tools.Events;
 using System.Net;
 using System.Text.Json;
 using Chordly.Tests.Support;
+using Chordly.Tools.Events;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Tools.Events;

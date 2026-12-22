@@ -1,8 +1,8 @@
-using Chordly.Events;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Chordly.Common;
+using Chordly.Events;
 using ModelContextProtocol;
 using NetCord.Rest;
 using NetCord;

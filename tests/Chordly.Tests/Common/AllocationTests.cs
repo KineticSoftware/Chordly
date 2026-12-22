@@ -1,5 +1,3 @@
-using Chordly.Tools.Roles;
-using Chordly.Tools.Server;
 using System.Text;
 using Chordly.Access;
 using Chordly.Channels;
@@ -7,6 +5,8 @@ using Chordly.Common;
 using Chordly.Emojis;
 using Chordly.Messages;
 using Chordly.Tests.Support;
+using Chordly.Tools.Roles;
+using Chordly.Tools.Server;
 using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
