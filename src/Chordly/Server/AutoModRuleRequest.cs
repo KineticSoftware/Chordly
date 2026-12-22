@@ -29,6 +29,9 @@ internal sealed record AutoModRuleRequest(
 {
     private const int MaxTimeoutSeconds = 2_419_200;
 
+    private const int MaxWordLength = 60;
+    private const int MaxPatternLength = 260;
+
     // Discord's limits on the allow list: keyword presets take more words than the other trigger types do.
     private const int MaxAllowedWords = 100;
     private const int MaxAllowedPresetWords = 1000;
@@ -91,7 +94,10 @@ internal sealed record AutoModRuleRequest(
         return new AutoModRuleRequest(name, trigger, evt, metadata, actions, enabled, roles, channels);
     }
 
-    /// <summary>The new rule, refusing one without a name, a trigger type, what its trigger needs or an action.</summary>
+    /// <summary>
+    /// The new rule, refusing one without a name, a trigger type, what its trigger needs or an action, or with something its
+    /// trigger type does not allow.
+    /// </summary>
     /// <returns>The rule to create.</returns>
     public AutoModerationRuleProperties ToNewRule()
     {
@@ -102,15 +108,12 @@ internal sealed record AutoModRuleRequest(
         }
 
         RequireTriggerFields(kind, Metadata);
-        if (kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile && Metadata?.AllowList?.Count() > MaxAllowedWords)
-        {
-            throw new McpException(AllowListTooLong);
-        }
-
         if (Actions is not { Count: > 0 })
         {
             throw new McpException("A rule needs at least one action: blockMessage, alertChannelId, timeoutSeconds or blockUserInteraction.");
         }
+
+        RequireFits(kind);
 
         return new AutoModerationRuleProperties(
             name.Trim(),
@@ -147,6 +150,27 @@ internal sealed record AutoModRuleRequest(
             throw new McpException(
                 "These action fields would leave the rule with no action, because they replace all of its actions. " +
                 "Give blockMessage true, alertChannelId, timeoutSeconds or blockUserInteraction true, or leave the action fields out.");
+        }
+    }
+
+    /// <summary>Whether something given is only allowed on some trigger types, so an edit has to read the rule to check it.</summary>
+    public bool DependsOnTriggerType => Metadata?.AllowList?.Count() > MaxAllowedWords || TimesMembersOut;
+
+    /// <summary>Whether one of the actions given is a timeout.</summary>
+    private bool TimesMembersOut => Actions?.Exists(static a => a.Type == AutoModerationActionType.Timeout) == true;
+
+    /// <summary>Refuses what a rule of this trigger type cannot have.</summary>
+    /// <param name="kind">The trigger type of the new rule, or of the rule being edited.</param>
+    public void RequireFits(AutoModerationRuleTriggerType kind)
+    {
+        if (kind is AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.UserProfile && Metadata?.AllowList?.Count() > MaxAllowedWords)
+        {
+            throw new McpException(AllowListTooLong);
+        }
+
+        if (kind is not (AutoModerationRuleTriggerType.Keyword or AutoModerationRuleTriggerType.MentionSpam) && TimesMembersOut)
+        {
+            throw new McpException($"A {kind} rule cannot time members out: timeoutSeconds is only for keyword and mention_spam rules.");
         }
     }
 
@@ -189,11 +213,15 @@ internal sealed record AutoModRuleRequest(
             throw new McpException("regexPatterns can list at most 10 patterns.");
         }
 
-        // An edit does not say its trigger type, so only the largest limit can be checked here.
+        // The limit every trigger type has; RequireFits checks the smaller one once the type is known.
         if (allowList is { Length: > MaxAllowedPresetWords })
         {
             throw new McpException(AllowListTooLong);
         }
+
+        RequireLengths(keywords, MaxWordLength, "word", nameof(keywords));
+        RequireLengths(regexPatterns, MaxPatternLength, "pattern", nameof(regexPatterns));
+        RequireLengths(allowList, MaxWordLength, "word", nameof(allowList));
 
         return new AutoModerationRuleTriggerMetadataProperties
         {
@@ -208,6 +236,35 @@ internal sealed record AutoModRuleRequest(
             MentionTotalLimit = ToolArguments.OptionalRange(mentionLimit, 1, 50, nameof(mentionLimit)),
             MentionRaidProtectionEnabled = raidProtection ?? false,
         };
+    }
+
+    /// <summary>Refuses an entry longer than Discord takes, counting characters as code points so an emoji counts once.</summary>
+    /// <param name="entries">The entries, or null.</param>
+    /// <param name="max">The most characters one may have.</param>
+    /// <param name="what">What one entry is, for the error message.</param>
+    /// <param name="parameter">The tool parameter name for the error message.</param>
+    private static void RequireLengths(string[]? entries, int max, string what, string parameter)
+    {
+        for (var i = 0; i < entries?.Length; i++)
+        {
+            // The number of UTF-16 units is never below the number of characters, so most entries need no counting.
+            var entry = entries[i];
+            if (entry?.Length <= max)
+            {
+                continue;
+            }
+
+            var characters = 0;
+            foreach (var _ in entry.AsSpan().EnumerateRunes())
+            {
+                characters++;
+            }
+
+            if (characters > max)
+            {
+                throw new McpException($"Each {what} in {parameter} can be at most {max} characters.");
+            }
+        }
     }
 
     /// <summary>Refuses a trigger type that lacks the settings it needs, naming the missing ones.</summary>
