@@ -48,6 +48,8 @@ internal static class ConfigurationExtensions
         Map(values, getEnvironmentVariable, "CHORDLY_TOOL_GROUPS", "Discord:Tools:Groups");
         Map(values, getEnvironmentVariable, "CHORDLY_READONLY", "Discord:Tools:ReadOnly");
         Map(values, getEnvironmentVariable, "CHORDLY_CONFIRM_DESTRUCTIVE", "Discord:ConfirmDestructive");
+        Map(values, getEnvironmentVariable, "CHORDLY_ALLOWED_GUILD_IDS", "Discord:AllowedGuildIds");
+        Map(values, getEnvironmentVariable, "CHORDLY_DIRECT_MESSAGES", "Discord:DirectMessages");
         if (SecretFiles.Read("CHORDLY_HTTP_TOKEN", getEnvironmentVariable, readFile) is { } httpToken)
         {
             values["Discord:Http:Token"] = httpToken;

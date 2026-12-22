@@ -34,7 +34,7 @@ public class BotNameServiceTests
             Options.Create(options),
             server.Services.GetRequiredService<NetCord.Rest.RestClient>(),
             server.Services.GetRequiredService<BotNameCommand>(),
-            new IdentityService(server.Services.GetRequiredService<NetCord.Rest.RestClient>(), store),
+            new IdentityService(server.Services.GetRequiredService<NetCord.Rest.RestClient>(), store, Policies.Open),
             store,
             log,
             gateway,

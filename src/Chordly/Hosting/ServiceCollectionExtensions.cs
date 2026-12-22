@@ -1,3 +1,4 @@
+using Chordly.Access;
 using Chordly.Common;
 using Chordly.Hosting.Logging;
 using Chordly.Hosting.Settings;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NetCord.Gateway;
 using NetCord.Hosting.Rest;
+using NetCord.Rest;
 
 namespace Chordly.Hosting;
 
@@ -36,7 +38,15 @@ internal static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ChordlyOptions>, ChordlyOptionsValidator>();
 
-        services.AddDiscordRest();
+        // With a server list or a direct message limit, every request to Discord goes through the guard.
+        services.AddDiscordRest((options, provider) =>
+        {
+            var policy = provider.GetRequiredService<AccessPolicy>();
+            if (policy.Restricts)
+            {
+                options.RequestHandler = new GuardedRequestHandler(new RestRequestHandler(), policy);
+            }
+        });
         return services.AddDiscordToolServices();
     }
 
@@ -109,6 +119,9 @@ internal static class ServiceCollectionExtensions
     /// <returns>The same collection.</returns>
     internal static IServiceCollection AddDiscordToolServices(this IServiceCollection services)
     {
+        services.AddSingleton(sp => AccessPolicy.TryCreate(sp.GetRequiredService<IOptions<ChordlyOptions>>().Value, out var policy, out var problem)
+            ? policy!
+            : throw new OptionsValidationException(Options.DefaultName, typeof(ChordlyOptions), [problem!]));
         services.AddSingleton<GuildResolver>();
         services.AddSingleton<BotUser>();
         services.AddSingleton<IdentityStore>();

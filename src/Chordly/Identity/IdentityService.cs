@@ -1,3 +1,4 @@
+using Chordly.Access;
 using System.Globalization;
 using Chordly.Common;
 using ModelContextProtocol;
@@ -9,7 +10,7 @@ namespace Chordly.Identity;
 /// Changes the bot's per-server name and bio on Discord and remembers the choice in the <see cref="IdentityStore"/>.
 /// The identity tools and the <c>/botname</c> command both go through here, so they cannot disagree.
 /// </summary>
-public sealed class IdentityService(RestClient rest, IdentityStore store)
+public sealed class IdentityService(RestClient rest, IdentityStore store, AccessPolicy access)
 {
     public const int MaxNicknameLength = 32;
     public const int MaxBioLength = 190;
@@ -140,6 +141,12 @@ public sealed class IdentityService(RestClient rest, IdentityStore store)
         var me = await rest.GetCurrentUserAsync(cancellationToken: cancellationToken);
         foreach (var (guild, wanted) in store.All())
         {
+            // A name stored before the server list was set is left alone.
+            if (!access.AllowsServer(guild))
+            {
+                continue;
+            }
+
             try
             {
                 var member = await rest.GetGuildUserAsync(guild, me.Id, cancellationToken: cancellationToken);

@@ -16,6 +16,7 @@ internal sealed class CommandLineSettings
     /// <summary>Every environment variable that is a setting (a test checks that this list matches the source).</summary>
     internal static readonly FrozenSet<string> Known = new[]
     {
+        "CHORDLY_ALLOWED_GUILD_IDS",
         "CHORDLY_BOT_APPLY_IDENTITY",
         "CHORDLY_BOT_AVATAR_PATH",
         "CHORDLY_BOT_BANNER_PATH",
@@ -25,6 +26,7 @@ internal sealed class CommandLineSettings
         "CHORDLY_COMMANDS_ENFORCE_IDENTITY",
         "CHORDLY_CONFIRM_DESTRUCTIVE",
         "CHORDLY_DATA_DIR",
+        "CHORDLY_DIRECT_MESSAGES",
         "CHORDLY_DISCORD_GUILD_ID",
         "CHORDLY_DISCORD_TOKEN",
         "CHORDLY_DISCORD_TOKEN_FILE",

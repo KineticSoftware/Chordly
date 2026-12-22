@@ -1,3 +1,4 @@
+using Chordly.Access;
 using System.Net;
 using System.Text;
 using NetCord.Rest;
@@ -41,8 +42,8 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
         return this;
     }
 
-    public RestClient CreateClient()
-        => new(new BotToken(Token), new RestClientConfiguration { RequestHandler = this });
+    public RestClient CreateClient(AccessPolicy? policy = null)
+        => new(new BotToken(Token), new RestClientConfiguration { RequestHandler = GuardedRequestHandler.Wrap(this, policy ?? Policies.Open) });
 
     public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
