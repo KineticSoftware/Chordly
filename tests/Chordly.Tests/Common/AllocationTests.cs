@@ -247,9 +247,9 @@ public class AllocationTests
     [Fact]
     public void Reading_an_audit_log_action_name_does_not_allocate()
     {
-        Assert.Equal(NetCord.AuditLogEvent.AutoModerationBlockMessage, Chordly.Tools.Server.AutoModTools.ParseAction("automoderation_block_message"));
+        Assert.Equal(NetCord.AuditLogEvent.AutoModerationBlockMessage, Chordly.Server.AuditLogReader.ParseAction("automoderation_block_message"));
 
-        var bytes = Allocated(() => Chordly.Tools.Server.AutoModTools.ParseAction("AutoModerationBlockMessage"));
+        var bytes = Allocated(() => Chordly.Server.AuditLogReader.ParseAction("AutoModerationBlockMessage"));
 
         Assert.Equal(0, bytes);
     }

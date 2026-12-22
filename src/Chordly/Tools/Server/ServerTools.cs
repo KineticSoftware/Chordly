@@ -1,10 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json.Nodes;
 using System.Text;
 using Chordly.Access;
 using Chordly.Common;
-using Chordly.Images;
 using Chordly.Server;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
@@ -20,11 +18,6 @@ namespace Chordly.Tools.Server;
 [ToolGroup("Server")]
 public sealed class ServerTools(RestClient rest, GuildResolver guilds)
 {
-    private static readonly string[] s_includes =
-        ["preview", "vanity_url", "widget", "welcome_screen", "new_member_welcome", "onboarding", "join_requests", "integrations", "voice_regions", "templates", "prune_estimate"];
-
-    private const int MaxJoinRequests = 25;
-    private const int MaxRejectionReason = 160;
 
     /// <summary>
     /// Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. Add extras with
@@ -54,10 +47,10 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var id = guilds.Resolve(guildId);
-        var extras = ParseIncludes(include);
+        var extras = ServerSections.Parse(include);
         ToolArguments.Range(pruneDays, 1, 30, nameof(pruneDays));
         var pruneRoles = ToolArguments.Ids(pruneRoleIds, nameof(pruneRoleIds));
-        var requestStatus = JoinRequestStatus(joinRequestStatus);
+        var requestStatus = JoinRequests.ParseStatus(joinRequestStatus);
 
         var (guild, channels, owner) = await DiscordErrors.RunAsync(async () =>
         {
@@ -67,174 +60,54 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
             return (guild, channels, owner);
         });
 
-        // NetCord's voice, stage and announcement channels all derive from TextGuildChannel (F-002),
-        // so exclude them to count plain text channels only.
-        var text = channels.Count(c => c is TextGuildChannel and not IVoiceGuildChannel and not AnnouncementGuildChannel);
-        var voice = channels.Count(c => c is VoiceGuildChannel);
-        var categories = channels.Count(c => c is CategoryGuildChannel);
-
         var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture,
-            $"""
-            Server Name: {guild.Name}
-            Server ID: {guild.Id}
-            Owner: {owner.Username}
-            Created On: {guild.CreatedAt:yyyy-MM-dd}
-            Members: {guild.ApproximateUserCount}
-            Channels:
-             - Text: {text}
-             - Voice: {voice}
-             - Categories: {categories}
-            Boosts:
-             - Count: {guild.PremiumSubscriptionCount}
-             - Tier: {guild.PremiumTier}
-            Settings:
-             - Verification level: {guild.VerificationLevel}
-             - Default notifications: {guild.DefaultMessageNotificationLevel}
-             - Content filter: {guild.ContentFilter}
-             - Locale: {guild.PreferredLocale}
-            """);
-        if (!string.IsNullOrEmpty(guild.Description))
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\nDescription: {guild.Description}");
-        }
-
+        ServerDescriptions.AppendOverview(sb, guild, channels, owner);
         foreach (var extra in extras)
         {
             sb.Append("\n\n").Append(extra switch
             {
-                "preview" => await SectionAsync("Preview", () => PreviewAsync(id, cancellationToken)),
-                "vanity_url" => await SectionAsync("Vanity URL", () => VanityAsync(id, cancellationToken)),
-                "widget" => await SectionAsync("Widget", () => WidgetAsync(id, cancellationToken)),
-                "welcome_screen" => await SectionAsync("Welcome screen", () => WelcomeAsync(id, cancellationToken)),
-                "new_member_welcome" => await SectionAsync("New member welcome", () => NewMemberWelcomeAsync(id, cancellationToken)),
-                "join_requests" => await SectionAsync("Join requests", () => JoinRequestsAsync(id, requestStatus, cancellationToken)),
-                "onboarding" => await SectionAsync("Onboarding", () => OnboardingAsync(id, cancellationToken)),
-                "integrations" => await SectionAsync("Integrations", () => IntegrationsAsync(id, cancellationToken)),
-                "voice_regions" => await SectionAsync("Voice regions", () => VoiceRegionsAsync(id, cancellationToken)),
-                "templates" => await SectionAsync("Templates", () => TemplatesAsync(id, cancellationToken)),
-                _ => await SectionAsync("Prune estimate", () => PruneEstimateAsync(id, pruneDays, pruneRoles, cancellationToken)),
+                "preview" => await ServerSections.UnderTitleAsync("Preview", () => PreviewAsync(id, cancellationToken)),
+                "vanity_url" => await ServerSections.UnderTitleAsync("Vanity URL", () => VanityAsync(id, cancellationToken)),
+                "widget" => await ServerSections.UnderTitleAsync("Widget", () => WidgetAsync(id, cancellationToken)),
+                "welcome_screen" => await ServerSections.UnderTitleAsync("Welcome screen", () => WelcomeAsync(id, cancellationToken)),
+                "new_member_welcome" => await ServerSections.UnderTitleAsync("New member welcome", () => NewMemberWelcomeAsync(id, cancellationToken)),
+                "join_requests" => await ServerSections.UnderTitleAsync("Join requests", () => JoinRequestsAsync(id, requestStatus, cancellationToken)),
+                "onboarding" => await ServerSections.UnderTitleAsync("Onboarding", () => OnboardingAsync(id, cancellationToken)),
+                "integrations" => await ServerSections.UnderTitleAsync("Integrations", () => IntegrationsAsync(id, cancellationToken)),
+                "voice_regions" => await ServerSections.UnderTitleAsync("Voice regions", () => VoiceRegionsAsync(id, cancellationToken)),
+                "templates" => await ServerSections.UnderTitleAsync("Templates", () => TemplatesAsync(id, cancellationToken)),
+                _ => await ServerSections.UnderTitleAsync("Prune estimate", () => PruneEstimateAsync(id, pruneDays, pruneRoles, cancellationToken)),
             });
         }
 
         return sb.ToString();
     }
 
-    /// <summary>Parses the comma-separated list of extra sections and refuses a word that names none.</summary>
-    /// <param name="include">The comma-separated names, or null.</param>
-    /// <returns>The section names.</returns>
-    private static string[] ParseIncludes(string? include)
-    {
-        Span<int> found = stackalloc int[s_includes.Length];
-        var count = 0;
-        foreach (var word in ToolArguments.EnumerateWords(include))
-        {
-            var index = IndexOfInclude(word);
-            if (index < 0)
-            {
-                throw new McpException($"include '{word}' is not known. Use any of: {string.Join(", ", s_includes)}.");
-            }
-
-            if (!found[..count].Contains(index))
-            {
-                found[count++] = index;
-            }
-        }
-
-        if (count == 0)
-        {
-            return [];
-        }
-
-        var result = new string[count];
-        for (var i = 0; i < count; i++)
-        {
-            result[i] = s_includes[found[i]];
-        }
-
-        return result;
-    }
-
-    /// <summary>Finds a section by name, ignoring case and treating hyphens and spaces as underscores, without building a new string.</summary>
-    /// <param name="word">The name as given.</param>
-    /// <returns>The index in the list of sections, or -1 when it names none.</returns>
-    private static int IndexOfInclude(ReadOnlySpan<char> word)
-    {
-        for (var k = 0; k < s_includes.Length; k++)
-        {
-            var key = s_includes[k];
-            if (key.Length != word.Length)
-            {
-                continue;
-            }
-
-            var same = true;
-            for (var i = 0; i < key.Length && same; i++)
-            {
-                same = (word[i] is '-' or ' ' ? '_' : char.ToLowerInvariant(word[i])) == key[i];
-            }
-
-            if (same)
-            {
-                return k;
-            }
-        }
-
-        return -1;
-    }
-
-    /// <summary>One extra section; a failure (usually a missing permission) is shown in its place so the other sections still arrive.</summary>
-    /// <param name="title">The section's title.</param>
-    /// <param name="load">Builds the body.</param>
-    /// <returns>The section: its title and body.</returns>
-    private static async Task<string> SectionAsync(string title, Func<Task<string>> load)
-    {
-        try
-        {
-            return $"{title}:\n{await load()}";
-        }
-        catch (McpException ex)
-        {
-            return $"{title}: not available. {ex.Message}";
-        }
-    }
-
-    /// <summary>The server preview section: approximate counts, emojis, stickers and features.</summary>
+    /// <summary>The server preview section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> PreviewAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var preview = await DiscordErrors.RunAsync(() => rest.GetGuildPreviewAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        return string.Create(CultureInfo.InvariantCulture,
-            $" - Approximate members: {preview.ApproximateUserCount}, online: {preview.ApproximatePresenceCount}\n - Emojis: {preview.Emojis.Count}, stickers: {preview.Stickers.Count}\n - Features: {(preview.Features.Count == 0 ? "none" : string.Join(", ", preview.Features))}");
-    }
+        => ServerDescriptions.Preview(await DiscordErrors.RunAsync(() => rest.GetGuildPreviewAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The vanity invite section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> VanityAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var vanity = await DiscordErrors.RunAsync(() => rest.GetGuildVanityInviteAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        return string.IsNullOrEmpty(vanity.Code) ? " - none set" : string.Create(CultureInfo.InvariantCulture, $" - discord.gg/{vanity.Code} ({vanity.Uses} uses)");
-    }
+        => ServerDescriptions.VanityUrl(await DiscordErrors.RunAsync(() => rest.GetGuildVanityInviteAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
-    /// <summary>The widget settings section.</summary>
+    /// <summary>The widget section; the widget itself is only read when it is on.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> WidgetAsync(ulong id, CancellationToken cancellationToken)
     {
         var settings = await DiscordErrors.RunAsync(() => rest.GetGuildWidgetSettingsAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        var text = string.Create(CultureInfo.InvariantCulture, $" - Enabled: {settings.Enabled}, invite channel: {settings.ChannelId?.ToString(CultureInfo.InvariantCulture) ?? "none"}");
-        if (!settings.Enabled)
-        {
-            return text;
-        }
-
-        var widget = await DiscordErrors.RunAsync(() => rest.GetGuildWidgetAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        return string.Create(CultureInfo.InvariantCulture, $"{text}\n - Online: {widget.PresenceCount}, voice channels: {widget.Channels.Count}, invite: {widget.InstantInvite ?? "none"}");
+        var widget = settings.Enabled
+            ? await DiscordErrors.RunAsync(() => rest.GetGuildWidgetAsync(id, cancellationToken: cancellationToken), nameof(GetServer))
+            : null;
+        return ServerDescriptions.Widget(settings, widget);
     }
 
     /// <summary>The welcome screen section.</summary>
@@ -242,164 +115,55 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> WelcomeAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var screen = await DiscordErrors.RunAsync(() => rest.GetGuildWelcomeScreenAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $" - Description: {screen.Description ?? "none"}");
-        foreach (var channel in screen.WelcomeChannels.Values)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\n - Channel {channel.Id}: {channel.Description}{(channel.EmojiName is null ? string.Empty : " " + channel.EmojiName)}");
-        }
+        => ServerDescriptions.WelcomeScreen(await DiscordErrors.RunAsync(() => rest.GetGuildWelcomeScreenAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
-        return sb.ToString();
-    }
-
-    /// <summary>The onboarding section: mode, default channels and questions.</summary>
+    /// <summary>The onboarding section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> OnboardingAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var onboarding = await DiscordErrors.RunAsync(() => rest.GetGuildOnboardingAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $" - Enabled: {onboarding.Enabled}, mode: {onboarding.Mode}, default channels: {(onboarding.DefaultChannelIds.Count == 0 ? "none" : string.Join(", ", onboarding.DefaultChannelIds))}");
-        foreach (var prompt in onboarding.Prompts)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\n - Question \"{prompt.Title}\" ({prompt.Options.Count} options{(prompt.Required ? ", required" : string.Empty)})");
-        }
-
-        return sb.ToString();
-    }
+        => ServerDescriptions.Onboarding(await DiscordErrors.RunAsync(() => rest.GetGuildOnboardingAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The integrations section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> IntegrationsAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var integrations = await DiscordErrors.RunAsync(() => rest.GetGuildIntegrationsAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        if (integrations.Count == 0)
-        {
-            return " - none";
-        }
-
-        var sb = new StringBuilder();
-        for (var i = 0; i < integrations.Count; i++)
-        {
-            var integration = integrations[i];
-            sb.Append(i == 0 ? string.Empty : "\n").Append(CultureInfo.InvariantCulture, $" - {integration.Name} (ID: {integration.Id}) | {integration.Type} | {(integration.Enabled ? "enabled" : "disabled")}");
-        }
-
-        return sb.ToString();
-    }
+        => ServerDescriptions.Integrations(await DiscordErrors.RunAsync(() => rest.GetGuildIntegrationsAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The voice regions section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> VoiceRegionsAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var regions = await DiscordErrors.RunAsync(() => rest.GetGuildVoiceRegionsAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
-        var sb = new StringBuilder();
-        foreach (var region in regions)
-        {
-            sb.Append(sb.Length == 0 ? string.Empty : "\n").Append(CultureInfo.InvariantCulture, $" - {region.Name} ({region.Id}){(region.Optimal ? " optimal" : string.Empty)}{(region.Deprecated ? " deprecated" : string.Empty)}");
-        }
-
-        return sb.Length == 0 ? " - none" : sb.ToString();
-    }
+        => ServerDescriptions.VoiceRegions(await DiscordErrors.RunAsync(() => rest.GetGuildVoiceRegionsAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The templates section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> TemplatesAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var templates = (await DiscordErrors.RunAsync(() => rest.GetGuildTemplatesAsync(id, cancellationToken: cancellationToken), nameof(GetServer))).ToList();
-        if (templates.Count == 0)
-        {
-            return " - none";
-        }
+        => ServerDescriptions.Templates(await DiscordErrors.RunAsync(() => rest.GetGuildTemplatesAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
 
-        var sb = new StringBuilder();
-        foreach (var template in templates)
-        {
-            sb.Append(sb.Length == 0 ? string.Empty : "\n").Append(CultureInfo.InvariantCulture,
-                $" - {template.Name} | code {template.Code} | used {template.UsageCount} times{(template.IsDirty == true ? " | has unsynced changes" : string.Empty)}");
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>The new member welcome section: the welcome message, the first actions and the resource channels.</summary>
+    /// <summary>The new member welcome section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> NewMemberWelcomeAsync(ulong id, CancellationToken cancellationToken)
-    {
-        var welcome = await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/new-member-welcome", cancellationToken), nameof(GetServer));
-        if (welcome is null)
-        {
-            return " - not set up";
-        }
+        => ServerDescriptions.NewMemberWelcome(await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/new-member-welcome", cancellationToken), nameof(GetServer)));
 
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $" - Enabled: {welcome["enabled"]}");
-        if (welcome["welcome_message"] is { } message)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\n - Message from {string.Join(", ", (message["author_ids"] as JsonArray ?? []).Select(a => a?.ToString()))}: {message["message"]}");
-        }
-
-        foreach (var action in welcome["new_member_actions"] as JsonArray ?? [])
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\n - First action in channel {action?["channel_id"]}: {action?["title"]} ({action?["description"]})");
-        }
-
-        foreach (var channel in welcome["resource_channels"] as JsonArray ?? [])
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"\n - Resource channel {channel?["channel_id"]}: {channel?["title"]} ({channel?["description"]})");
-        }
-
-        return sb.ToString();
-    }
-
-    /// <summary>The join requests section: people asking to join a server that screens new members.</summary>
+    /// <summary>The join requests section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="status">The request status to list.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> JoinRequestsAsync(ulong id, string status, CancellationToken cancellationToken)
     {
-        var answer = await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/requests?status={status}&limit={MaxJoinRequests}", cancellationToken), nameof(GetServer));
-        var requests = answer?["guild_join_requests"] as JsonArray ?? [];
-        if (requests.Count == 0)
-        {
-            return $" - none with status {status}";
-        }
-
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $" - {requests.Count} shown with status {status} (total {answer?["total"] ?? requests.Count})");
-        foreach (var request in requests)
-        {
-            sb.Append(CultureInfo.InvariantCulture,
-                $"\n - Request {request?["id"]} | {request?["user"]?["username"]} (ID: {request?["user_id"]}) | sent {request?["created_at"]}{(request?["rejection_reason"] is { } reason ? $" | rejected: {reason}" : string.Empty)}");
-        }
-
-        return sb.ToString();
+        var answer = await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/requests?status={status}&limit={JoinRequests.MaxListed}", cancellationToken), nameof(GetServer));
+        return JoinRequests.Describe(answer, status);
     }
 
-    /// <summary>Reads the join request status parameter; submitted requests are the ones waiting for review.</summary>
-    /// <param name="status">The status given, or null.</param>
-    /// <returns>The status in the form Discord uses.</returns>
-    private static string JoinRequestStatus(string? status)
-    {
-        var word = status is null ? "SUBMITTED" : status.Trim().ToUpperInvariant();
-        return word is "STARTED" or "SUBMITTED" or "APPROVED" or "REJECTED"
-            ? word
-            : throw new McpException("joinRequestStatus must be SUBMITTED, STARTED, APPROVED or REJECTED.");
-    }
-
-    /// <summary>The prune estimate section: how many members a prune would remove.</summary>
+    /// <summary>The prune estimate section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="days">The days of inactivity to count.</param>
     /// <param name="roles">Role IDs whose only-holders are counted too, or empty.</param>
@@ -408,37 +172,9 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     private async Task<string> PruneEstimateAsync(ulong id, int days, ulong[] roles, CancellationToken cancellationToken)
     {
         var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(id, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken), nameof(GetServer));
-        var whom = roles.Length == 0 ? "without roles" : $"without roles or with only the roles {string.Join(", ", roles)}";
-        return string.Create(CultureInfo.InvariantCulture, $" - {count} members inactive for {days} days or more and {whom} would be removed by prune_members");
+        return ServerDescriptions.PruneEstimate(count, days, roles);
     }
-
     // ---- edit_server ----
-
-    /// <summary>The server pictures Discord only keeps for servers with the matching perk, with their names.</summary>
-    private static readonly (string Key, string Label, string Needs)[] PicturePerks =
-    [
-        ("splash", "invite splash", "the invite splash perk, boost level 1"),
-        ("banner", "server banner", "the banner perk, boost level 2"),
-        ("discovery_splash", "discovery splash", "a Community server"),
-        ("home_header", "home header", "a server with the feature for it"),
-    ];
-
-    /// <summary>Turns a list of system channel messages to hide into Discord's bit set.</summary>
-    /// <param name="names">Comma-separated names; empty text hides nothing.</param>
-    /// <returns>The flags as a number.</returns>
-    internal static int SystemChannelFlagsOf(string names)
-    {
-        var flags = 0;
-        foreach (var word in ToolArguments.EnumerateWords(names))
-        {
-            flags |= ToolArguments.Choice(
-                word,
-                "systemChannelFlags",
-                ("join_messages", 1), ("boost_messages", 2), ("setup_tips", 4), ("join_sticker_buttons", 8), ("role_subscription_messages", 16), ("role_subscription_sticker_buttons", 32));
-        }
-
-        return flags;
-    }
 
     /// <summary>
     /// Change server settings; give only the fields to change. A channel ID field accepts an empty string to clear it. verificationLevel:
@@ -510,101 +246,21 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var body = new JsonObject();
-        var changes = new List<string>();
-
-        if (name is not null)
-        {
-            ToolArguments.RequireText(name, nameof(name));
-            ToolArguments.Range(name.Trim().Length, 2, 100, "name length");
-            body["name"] = name.Trim();
-            changes.Add("name");
-        }
-
-        if (description is not null)
-        {
-            body["description"] = description.Length == 0 ? null : description;
-            changes.Add("description");
-        }
-
-        if (verificationLevel is not null)
-        {
-            body["verification_level"] = ToolArguments.Choice(verificationLevel, nameof(verificationLevel), ("none", 0), ("low", 1), ("medium", 2), ("high", 3), ("very_high", 4));
-            changes.Add("verification level");
-        }
-
-        if (defaultNotifications is not null)
-        {
-            body["default_message_notifications"] = ToolArguments.Choice(defaultNotifications, nameof(defaultNotifications), ("all_messages", 0), ("only_mentions", 1));
-            changes.Add("default notifications");
-        }
-
-        if (contentFilter is not null)
-        {
-            body["explicit_content_filter"] = ToolArguments.Choice(contentFilter, nameof(contentFilter), ("disabled", 0), ("members_without_roles", 1), ("all_members", 2));
-            changes.Add("content filter");
-        }
-
-        if (afkTimeoutSeconds is { } timeout)
-        {
-            if (Array.IndexOf([60, 300, 900, 1800, 3600], timeout) < 0)
-            {
-                throw new McpException("afkTimeoutSeconds must be 60, 300, 900, 1800 or 3600.");
-            }
-
-            body["afk_timeout"] = timeout;
-            changes.Add("AFK timeout");
-        }
-
-        SetChannel(body, "afk_channel_id", afkChannelId, nameof(afkChannelId), "AFK channel", changes);
-        SetChannel(body, "system_channel_id", systemChannelId, nameof(systemChannelId), "system channel", changes);
-        SetChannel(body, "rules_channel_id", rulesChannelId, nameof(rulesChannelId), "rules channel", changes);
-        SetChannel(body, "public_updates_channel_id", publicUpdatesChannelId, nameof(publicUpdatesChannelId), "updates channel", changes);
-        SetChannel(body, "safety_alerts_channel_id", safetyAlertsChannelId, nameof(safetyAlertsChannelId), "safety alerts channel", changes);
-
-        if (preferredLocale is not null)
-        {
-            ToolArguments.RequireText(preferredLocale, nameof(preferredLocale));
-            body["preferred_locale"] = preferredLocale.Trim();
-            changes.Add("locale");
-        }
-
-        if (premiumProgressBar is { } bar)
-        {
-            body["premium_progress_bar_enabled"] = bar;
-            changes.Add("boost progress bar");
-        }
-
-        foreach (var (key, parameter, label, value) in new[]
-        {
-            ("icon", nameof(icon), "server icon", icon),
-            ("splash", nameof(splash), "invite splash", splash),
-            ("banner", nameof(banner), "server banner", banner),
-            ("discovery_splash", nameof(discoverySplash), "discovery splash", discoverySplash),
-            ("home_header", nameof(homeHeader), "home header", homeHeader),
-        })
-        {
-            var picture = await PictureInput.LoadAsync(value, parameter, "server pictures", cancellationToken);
-            if (picture.Given)
-            {
-                body[key] = picture.ToJson();
-                changes.Add(label);
-            }
-        }
-
-        if (systemChannelFlags is not null)
-        {
-            body["system_channel_flags"] = SystemChannelFlagsOf(systemChannelFlags);
-            changes.Add("system channel messages");
-        }
+        var edit = new ServerEdit();
+        edit.SetProfile(name, description);
+        edit.SetModeration(verificationLevel, defaultNotifications, contentFilter);
+        edit.SetChannels(afkTimeoutSeconds, afkChannelId, systemChannelId, rulesChannelId, publicUpdatesChannelId, safetyAlertsChannelId);
+        edit.SetDisplay(preferredLocale, premiumProgressBar);
+        await edit.SetPicturesAsync(icon, splash, banner, discoverySplash, homeHeader, cancellationToken);
+        edit.SetSystemChannelMessages(systemChannelFlags);
 
         // Check the nested parts before anything is sent, so a bad value never leaves the server half changed.
-        var welcome = welcomeScreen is null ? null : welcomeScreen.ToOptions();
-        var onboard = onboarding is null ? null : onboarding.ToOptions();
+        var welcome = welcomeScreen?.ToOptions();
+        var onboard = onboarding?.ToOptions();
         var incident = incidentActions?.ToBody();
-        var widgetChannel = widget is null ? null : SnowflakeParser.Optional(widget.ChannelId, "widget.channelId");
+        var widgetSettings = widget?.ToOptions();
 
-        if (changes.Count == 0 && widget is null && welcome is null && onboard is null && incident is null)
+        if (edit.Changes.Count == 0 && widgetSettings is null && welcome is null && onboard is null && incident is null)
         {
             throw new McpException("Nothing to change: give at least one setting, or widget, welcomeScreen, onboarding or incidentActions.");
         }
@@ -613,65 +269,34 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         try
         {
             string? serverName = null;
-            var ignored = new List<string>();
-            if (body.Count > 0)
+            List<string>? ignored = null;
+            if (edit.Body.Count > 0)
             {
                 var result = await DiscordErrors.RunAsync(
-                    () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}", body, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}", edit.Body, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 serverName = result?["name"]?.GetValue<string>();
-
-                // Discord answers 200 and leaves a picture unchanged when the server lacks the perk for it.
-                foreach (var (key, label, needs) in PicturePerks)
-                {
-                    if (body.TryGetPropertyValue(key, out var sent) && sent is not null && result is not null && result[key] is null)
-                    {
-                        ignored.Add($"{label} (needs {needs})");
-                    }
-                }
-                applied.AddRange(changes);
+                ignored = edit.IgnoredPictures(result);
+                applied.AddRange(edit.Changes);
             }
 
-            if (widget is not null)
+            if (widgetSettings is not null)
             {
-                await DiscordErrors.RunAsync(() => rest.ModifyGuildWidgetSettingsAsync(
-                    guild,
-                    options =>
-                    {
-                        options.Enabled = widget.Enabled;
-                        options.ChannelId = widgetChannel;
-                    },
-                    ToolArguments.Reason(reason),
-                    cancellationToken), nameof(EditServer));
+                await DiscordErrors.RunAsync(
+                    () => rest.ModifyGuildWidgetSettingsAsync(guild, widgetSettings.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("widget");
             }
 
             if (welcome is not null)
             {
-                await DiscordErrors.RunAsync(() => rest.ModifyGuildWelcomeScreenAsync(
-                    guild,
-                    options =>
-                    {
-                        options.Enabled = welcome.Enabled;
-                        options.Description = welcome.Description;
-                        options.WelcomeChannels = welcome.Channels;
-                    },
-                    ToolArguments.Reason(reason),
-                    cancellationToken), nameof(EditServer));
+                await DiscordErrors.RunAsync(
+                    () => rest.ModifyGuildWelcomeScreenAsync(guild, welcome.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("welcome screen");
             }
 
             if (onboard is not null)
             {
-                await DiscordErrors.RunAsync(() => rest.ModifyGuildOnboardingAsync(
-                    guild,
-                    options =>
-                    {
-                        options.Enabled = onboard.Enabled;
-                        options.Mode = onboard.Mode;
-                        options.DefaultChannelIds = onboard.DefaultChannelIds;
-                    },
-                    ToolArguments.Reason(reason),
-                    cancellationToken), nameof(EditServer));
+                await DiscordErrors.RunAsync(
+                    () => rest.ModifyGuildOnboardingAsync(guild, onboard.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("onboarding");
             }
 
@@ -682,35 +307,13 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
                 applied.Add("incident actions");
             }
 
-            var answer = string.Create(CultureInfo.InvariantCulture, $"Updated server{(serverName is null ? string.Empty : $" **{serverName}**")} (ID: {guild}): {string.Join(", ", applied)}.");
-            return ignored.Count == 0
-                ? answer
-                : answer + $" Discord did not apply the {string.Join(" or the ", ignored)}; the server probably lacks what it needs.";
+            return ServerEdit.Updated(serverName, guild, applied, ignored);
         }
         catch (McpException ex) when (applied.Count > 0)
         {
             throw new McpException($"Already changed: {string.Join(", ", applied)}. Then it failed: {ex.Message}", ex);
         }
     }
-
-    /// <summary>Adds a channel ID setting (system, rules, updates...) to an edit body; empty text clears it.</summary>
-    /// <param name="body">The edit body being built.</param>
-    /// <param name="key">The field name Discord uses.</param>
-    /// <param name="value">The channel ID text, empty to clear, or null to leave it.</param>
-    /// <param name="parameter">The tool parameter name for error messages.</param>
-    /// <param name="label">What the channel is, for the list of changes.</param>
-    /// <param name="changes">The list of changes made, added to.</param>
-    private static void SetChannel(JsonObject body, string key, string? value, string parameter, string label, List<string> changes)
-    {
-        if (value is null)
-        {
-            return;
-        }
-
-        body[key] = value.Trim().Length == 0 ? null : SnowflakeParser.Require(value, parameter).ToString(CultureInfo.InvariantCulture);
-        changes.Add(label);
-    }
-
     // ---- review_join_request ----
 
     /// <summary>
@@ -736,29 +339,11 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var request = SnowflakeParser.Require(requestId, nameof(requestId));
-        var decision = ToolArguments.Choice(action, nameof(action), ("approve", "APPROVED"), ("reject", "REJECTED"));
-        if (rejectionReason is not null && decision != "REJECTED")
-        {
-            throw new McpException("rejectionReason only goes with action reject.");
-        }
-
-        if (rejectionReason is { Length: > MaxRejectionReason })
-        {
-            throw new McpException($"rejectionReason can be at most {MaxRejectionReason} characters.");
-        }
-
-        var body = new JsonObject { ["action"] = decision };
-        if (!string.IsNullOrWhiteSpace(rejectionReason))
-        {
-            body["rejection_reason"] = rejectionReason.Trim();
-        }
-
+        var (body, approves) = JoinRequests.Review(action, rejectionReason);
         var result = await DiscordErrors.RunAsync(
             () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/requests/{request}", body, properties: null, cancellationToken), nameof(ReviewJoinRequest));
-        var who = result?["user"]?["username"]?.GetValue<string>() ?? result?["user_id"]?.GetValue<string>() ?? "the applicant";
-        return $"{(decision == "APPROVED" ? "Approved" : "Rejected")} join request {request.ToString(CultureInfo.InvariantCulture)} from {who}.";
+        return JoinRequests.Reviewed(result, approves, request);
     }
-
     // ---- prune ----
 
     /// <summary>
@@ -788,12 +373,11 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         ToolArguments.Range(days, 1, 30, nameof(days));
         var roles = ToolArguments.Ids(includeRoleIds, nameof(includeRoleIds));
-        var withRoles = roles.Length == 0 ? string.Empty : $" (including members with only {roles.Length} given role(s))";
 
         if (dryRun)
         {
             var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(guild, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken));
-            return string.Create(CultureInfo.InvariantCulture, $"Dry run: {count} members inactive for {days} days or more would be removed{withRoles}. Nothing was removed. Call again with dryRun false to remove them.");
+            return ServerDescriptions.PruneDryRun(count, days, roles.Length);
         }
 
         var pruned = await DiscordErrors.RunAsync(() => rest.GuildPruneAsync(
@@ -801,10 +385,8 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
             new GuildPruneProperties(days) { Roles = roles.Length == 0 ? null : roles },
             ToolArguments.Reason(reason),
             cancellationToken));
-        return string.Create(CultureInfo.InvariantCulture, $"Removed {pruned ?? 0} members inactive for {days} days or more{withRoles}.");
+        return ServerDescriptions.Pruned(pruned, days, roles.Length);
     }
-
-    // ---- templates ----
 
     // ---- integrations ----
 
