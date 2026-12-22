@@ -1,8 +1,8 @@
+using Chordly.Events;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Chordly.Common;
-using Chordly.Events;
 using ModelContextProtocol;
 using NetCord.Rest;
 using NetCord;
@@ -113,6 +113,6 @@ public sealed record IncidentActionSettings(
             return;
         }
 
-        body[key] = value.Trim().Length == 0 ? null : EventTools.ParseTime(value, "incidentActions." + char.ToLowerInvariant(name[0]) + name[1..]).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        body[key] = value.Trim().Length == 0 ? null : EventTimes.Parse(value, "incidentActions." + char.ToLowerInvariant(name[0]) + name[1..]).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
     }
 }

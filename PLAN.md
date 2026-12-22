@@ -59,9 +59,12 @@ chordly/
 ├─ src/Chordly/
 │  ├─ Program.cs                  # arguments → stdio or http host
 │  ├─ persona.md                  # the shipped writing voice (optional)
-│  ├─ Channels/ Messages/ Members/ Roles/ Server/ Emojis/ Events/ Invites/ Webhooks/ Monetization/
-│  │                              # one folder per tool group: its tool classes, helpers and argument records
-│  ├─ Access/                     # permission catalog and names, [RequiresDiscordPermissions], get_permissions
+│  ├─ Tools/                      # the MCP tools and their argument records, one folder per tool group:
+│  │                              # Access/ Channels/ Emojis/ Events/ Identity/ Invites/ Members/ Messages/
+│  │                              # Monetization/ Roles/ Server/ Webhooks/
+│  ├─ Channels/ Emojis/ Events/ Invites/ Messages/ Server/ Webhooks/
+│  │                              # what those tools are built from: formatting, parsing, look-ups
+│  ├─ Access/                     # permission catalog and names, [RequiresDiscordPermissions], the server allow-list
 │  ├─ Identity/                   # bot name, avatar, banner, bio and /botname
 │  ├─ Presence/                   # online status, moods, server persona
 │  ├─ Common/                     # what every group uses: argument parsing, ID parsing, error mapping, call limits
@@ -89,6 +92,7 @@ A single project (YAGNI). Split a core library only if a second host appears.
 **Start-up self-check:** parse the token, then `GET /users/@me` once; a failure prints an actionable message to stderr and exits non-zero.
 
 **Layer rules**
+- Tool classes live under `Tools/`. They use the rest of the code, and nothing outside `Tools/` uses them (`LayoutTests`).
 - Tool methods are thin: validate → resolve IDs → call NetCord → format a result.
 - `GuildResolver` implements the default-guild fallback once; `DiscordErrors` turns a Discord error (and its code) into a fix-it message that names the missing permission.
 - Rate limits: NetCord retries on 429 without a cap, so every call has a time limit (`Discord:ToolCallTimeoutSeconds`, default 120) that ends a stuck call with a retryable error; every call takes the request's `CancellationToken`.
