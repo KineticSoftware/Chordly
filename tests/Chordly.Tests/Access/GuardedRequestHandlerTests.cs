@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
@@ -165,6 +166,57 @@ public class GuardedRequestHandlerTests
         Assert.Single(inner.Requests);
     }
 
+    [Theory]
+    [InlineData("""{"content":"hi","message_reference":{"message_id":"1","channel_id":"6"}}""")]
+    [InlineData("""{"message_reference":{"channel_id":"5","channel_id":"6"}}""")]
+    [InlineData("""{"message_reference":{"channel_id":"5"},"message_reference":{"channel_id":6}}""")]
+    [InlineData("""{"message_reference":{"channel\u005fid":"\u0036"}}""")]
+    [InlineData("""{"message_reference":{"channel_id":"5"}} and more""")]
+    [InlineData("not JSON")]
+    public async Task A_reply_that_reaches_outside_is_refused_however_its_body_is_written(string body)
+    {
+        var inner = Discord();
+        using var guard = Guard(inner);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://discord.com/api/v10/channels/5/messages") { Content = Json(body) };
+
+        await Assert.ThrowsAsync<McpException>(() => guard.SendAsync(request, TestContext.Current.CancellationToken));
+
+        NothingChanged(inner);
+    }
+
+    [Fact]
+    public async Task A_long_body_is_read_to_its_end_and_still_sent_whole()
+    {
+        var padding = new string('x', 20_000);
+        var inside = $$$"""{"content":"{{{padding}}}","message_reference":{"channel_id":"5"}}""";
+        var outside = $$$"""{"content":"{{{padding}}}","message_reference":{"channel_id":"6"}}""";
+        var inner = Discord().On(HttpMethod.Post, "/channels/5/messages", "{}");
+        using var guard = Guard(inner);
+        using var allowed = new HttpRequestMessage(HttpMethod.Post, "https://discord.com/api/v10/channels/5/messages") { Content = Json(inside) };
+        using var refused = new HttpRequestMessage(HttpMethod.Post, "https://discord.com/api/v10/channels/5/messages") { Content = Json(outside) };
+
+        using var response = await guard.SendAsync(allowed, TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<McpException>(() => guard.SendAsync(refused, TestContext.Current.CancellationToken));
+
+        Assert.Equal(inside, Assert.Single(inner.Requests, r => r.Method == HttpMethod.Post).Body);
+    }
+
+    [Fact]
+    public async Task A_body_with_files_is_refused_without_being_read()
+    {
+        var inner = Discord();
+        using var guard = Guard(inner);
+        using var file = new MemoryStream([1, 2, 3]);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://discord.com/api/v10/channels/5/messages")
+        {
+            Content = new MultipartFormDataContent { { new StreamContent(file), "files[0]", "a.bin" } },
+        };
+
+        await Assert.ThrowsAsync<McpException>(() => guard.SendAsync(request, TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, file.Position);
+    }
+
     [Fact]
     public async Task A_webhook_cannot_be_moved_to_another_server()
     {
@@ -172,8 +224,8 @@ public class GuardedRequestHandlerTests
             .On(HttpMethod.Get, "/webhooks/8", $$"""{"id":"8","type":1,"guild_id":"{{Mine}}","channel_id":"5"}""")
             .On(HttpMethod.Patch, "/webhooks/8", "{}");
         using var guard = Guard(inner);
-        using var move = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = new StringContent("""{"channel_id":"6"}""") };
-        using var rename = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = new StringContent("""{"name":"new"}""") };
+        using var move = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = Json("""{"channel_id":"6"}""") };
+        using var rename = new HttpRequestMessage(HttpMethod.Patch, "https://discord.com/api/v10/webhooks/8") { Content = Json("""{"name":"new"}""") };
 
         await Assert.ThrowsAsync<McpException>(() => guard.SendAsync(move, TestContext.Current.CancellationToken));
         NothingChanged(inner);
@@ -298,6 +350,9 @@ public class GuardedRequestHandlerTests
         Assert.Empty(refused);
     }
 
+    /// <summary>A body as the client sends it.</summary>
+    private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
+
     /// <summary>The method and path of every Discord operation that a tool covers.</summary>
     private static List<(string Method, string Path)> Covered()
     {
@@ -345,7 +400,7 @@ public class GuardedRequestHandlerTests
         var request = new HttpRequestMessage(new HttpMethod(method), "https://discord.com/api/v10" + filled);
         if (method is "POST" or "PUT" or "PATCH")
         {
-            request.Content = new StringContent($$"""{"recipient_id":"{{Friend}}","channel_id":"{{channel}}","webhook_channel_id":"{{channel}}","owner_type":1,"owner_id":"{{server}}"}""");
+            request.Content = Json($$"""{"recipient_id":"{{Friend}}","channel_id":"{{channel}}","webhook_channel_id":"{{channel}}","owner_type":1,"owner_id":"{{server}}"}""");
         }
 
         return request;
