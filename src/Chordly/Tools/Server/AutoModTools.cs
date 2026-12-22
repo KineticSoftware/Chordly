@@ -14,7 +14,6 @@ namespace Chordly.Tools.Server;
 [ToolGroup("Server")]
 public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
 {
-
     // ---- audit log ----
 
     /// <summary>
@@ -54,6 +53,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         var (entries, scanned, lastScanned) = await DiscordErrors.RunAsync(() => AuditLogReader.ScanAsync(rest, guild, request, target, limit, cancellationToken));
         return AuditLogText.Result(entries, target, limit, scanned, lastScanned);
     }
+
     // ---- auto moderation ----
 
     /// <summary>
@@ -162,6 +162,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         var updated = await DiscordErrors.RunAsync(() => rest.ModifyAutoModerationRuleAsync(guild, id, rule.ApplyTo, ToolArguments.Reason(reason), cancellationToken));
         return $"Updated auto moderation rule: {AutoModText.Describe(updated)}";
     }
+
     /// <summary>
     /// Permanently delete an auto moderation rule. To pause a rule instead, use save_automod_rule with enabled false
     /// </summary>

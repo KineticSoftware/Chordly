@@ -18,7 +18,6 @@ namespace Chordly.Tools.Server;
 [ToolGroup("Server")]
 public sealed class ServerTools(RestClient rest, GuildResolver guilds)
 {
-
     /// <summary>
     /// Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. Add extras with
     /// include (comma-separated): preview, vanity_url, widget, welcome_screen, onboarding, integrations, voice_regions, templates,
@@ -174,6 +173,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(id, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken), nameof(GetServer));
         return ServerDescriptions.PruneEstimate(count, days, roles);
     }
+
     // ---- edit_server ----
 
     /// <summary>
@@ -314,6 +314,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
             throw new McpException($"Already changed: {string.Join(", ", applied)}. Then it failed: {ex.Message}", ex);
         }
     }
+
     // ---- review_join_request ----
 
     /// <summary>
@@ -344,6 +345,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
             () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/requests/{request}", body, properties: null, cancellationToken), nameof(ReviewJoinRequest));
         return JoinRequests.Reviewed(result, approves, request);
     }
+
     // ---- prune ----
 
     /// <summary>
