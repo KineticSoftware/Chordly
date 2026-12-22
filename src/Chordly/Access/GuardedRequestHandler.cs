@@ -114,7 +114,12 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             // The rest only matter when servers are limited.
             case RouteTarget.Webhook when policy.LimitsServers:
                 var webhook = route.Extra is null ? $"webhooks/{route.Id}" : $"webhooks/{route.Id}/{route.Extra}";
-                return await CheckOwnerAsync(root, webhook, static json => new Owner(IdOf(json, "guild_id")), cancellationToken);
+                if (await CheckOwnerAsync(root, webhook, static json => new Owner(IdOf(json, "guild_id")), cancellationToken) is { } unknownWebhook)
+                {
+                    return unknownWebhook;
+                }
+
+                return route.BodyChannel is null ? null : await CheckBodyChannelAsync(request, route.BodyChannel, root, cancellationToken);
 
             case RouteTarget.Invite when policy.LimitsServers:
                 return await CheckOwnerAsync(root, $"invites/{route.Extra}", static json => new Owner(IdOf(json, "guild_id") ?? IdOf(Child(json, "guild"), "id")), cancellationToken);

@@ -70,7 +70,7 @@ Neither is set by default, so an existing setup does not change.
 | `CHORDLY_ALLOWED_GUILD_IDS` | Server IDs, comma-separated. The bot acts only in these. A call that names a channel, webhook or invite of another server is refused too. |
 | `CHORDLY_DIRECT_MESSAGES` | `true`, `false`, or user IDs, comma-separated. Unset means `true`, except that a server list makes it `false`. |
 
-The check sits where requests leave for Discord, so it covers every tool. A refused call sends nothing that changes anything. To place a channel, webhook or invite, the server first reads it once. The default server must be on the list.
+The check sits where requests leave for Discord, so it covers every tool. A refused call sends nothing that changes anything. To place a channel, webhook or invite, the server first reads it once. The default server must be on the list. With a list set, `get_monetization` lists entitlements for one server only: the `guildId` given, or else the default server. Purchases users made for themselves belong to no server, so that list leaves them out.
 
 The limit is about where the bot acts. It does not stop `/botname` being registered for the application, and the operator's start-up log still names every server the bot is in.
 
