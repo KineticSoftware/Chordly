@@ -5,7 +5,7 @@ Goal: run locally with **no Docker**, installable with one command (`dnx`), and 
 
 > Status (2026-12-20): **phases 1 to 5 are done and 0.1.2 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1 and 0.1.2 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: whatever the first users report, the swappable Discord helpers (R-030) and the opt-in live smoke test (R-103).
+> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1 and 0.1.2 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: phase 6 (§17).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
@@ -188,7 +188,10 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 | Item | Decision |
 |---|---|
-| MCP resources and subscriptions for incoming messages | **Parked (2026-12-17): last phase, or until a clear case is made.** They would need the gateway and a cache; the server is REST-only (R-083). |
+| MCP resources and subscriptions for incoming messages | **Parked (2026-12-17): last phase, or until a clear case is made.** Incoming messages themselves are now planned as a tool (§17 stage 5, 2026-12-22). Resource subscriptions stay parked. |
+| Slash command and interaction tools | **Not planned (2026-12-22).** They only help when a program is there to answer the interactions. |
+| Summarise and classify tools using client sampling | **Not planned (2026-12-22).** The client's model can do both from `read_messages`. |
+| A tool that runs a chain of tools | **Not planned (2026-12-22).** Clients already chain calls. |
 | Encrypting the token files at rest | **Won't do (2026-12-17).** A mounted Docker secret is read-only, the key would sit beside the ciphertext, and rewriting an operator's file is a surprising side effect. Token files are plain text with file permissions as the protection. |
 | Repeating the live permission check for every milestone | **Dropped (2026-12-17)** (R-052). |
 | The MCP Inspector as a verification tool | **Dropped (2026-12-17)** (R-009). The `/tools` page lists the tools; clients and the SDK client cover calls. |
@@ -221,3 +224,76 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 8. **Drop the MCP Inspector** as a verification requirement now that `/tools` exists.
 9. **Drop the per-milestone live permission re-check.**
 10. **Prepare a public repository in another location** with a clean, logical commit history (phase 4).
+
+## 17. Phase 6: limits, files, previews, setup help, incoming messages and change plans (planned 2026-12-22)
+
+**Goal.** Add seven things that a comparison with another Discord MCP server showed to be worth having. The owner asked for all seven. Nothing here is built yet. Requirements R-115 to R-122 track them.
+
+**How each one lands.** One pull request per stage, with tests and the guides updated in the same change. Everything new is off by default, or behaves as before by default, so an existing setup does not change on upgrade.
+
+### Stage 1: limit where the bot can act (R-115, R-116)
+
+`CHORDLY_ALLOWED_GUILD_IDS` lists the servers a call may touch. Today the default server is only a fallback, so a call can name any server the bot is in.
+
+- **One place to enforce it.** Every request to Discord leaves through one request handler. The check goes there, so a tool added later is covered without remembering to.
+- **Finding the server.** A server route names it. For a channel, webhook or invite route the handler looks the server up once and remembers it. A request body that names a second channel (following an announcement channel) is checked too.
+- **Fail closed.** With a list set, a route the handler cannot classify is refused. A test runs every route in `docs/API-COVERAGE.md` through the classifier, so a new one cannot slip in unclassified.
+- **Bot-wide things** that belong to no server (application emojis, the bot's own profile) stay allowed. Entitlement routes are checked by the server they name.
+- **Start-up.** A value that is not an ID stops the server. So does a default server that is not in the list. The start-up summary shows the limit.
+
+`CHORDLY_DIRECT_MESSAGES` covers direct messages, which belong to no server: `true`, `false`, or a list of user IDs.
+
+### Stage 2: preview mode (R-117)
+
+`CHORDLY_PREVIEW=true` lets every tool run its checks and reads, then stops at the first request that would change something and reports it: method, route and body, with tokens masked. It uses the same request handler as stage 1. It differs from read-only mode, which hides the tools that write. A tool that would write more than once reports only its first write, and the result says so.
+
+### Stage 3: file uploads (R-118)
+
+`send_message`, `send_webhook_message` and `edit_message` take up to 10 attachments, each as base64 data, an `https` address or a local file.
+
+- A download uses the guarded loader that pictures already use, which refuses private and loopback addresses.
+- A local file is read only from inside `CHORDLY_FILES_DIR`. With that unset, local files are refused. Without this rule a message could carry the bot token file out of the machine.
+- Paths are resolved (including links) before the folder check.
+
+### Stage 4: setup help (R-119)
+
+- `--doctor` checks the token, the intents, which servers the bot is in, and whether its permissions and role position cover the tools being offered, using the permission catalog. It changes nothing.
+- `--client-config <client>` prints the settings for Claude Code, Claude Desktop, Cursor or Codex. It never prints the token.
+
+### Stage 5: incoming messages (R-120)
+
+Lets an agent react to direct messages and mentions. This reverses part of the REST-only decision, for those who switch it on.
+
+- `CHORDLY_EVENTS=true` opens the gateway with the guild messages and direct messages intents. Neither is privileged, and Discord includes the text of direct messages and of messages that mention the bot.
+- A read-only tool returns the waiting messages, and can wait a limited time for one. This works with any client and with stateless HTTP. MCP resource subscriptions are left for later.
+- The queue is bounded and in memory. When it is full the oldest message goes, and the tool says how many were lost.
+- The allow-list and the direct message setting apply to what is queued.
+- Message text is untrusted input, as it is everywhere else.
+
+### Stage 6: change plans and server blueprints (R-121, R-122)
+
+The largest stage, in two parts.
+
+- **Change plans first.** One tool compares a wanted change to channels, roles and permission overwrites with the live server and returns the differences and a plan ID. It changes nothing. A second applies that plan, after checking that nothing drifted since. A third puts back what the plan changed. Plans and the earlier values are kept in `CHORDLY_DATA_DIR`.
+- **Blueprints second.** The same three steps for building a new set of categories, channels and roles from a description the client writes. Restore removes only what the plan created.
+- Deleting something that was there before is not part of either.
+
+### Order
+
+Stages 1 to 6 as numbered: the limits come first because every later stage relies on them. A minor release (0.2.0) follows stage 3.
+
+### Also queued
+
+Smaller items that were already open. Each is its own change.
+
+- Opt-in live smoke test against a scratch server (R-103). Worth doing before stage 5.
+- Keep Discord calls behind small helpers so the library can be swapped (R-030).
+- Typed ID wrappers in place of bare `ulong` values.
+- Remove the remaining `!` operators.
+- A live check of `review_join_request`.
+- A gitleaks allow-list for the two placeholder tokens in tests.
+
+### Open questions for the owner
+
+1. With a server allow-list set, should direct messages default to off? The plan proposes yes, since a locked-down setup would not expect them.
+2. Should stage 6 include blueprints at all, or stop at change plans?
