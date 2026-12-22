@@ -10,7 +10,23 @@ namespace Chordly.Server;
 /// <summary>The <c>widget</c> argument of <c>edit_server</c>.</summary>
 public sealed record WidgetSettings(
     [property: Description("Whether the widget is on")] bool Enabled,
-    [property: Description("Channel its invite points at (empty or missing for none)")] string? ChannelId = null);
+    [property: Description("Channel its invite points at (empty or missing for none)")] string? ChannelId = null)
+{
+    /// <summary>Turns the widget settings the tool was given into Discord's options, refusing a bad channel ID.</summary>
+    /// <returns>The options to send.</returns>
+    internal Options ToOptions() => new(Enabled, SnowflakeParser.Optional(ChannelId, "widget.channelId"));
+
+    internal sealed record Options(bool Enabled, ulong? ChannelId)
+    {
+        /// <summary>Copies the settings into Discord's edit options.</summary>
+        /// <param name="options">The options to fill.</param>
+        public void ApplyTo(GuildWidgetSettingsOptions options)
+        {
+            options.Enabled = Enabled;
+            options.ChannelId = ChannelId;
+        }
+    }
+}
 
 /// <summary>One channel on the welcome screen.</summary>
 public sealed record WelcomeChannel(
@@ -52,7 +68,17 @@ public sealed record WelcomeScreenSettings(
         return new Options(Enabled, Description, channels);
     }
 
-    internal sealed record Options(bool? Enabled, string? Description, IEnumerable<GuildWelcomeScreenChannelProperties>? Channels);
+    internal sealed record Options(bool? Enabled, string? Description, IEnumerable<GuildWelcomeScreenChannelProperties>? Channels)
+    {
+        /// <summary>Copies the settings into Discord's edit options.</summary>
+        /// <param name="options">The options to fill.</param>
+        public void ApplyTo(GuildWelcomeScreenOptions options)
+        {
+            options.Enabled = Enabled;
+            options.Description = Description;
+            options.WelcomeChannels = Channels;
+        }
+    }
 }
 
 /// <summary>The <c>onboarding</c> argument of <c>edit_server</c>.</summary>
@@ -76,7 +102,17 @@ public sealed record OnboardingSettings(
             DefaultChannelIds is null ? null : ToolArguments.Ids(DefaultChannelIds, "onboarding.defaultChannelIds"));
     }
 
-    internal sealed record Options(bool? Enabled, GuildOnboardingMode? Mode, IEnumerable<ulong>? DefaultChannelIds);
+    internal sealed record Options(bool? Enabled, GuildOnboardingMode? Mode, IEnumerable<ulong>? DefaultChannelIds)
+    {
+        /// <summary>Copies the settings into Discord's edit options.</summary>
+        /// <param name="options">The options to fill.</param>
+        public void ApplyTo(GuildOnboardingOptions options)
+        {
+            options.Enabled = Enabled;
+            options.Mode = Mode;
+            options.DefaultChannelIds = DefaultChannelIds;
+        }
+    }
 }
 
 /// <summary>The <c>incidentActions</c> argument of <c>edit_server</c>: pause invites or direct messages while a raid is dealt with.</summary>
