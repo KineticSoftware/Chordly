@@ -209,4 +209,35 @@ public class SoundboardToolsTests
         Assert.Contains("use scope server or standard for sounds", text, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
     }
+
+    [Theory]
+    [InlineData("POST", false)]
+    [InlineData("PATCH", true)]
+    public async Task A_refused_sound_save_names_the_permissions(string method, bool editing)
+    {
+        var path = $"/guilds/{GuildId}/soundboard-sounds" + (editing ? $"/{SoundId}" : string.Empty);
+        var discord = new FakeDiscordHandler().On(new HttpMethod(method), path, FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        (string, object?) field = editing ? ("id", SoundId.ToString()) : ("image", Mp3);
+
+        var (isError, text) = await CallAsync(server, "save_expression", ("kind", "sound"), ("name", "airhorn"), field);
+
+        Assert.True(isError);
+        Assert.Contains("This tool needs: Create Expressions (also Manage Expressions in some cases)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refused_sound_delete_names_the_permission()
+    {
+        var path = $"/guilds/{GuildId}/soundboard-sounds/{SoundId}";
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, path, SoundJson())
+            .On(HttpMethod.Delete, path, FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "delete_expression", ("kind", "sound"), ("id", SoundId.ToString()));
+
+        Assert.True(isError);
+        Assert.Contains("This tool needs: Manage Expressions", text, StringComparison.Ordinal);
+    }
 }

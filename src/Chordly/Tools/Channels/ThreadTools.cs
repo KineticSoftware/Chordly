@@ -120,7 +120,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     private async Task<string> SearchAsync(ulong guild, ulong? channel, string? status, ThreadSearch find, CancellationToken cancellationToken)
     {
         var (forum, tags, query) = find.ToQuery(channel, status);
-        var answer = await DiscordErrors.RunAsync(() => ThreadSearch.SendAsync(rest, guild, forum, tags, query, cancellationToken));
+        var answer = await DiscordErrors.RunAsync(() => ThreadSearch.SendAsync(rest, guild, forum, tags, query, cancellationToken), nameof(ListThreads));
         return ThreadSearch.Describe(answer, guild);
     }
 

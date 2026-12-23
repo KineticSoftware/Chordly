@@ -557,4 +557,18 @@ public class ThreadToolsTests
         Assert.Contains("cannot contain threads", text, StringComparison.Ordinal);
         Assert.Single(discord.Requests);
     }
+
+    [Fact]
+    public async Task A_refused_forum_search_names_the_permissions()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ForumId}", FakeDiscordHandler.ForumJson(ForumId, "ideas"))
+            .On(HttpMethod.Get, $"/channels/{ForumId}/threads/search", FakeDiscordHandler.Error(50013, "Missing Permissions"), System.Net.HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "list_threads", ("channelId", ForumId.ToString()), ("search", "hello"));
+
+        Assert.True(isError);
+        Assert.Contains("This tool needs: View Channels", text, StringComparison.Ordinal);
+    }
 }

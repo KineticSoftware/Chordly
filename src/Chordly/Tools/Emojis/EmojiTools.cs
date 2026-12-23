@@ -212,7 +212,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         {
             ToolArguments.RequireText(emojiName, nameof(name));
             var picture = await RemoteImage.LoadAsync(image, imageUrl, handler: null, cancellationToken);
-            var created = await DiscordErrors.RunAsync(() => ExpressionStore.CreateEmojiAsync(rest, application, owner, emojiName, picture, allowed, reason, cancellationToken));
+            var created = await DiscordErrors.RunAsync(() => ExpressionStore.CreateEmojiAsync(rest, application, owner, emojiName, picture, allowed, reason, cancellationToken), nameof(SaveExpression));
             return $"Created emoji **{created.Name}** (ID: {created.Id.ToString(CultureInfo.InvariantCulture)})";
         }
 
@@ -226,7 +226,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException(application ? "Nothing to change: give a new name." : "Nothing to change: give a new name or roles.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, editing, emojiName, allowed, reason, cancellationToken));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, editing, emojiName, allowed, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated emoji **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -256,7 +256,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             }
 
             var bytes = await RemoteImage.LoadBytesAsync(image, imageUrl, handler: null, ExpressionRules.MaxStickerBytes, "stickers", cancellationToken);
-            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.CreateStickerAsync(rest, guild, name.Trim(), description, bytes, tagList, reason, cancellationToken));
+            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.CreateStickerAsync(rest, guild, name.Trim(), description, bytes, tagList, reason, cancellationToken), nameof(SaveExpression));
             return $"Created sticker **{sticker.Name}** (ID: {sticker.Id.ToString(CultureInfo.InvariantCulture)})";
         }
 
@@ -270,7 +270,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("Nothing to change: give a new name, description or tags.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, editing, name?.Trim(), description, tagList, reason, cancellationToken));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, editing, name?.Trim(), description, tagList, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated sticker **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
