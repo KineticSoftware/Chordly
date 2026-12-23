@@ -320,39 +320,32 @@ internal sealed class CommandLineSettings
     }
 
     /// <summary>
-    /// A lookup that answers from the command-line options first and from <paramref name="getEnvironmentVariable"/> otherwise. A
-    /// variable whose setting is on the command line in .NET's own form answers nothing, because the command line wins.
+    /// A lookup that answers from the command line first and from <paramref name="getEnvironmentVariable"/> otherwise. On the
+    /// command line a setting is one of our options or, failing that, the same setting in .NET's own form.
     /// </summary>
     /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
     /// <returns>The combined lookup, used wherever the program reads a setting by its variable name.</returns>
     public Func<string, string?> Over(Func<string, string?> getEnvironmentVariable)
-        => name => _values.TryGetValue(name, out var value) ? value : IsGivenToHost(name) ? null : getEnvironmentVariable(name);
+        => name =>
+        {
+            if (_values.TryGetValue(name, out var value))
+            {
+                return value;
+            }
+
+            // Only the exact key counts: a key below it, such as ...:0, sets nothing and must not hide the variable.
+            if (ConfigurationExtensions.Keys.TryGetValue(name, out var key) && HostValue(key) is { } given)
+            {
+                // A secret given directly leaves no file to read.
+                return name.EndsWith(SecretFiles.Suffix, StringComparison.Ordinal) ? null : given;
+            }
+
+            return getEnvironmentVariable(name);
+        };
 
     /// <summary>Writes the list of options.</summary>
     /// <param name="output">Where it is written.</param>
     public void WriteHelp(TextWriter output) => _result.Invoke(new InvocationConfiguration { Output = output });
-
-    /// <summary>Whether the setting a variable stands for is among the host's arguments.</summary>
-    /// <param name="variable">The environment variable's name.</param>
-    /// <returns>True when its key, or a part of it, is on the command line.</returns>
-    private bool IsGivenToHost(string variable)
-    {
-        if (!ConfigurationExtensions.Keys.TryGetValue(variable, out var key))
-        {
-            return false;
-        }
-
-        foreach (var argument in HostArguments)
-        {
-            var rest = argument.AsSpan(2);
-            if (rest.Length > key.Length && rest[key.Length] is '=' or ':' && rest.StartsWith(key, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     /// <summary>Whether a name is one of our options that takes a value.</summary>
     /// <param name="name">The argument up to any <c>=</c>.</param>

@@ -74,9 +74,15 @@ public class SecretFilesTests
     [Fact]
     public void A_path_is_shown_when_it_is_short_whole_or_a_file_that_is_here()
     {
-        Assert.True(SecretFiles.CanShow("token.txt"));
-        Assert.True(SecretFiles.CanShow(Path.Combine(Path.GetTempPath(), "no-such-long-file-name")));
-        Assert.False(SecretFiles.CanShow("a-long-name-that-is-not-here"));
+        const string Bot = "CHORDLY_DISCORD_TOKEN", Http = "CHORDLY_HTTP_TOKEN";
+        Assert.True(SecretFiles.CanShow(Bot, "token.txt"));
+        Assert.True(SecretFiles.CanShow(Http, Path.Combine(Path.GetTempPath(), "no-such-long-file-name")));
+        Assert.False(SecretFiles.CanShow(Bot, "a-long-name-that-is-not-here"));
+        Assert.True(SecretFiles.CanShow(Bot, "secrets/not-here-yet.txt"));
+        Assert.True(SecretFiles.CanShow(Bot, "secrets\\not-here-yet.txt"));
+
+        // An HTTP token in base64 can hold a slash.
+        Assert.False(SecretFiles.CanShow(Http, "c2VjcmV0/dG9rZW4+dmFsdWU="));
 
         var here = "chordly-secret-" + Guid.NewGuid().ToString("N");
         File.WriteAllText(here, string.Empty);

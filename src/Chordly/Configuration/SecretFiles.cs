@@ -39,11 +39,16 @@ internal static class SecretFiles
 
     /// <summary>
     /// Whether the path of a token file may be repeated. A token put where its file belongs is long, and is neither a whole
-    /// path nor a file that is here.
+    /// path nor a file that is here. A bot token has no slashes, so one in the bot token's path marks it as a path too.
     /// </summary>
+    /// <param name="variable">The secret's environment variable name.</param>
     /// <param name="path">The path as given.</param>
     /// <returns>True when it cannot be a token.</returns>
-    internal static bool CanShow(string path) => path.Length < SettingText.ShortestSecret || Path.IsPathRooted(path) || File.Exists(path);
+    internal static bool CanShow(string variable, string path)
+        => path.Length < SettingText.ShortestSecret
+            || Path.IsPathRooted(path)
+            || (variable == "CHORDLY_DISCORD_TOKEN" && path.AsSpan().ContainsAny('/', '\\'))
+            || File.Exists(path);
 
     /// <summary>The problem with a token file whose path is not repeated.</summary>
     /// <param name="variable">The secret's environment variable name.</param>
@@ -77,7 +82,7 @@ internal static class SecretFiles
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, CanShow(path) ? $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}" : Hidden(variable));
+            return (null, CanShow(variable, path) ? $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}" : Hidden(variable));
         }
 
         return SettingText.Clean(content) is { } secret

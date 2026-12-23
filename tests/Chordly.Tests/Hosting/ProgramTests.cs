@@ -297,6 +297,36 @@ public class ProgramTests
         Assert.Contains($"Refusing to listen on http://0.0.0.0:{port} without CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("--Kestrel:Endpoints:a:Url=http://0.0.0.0:1")]
+    [InlineData("--url", "http://127.0.0.1:")]
+    [InlineData("--urls", "http://127.0.0.1:80a")]
+    public async Task A_network_address_cannot_get_past_the_guard_another_way(params string[] address)
+    {
+        var (exit, _, error) = await RunAsync(["--transport", "http", "--no-startup-check", .. address]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("without CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_key_below_a_safety_setting_does_not_lift_it()
+    {
+        var (exit, output, _) = await RunAsync(["--client-config", "codex", "--Discord:Tools:Groups:0=server"], env => env["CHORDLY_TOOL_GROUPS"] = "messages");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("CHORDLY_TOOL_GROUPS = \"messages\"", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_healthcheck_of_an_address_without_a_scheme_is_a_message_not_a_crash()
+    {
+        var (exit, _, error) = await RunAsync(["--healthcheck", "--url", "localhost:8085"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("'localhost:8085' is not a valid listen address.", error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_http_server_open_to_the_network_without_a_token_refuses_to_start()
     {

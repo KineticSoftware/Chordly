@@ -23,7 +23,8 @@ internal static class HealthCheck
             first = first.Replace(wildcard, "://127.0.0.1", StringComparison.Ordinal);
         }
 
-        return Uri.TryCreate(first.TrimEnd('/') + "/healthz", UriKind.Absolute, out var target)
+        // "localhost:8085" parses too, with localhost as its scheme, and asking it would end in a stack trace.
+        return Uri.TryCreate(first.TrimEnd('/') + "/healthz", UriKind.Absolute, out var target) && (target.Scheme == Uri.UriSchemeHttp || target.Scheme == Uri.UriSchemeHttps)
             ? target
             : throw new ArgumentException($"{(SettingText.CanShowAddress(urls) ? $"'{urls}'" : SettingText.Quoted(urls))} is not a valid listen address.");
     }

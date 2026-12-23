@@ -252,28 +252,36 @@ public partial class CommandLineSettingsTests
         => Assert.Equal(problem, CommandLineSettings.Parse(args).Problem);
 
     [Theory]
-    [InlineData("CHORDLY_READONLY", "--Discord:Tools:ReadOnly=true")]
-    [InlineData("CHORDLY_READONLY", "--discord:tools:readonly=true")]
-    [InlineData("CHORDLY_TOOL_GROUPS", "--Discord:Tools:Groups:0=Messages")]
-    [InlineData("CHORDLY_DISCORD_TOKEN", "--Discord:Token=x")]
-    [InlineData("CHORDLY_DISCORD_TOKEN_FILE", "--Discord:Token=x")]
-    [InlineData("CHORDLY_HTTP_URL", "--urls=http://127.0.0.1:9000")]
-    public void A_setting_in_the_hosts_own_form_on_the_command_line_wins_over_the_variable(string variable, string arg)
+    [InlineData("CHORDLY_READONLY", "--Discord:Tools:ReadOnly=true", "true")]
+    [InlineData("CHORDLY_READONLY", "--discord:tools:readonly=true", "true")]
+    [InlineData("CHORDLY_DISCORD_TOKEN", "--Discord:Token=x", "x")]
+    [InlineData("CHORDLY_DISCORD_TOKEN_FILE", "--Discord:Token=x", null)]
+    [InlineData("CHORDLY_HTTP_TOKEN_FILE", "--Discord:Http:Token=x", null)]
+    [InlineData("CHORDLY_HTTP_URL", "--urls=http://127.0.0.1:9000", "http://127.0.0.1:9000")]
+    public void A_setting_in_the_hosts_own_form_on_the_command_line_wins_over_the_variable(string variable, string arg, string? expected)
     {
         static string? Env(string name) => "from-environment";
 
-        Assert.Null(CommandLineSettings.Parse([arg]).Over(Env)(variable));
-        Assert.Equal("from-environment", CommandLineSettings.Parse(["--Discord:Preview=true"]).Over(Env)("CHORDLY_PERSONA_FILE"));
+        var lookup = CommandLineSettings.Parse([arg]).Over(Env);
+
+        Assert.Equal(expected, lookup(variable));
+        Assert.Equal("from-environment", lookup("CHORDLY_PERSONA_FILE"));
     }
 
     [Theory]
-    [InlineData("--Discord:Tools:ReadOnlyNot=true")]
-    [InlineData("--Discord:Tools=true")]
-    public void Another_key_on_the_command_line_leaves_the_variable_alone(string arg)
+    [InlineData("CHORDLY_READONLY", "--Discord:Tools:ReadOnlyNot=true")]
+    [InlineData("CHORDLY_READONLY", "--Discord:Tools=true")]
+    [InlineData("CHORDLY_READONLY", "--Discord:Tools:ReadOnly:0=false")]
+    [InlineData("CHORDLY_TOOL_GROUPS", "--Discord:Tools:Groups:0=server")]
+    [InlineData("CHORDLY_ALLOWED_GUILD_IDS", "--Discord:AllowedGuildIds:0=1")]
+    [InlineData("CHORDLY_DIRECT_MESSAGES", "--Discord:DirectMessages:0=true")]
+    [InlineData("CHORDLY_HTTP_ALLOWED_HOSTS", "--Discord:Http:AllowedHosts:0=x")]
+    [InlineData("CHORDLY_HTTP_URL", "--urls:0=http://0.0.0.0:1")]
+    public void Another_key_even_one_below_it_leaves_the_variable_alone(string variable, string arg)
     {
         static string? Env(string name) => "from-environment";
 
-        Assert.Equal("from-environment", CommandLineSettings.Parse([arg]).Over(Env)("CHORDLY_READONLY"));
+        Assert.Equal("from-environment", CommandLineSettings.Parse([arg]).Over(Env)(variable));
     }
 
     [Fact]

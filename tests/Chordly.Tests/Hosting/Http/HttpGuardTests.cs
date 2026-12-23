@@ -1,4 +1,5 @@
 using Chordly.Configuration;
+using Microsoft.Extensions.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
@@ -29,6 +30,37 @@ public class HttpGuardTests
     [InlineData("http://127.0.0.1:1;http://0.0.0.0:2", false)]
     public void Only_loopback_addresses_count_as_local(string urls, bool loopback)
         => Assert.Equal(loopback, HttpGuard.IsLoopbackBind(urls));
+
+    // The web server reads each of these as a host that is neither localhost nor an IP address, and then binds every address.
+    [Theory]
+    [InlineData("http://127.0.0.1:")]
+    [InlineData("http://localhost:")]
+    [InlineData("http://127.0.0.1:80a")]
+    [InlineData("http://[127.0.0.1]:8085")]
+    public void An_address_the_web_server_binds_everywhere_is_not_local(string urls)
+    {
+        Assert.False(HttpGuard.IsLoopbackBind(urls));
+        Assert.NotNull(HttpGuard.StartupProblem(urls, null));
+    }
+
+    [Theory]
+    [InlineData("localhost:8085")]
+    [InlineData("http://")]
+    [InlineData("http://127.0.0.1:1;nowhere")]
+    public void An_address_the_web_server_cannot_read_is_refused_even_with_a_token(string urls)
+        => Assert.Contains("is not a valid listen address", HttpGuard.StartupProblem(urls, Token), StringComparison.Ordinal);
+
+    [Fact]
+    public void A_configured_endpoint_is_judged_with_the_launch_address()
+    {
+        var configuration = new ConfigurationBuilder().AddCommandLine(["--Kestrel:Endpoints:a:Url=http://0.0.0.0:9000", "--Kestrel:Endpoints:b:Protocols=Http1"]).Build();
+
+        var listen = HttpGuard.ListenAddresses(Loopback, configuration);
+
+        Assert.Equal($"{Loopback};http://0.0.0.0:9000", listen);
+        Assert.NotNull(HttpGuard.StartupProblem(listen, null));
+        Assert.Equal(Loopback, HttpGuard.ListenAddresses(Loopback, new ConfigurationBuilder().Build()));
+    }
 
     [Fact]
     public void A_network_address_without_a_token_refuses_to_start()

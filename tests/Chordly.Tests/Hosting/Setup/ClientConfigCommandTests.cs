@@ -130,6 +130,17 @@ public class ClientConfigCommandTests
     }
 
     [Fact]
+    public void A_token_file_below_a_folder_is_printed_before_it_exists()
+    {
+        var (exit, output, _) = Run(["--client-config", "cursor"], settings: [("CHORDLY_DISCORD_TOKEN_FILE", "secrets/discord-token.txt")]);
+
+        Assert.Equal(0, exit);
+        using var json = JsonDocument.Parse(output);
+        var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
+        Assert.Equal(Path.GetFullPath("secrets/discord-token.txt"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
+    }
+
+    [Fact]
     public void A_token_given_where_its_file_belongs_is_not_printed()
     {
         var (exit, output, error) = Run(["--client-config", "cursor"], settings: [("CHORDLY_DISCORD_TOKEN_FILE", FakeDiscordHandler.Token)]);

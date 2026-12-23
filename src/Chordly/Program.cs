@@ -160,13 +160,14 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
         return 1;
     }
 
-    if (HttpGuard.StartupProblem(launch.HttpUrl, access.Token) is { } problem)
+    var listen = HttpGuard.ListenAddresses(launch.HttpUrl, builder.Configuration);
+    if (HttpGuard.StartupProblem(listen, access.Token) is { } problem)
     {
         await Console.Error.WriteLineAsync($"ERROR: {problem}");
         return 2;
     }
 
-    var guard = new HttpGuard(launch.HttpUrl, access);
+    var guard = new HttpGuard(listen, access);
     app.Use(async (context, next) =>
     {
         var request = context.Request;

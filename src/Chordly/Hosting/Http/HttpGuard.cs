@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Chordly.Configuration;
+using Microsoft.AspNetCore.Http;
 
 namespace Chordly.Hosting.Http;
 
@@ -49,7 +50,7 @@ internal sealed class HttpGuard
     public static string? StartupProblem(string urls, string? token)
     {
         // The web server would end the process with a stack trace that repeats the text.
-        if (!urls.Contains("://", StringComparison.Ordinal))
+        if (!AreAddresses(urls))
         {
             return $"{SettingText.Quoted(urls)} is not a valid listen address.";
         }
@@ -122,12 +123,50 @@ internal sealed class HttpGuard
     /// <returns>True when the server listens on this machine only.</returns>
     internal static bool IsLoopbackBind(string urls) => BindHosts(urls).All(IsLoopbackHost);
 
-    /// <summary>Whether a host name is <c>localhost</c> or a loopback IP address.</summary>
-    /// <param name="host">The host name or IP address.</param>
+    /// <summary>
+    /// Everything the server will listen on: the launch address, and any Kestrel endpoint in the configuration, which would
+    /// take its place.
+    /// </summary>
+    /// <param name="urls">The launch address list.</param>
+    /// <param name="configuration">The server's configuration.</param>
+    /// <returns>A <c>;</c>-separated list for the guard to judge.</returns>
+    internal static string ListenAddresses(string urls, IConfiguration configuration)
+    {
+        foreach (var endpoint in configuration.GetSection("Kestrel:Endpoints").GetChildren())
+        {
+            if (endpoint["Url"] is { Length: > 0 } url)
+            {
+                urls = $"{urls};{url}";
+            }
+        }
+
+        return urls;
+    }
+
+    /// <summary>Whether every address in the list is one the web server can read.</summary>
+    /// <param name="urls">The <c>;</c>-separated address list.</param>
+    /// <returns>True when each has a scheme and a host.</returns>
+    private static bool AreAddresses(string urls)
+    {
+        try
+        {
+            return BindHosts(urls).Count > 0;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the web server binds this machine only for a host: it does for <c>localhost</c> and a loopback IP address, and
+    /// binds every address for any other name.
+    /// </summary>
+    /// <param name="host">The host name or IP address, as the web server reads it.</param>
     /// <returns>True for a loopback host.</returns>
     private static bool IsLoopbackHost(string host)
         => host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || (IPAddress.TryParse(host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip));
+            || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));
 
     /// <summary>Whether a host means "every address" (an empty host, <c>*</c>, <c>+</c>, 0.0.0.0 or ::).</summary>
     /// <param name="host">The host name or IP address.</param>
@@ -137,21 +176,14 @@ internal sealed class HttpGuard
     /// <summary>The host part of each address in a <c>;</c>-separated list (Kestrel also accepts <c>*</c> and <c>+</c> wildcards).</summary>
     /// <param name="urls">The <c>;</c>-separated address list.</param>
     /// <returns>The hosts.</returns>
+    /// <exception cref="FormatException">An address cannot be read.</exception>
     private static List<string> BindHosts(string urls)
     {
         List<string> hosts = [];
         foreach (var url in Split(urls, ';'))
         {
-            var rest = url.AsSpan();
-            var scheme = rest.IndexOf("://", StringComparison.Ordinal);
-            if (scheme >= 0)
-            {
-                rest = rest[(scheme + 3)..];
-            }
-
-            var end = rest.IndexOf('/');
-            var authority = end >= 0 ? rest[..end] : rest;
-            hosts.Add(HostName(authority.ToString()));
+            // Read with the web server's own parser: a reading of our own could see loopback where it binds every address.
+            hosts.Add(BindingAddress.Parse(url).Host);
         }
 
         return hosts;

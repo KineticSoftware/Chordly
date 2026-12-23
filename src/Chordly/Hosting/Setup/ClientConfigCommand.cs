@@ -79,7 +79,7 @@ internal static class ClientConfigCommand
         }
 
         // The path is printed without the file being opened, so a token put there by mistake would be printed with it.
-        if (SettingText.Clean(settings("CHORDLY_DISCORD_TOKEN_FILE")) is { } tokenFile && !SecretFiles.CanShow(tokenFile))
+        if (SettingText.Clean(settings("CHORDLY_DISCORD_TOKEN_FILE")) is { } tokenFile && !SecretFiles.CanShow("CHORDLY_DISCORD_TOKEN", tokenFile))
         {
             error.WriteLine($"ERROR: {SecretFiles.Hidden("CHORDLY_DISCORD_TOKEN")}");
             return 2;

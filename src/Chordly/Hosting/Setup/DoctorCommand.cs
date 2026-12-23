@@ -55,7 +55,7 @@ internal static class DoctorCommand
             var options = services.GetRequiredService<IOptions<ChordlyOptions>>().Value;
 
             // The one thing the server checks when it starts over HTTP that the settings check does not.
-            if (launch.Transport == TransportKind.Http && HttpGuard.StartupProblem(launch.HttpUrl, options.Http.Token) is { } problem)
+            if (launch.Transport == TransportKind.Http && HttpGuard.StartupProblem(HttpGuard.ListenAddresses(launch.HttpUrl, builder.Configuration), options.Http.Token) is { } problem)
             {
                 await output.WriteLineAsync($"  PROBLEM  Settings: {problem}");
                 return 1;
