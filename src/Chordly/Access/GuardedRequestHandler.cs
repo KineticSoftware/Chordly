@@ -77,24 +77,6 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     private async Task<HttpResponseMessage> SendWhenCheckedAsync(Task<HttpResponseMessage?> check, HttpRequestMessage request, CancellationToken cancellationToken)
         => await check ?? await inner.SendAsync(request, cancellationToken);
 
-    /// <summary>Finds the path after the API version in an address, such as <c>channels/1</c>.</summary>
-    /// <param name="pathAndQuery">The address from its first slash, such as <c>/api/v10/channels/1?limit=5</c>.</param>
-    /// <returns>Where the path is; empty when there is no API version.</returns>
-    private static Range PathIn(ReadOnlySpan<char> pathAndQuery)
-    {
-        var query = pathAndQuery.IndexOf('?');
-        var end = query < 0 ? pathAndQuery.Length : query;
-        var version = pathAndQuery[..end].IndexOf("/api/v", StringComparison.Ordinal);
-        if (version < 0)
-        {
-            return end..end;
-        }
-
-        var afterVersion = version + "/api/v".Length;
-        var slash = pathAndQuery[afterVersion..end].IndexOf('/');
-        return slash < 0 ? end..end : (afterVersion + slash + 1)..end;
-    }
-
     /// <summary>Checks one request.</summary>
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -105,7 +87,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
         // The connection reads the same property to send the request, and the address keeps it.
         var address = request.RequestUri!;
         var pathAndQuery = address.PathAndQuery;
-        var (start, length) = PathIn(pathAndQuery).GetOffsetAndLength(pathAndQuery.Length);
+        var (start, length) = DiscordRoute.PathIn(pathAndQuery).GetOffsetAndLength(pathAndQuery.Length);
         var path = pathAndQuery.AsSpan(start, length);
         var route = DiscordRoute.Classify(request.Method, path);
 

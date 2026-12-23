@@ -89,6 +89,16 @@ public class StartupSummaryTests
         Assert.Contains(lines, l => l.Message == $"No default server: tools need a guildId{hint}.");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_start_up_summary_warns_when_preview_mode_is_on(bool preview)
+    {
+        var lines = await SummaryAsync(GuildList((1, "Only")), configure: o => o.Preview = preview);
+
+        Assert.Equal(preview, lines.Any(l => l.Level == LogLevel.Warning && l.Message.StartsWith("Preview mode (CHORDLY_PREVIEW) is on", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task The_start_up_summary_stays_quiet_about_the_default_when_there_is_only_one_server()
     {

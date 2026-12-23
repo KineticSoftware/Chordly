@@ -42,8 +42,9 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
         return this;
     }
 
-    public RestClient CreateClient(AccessPolicy? policy = null)
-        => new(new BotToken(Token), new RestClientConfiguration { RequestHandler = GuardedRequestHandler.Wrap(this, policy ?? Policies.Open) });
+    /// <summary>A client that reaches this fake through the same handlers, in the same order, as the server's own.</summary>
+    public RestClient CreateClient(AccessPolicy? policy = null, bool preview = false)
+        => new(new BotToken(Token), new RestClientConfiguration { RequestHandler = GuardedRequestHandler.Wrap(preview ? new PreviewRequestHandler(this) : this, policy ?? Policies.Open) });
 
     public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {

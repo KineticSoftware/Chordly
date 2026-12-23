@@ -33,13 +33,16 @@ internal static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ChordlyOptions>, ChordlyOptionsValidator>();
 
-        // With a server list or a direct message limit, every request to Discord goes through the guard.
+        // With a server list or a direct message limit, every request to Discord goes through the guard; in preview mode, through
+        // the preview handler behind it.
         services.AddDiscordRest((options, provider) =>
         {
             var policy = provider.GetRequiredService<AccessPolicy>();
-            if (policy.Restricts)
+            var preview = provider.GetRequiredService<IOptions<ChordlyOptions>>().Value.Preview;
+            if (preview || policy.Restricts)
             {
-                options.RequestHandler = new GuardedRequestHandler(new RestRequestHandler(), policy);
+                IRestRequestHandler handler = new RestRequestHandler();
+                options.RequestHandler = GuardedRequestHandler.Wrap(preview ? new PreviewRequestHandler(handler) : handler, policy);
             }
         });
         return services.AddDiscordToolServices();

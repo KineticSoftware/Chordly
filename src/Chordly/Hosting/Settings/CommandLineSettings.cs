@@ -42,6 +42,7 @@ internal sealed class CommandLineSettings
         "CHORDLY_PRESENCE_ENABLED",
         "CHORDLY_PRESENCE_HOLD_SECONDS",
         "CHORDLY_PRESENCE_STATUS",
+        "CHORDLY_PREVIEW",
         "CHORDLY_READONLY",
         "CHORDLY_TOOL_GROUPS",
         "CHORDLY_TRANSPORT",

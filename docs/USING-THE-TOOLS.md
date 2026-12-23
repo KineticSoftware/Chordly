@@ -13,6 +13,22 @@ A hidden tool is not listed, and a call to it by name is refused.
 
 Both can be passed as options too: `--tool-groups Messages,Channels` and `--readonly`.
 
+## Previewing changes
+
+`CHORDLY_PREVIEW=true` (or `--preview`) lets you see what a call would do without doing it. Every tool is still offered. It runs its checks and reads from Discord, then stops at the first request that would change something. The result shows:
+
+- the method and route, with webhook tokens hidden
+- the audit log reason, when there is one
+- the body, with secrets hidden, embedded files described by their length, and anything past 4,000 characters cut
+
+The result is marked as an error, so an agent does not take it for done. A tool that makes several changes shows only the first. You are not asked to confirm a destructive tool, because it changes nothing. An emoji in a body may show as `\uXXXX` escapes.
+
+Two requests are still sent, because nobody else sees them. One opens a direct message, which reading or describing a message by user ID needs. The other is the private reply to `/botname`. The changes the server makes at start-up (the configured identity, stored names and registering `/botname`) are not made, and the log says so.
+
+The bot's own status is not held back. It still shows as online, and its status text follows the calls, including ones that were only previewed.
+
+This differs from `CHORDLY_READONLY`, which hides the tools that write.
+
 ## Confirming destructive tools
 
 By default a destructive tool (delete, ban, kick, prune and the like) relies on your MCP client's own approval prompt. The tool annotations drive that prompt.

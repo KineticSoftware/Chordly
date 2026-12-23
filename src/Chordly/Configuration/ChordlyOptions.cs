@@ -44,6 +44,9 @@ public sealed class ChordlyOptions
     /// <summary><c>true</c>, <c>false</c> or user IDs; unset means on, or off when <see cref="AllowedGuildIds"/> is set (R-116).</summary>
     public string? DirectMessages { get; set; }
 
+    /// <summary>Report the first change a call would make instead of making it (R-117). Off by default.</summary>
+    public bool Preview { get; set; }
+
     /// <summary>Where the server keeps its small state files (the per-server bot identities). Defaults to a <c>Chordly</c> folder in the user's local application data.</summary>
     public string? DataDirectory { get; set; }
 

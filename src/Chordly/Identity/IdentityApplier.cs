@@ -1,6 +1,7 @@
 using Chordly.Access;
 using Chordly.Configuration;
 using Chordly.Images;
+using ModelContextProtocol;
 using NetCord.Rest;
 
 namespace Chordly.Identity;
@@ -44,6 +45,11 @@ internal sealed class IdentityApplier(RestClient rest, IdentityStore store, Text
                 cancellationToken: cancellationToken);
 
             await log.WriteLineAsync($"Applied the configured bot identity to server {guildId}.");
+        }
+        catch (McpException ex)
+        {
+            // Refused before it reached Discord, as in preview mode.
+            await log.WriteLineAsync($"WARNING: the bot identity was not applied: {ex.Message}");
         }
         catch (RestException ex)
         {

@@ -175,6 +175,10 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
                     cancellationToken);
                 applied++;
             }
+            catch (McpException ex)
+            {
+                await log($"WARNING: the identity in server {guild.ToString(CultureInfo.InvariantCulture)} was not restored: {ex.Message}");
+            }
             catch (RestException ex)
             {
                 await log($"WARNING: could not restore the identity in server {guild.ToString(CultureInfo.InvariantCulture)}: {DiscordErrors.Describe(ex)}");
