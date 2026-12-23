@@ -105,6 +105,13 @@ static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<s
     var builder = Host.CreateApplicationBuilder(args);
     builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
 
+    // Before anything reads the configuration: a setting of the wrong kind would otherwise end the process with a stack trace.
+    if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {kindProblem}");
+        return 1;
+    }
+
     // stdout carries the MCP protocol; every log line must go to stderr.
     builder.Logging.AddDiscordConsole(toStandardError: true);
 
@@ -123,6 +130,12 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
 {
     var builder = WebApplication.CreateBuilder(args);
     builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
+    if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {kindProblem}");
+        return 1;
+    }
+
     builder.Logging.AddDiscordConsole(toStandardError: false);
     builder.WebHost.UseUrls(launch.HttpUrl);
 

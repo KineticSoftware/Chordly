@@ -165,7 +165,7 @@ public class ClientConfigCommandTests
         Assert.Equal(2, exit);
         Assert.Equal(2, hostExit);
         Assert.Empty(output + hostOutput);
-        Assert.Contains("ERROR: Failed to convert configuration value", error, StringComparison.Ordinal);
+        Assert.Contains($"ERROR: {name} (Discord:", error, StringComparison.Ordinal);
     }
 
     [Fact]
