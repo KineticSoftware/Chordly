@@ -264,7 +264,7 @@ public class ProgramTests
     {
         const string token = "not-a-real-token.but-long.enough-to-be-one";
 
-        var (exit, output, error) = await RunAsync([.. before, token]);
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"]);
 
         Assert.NotEqual(0, exit);
         Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
@@ -289,7 +289,7 @@ public class ProgramTests
     {
         var token = Settings.MisplacedTokenTests.Token;
 
-        var (exit, output, error) = await RunAsync([.. before, token]);
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"]);
 
         Assert.Equal(2, exit);
         Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
@@ -305,7 +305,7 @@ public class ProgramTests
     {
         const string token = "an-http-token-of-thirty-characters";
 
-        var (exit, output, error) = await RunAsync([.. before, token], env => env["CHORDLY_DISCORD_TOKEN"] = Chordly.Tests.Support.FakeDiscordHandler.Token);
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"], env => env["CHORDLY_DISCORD_TOKEN"] = Chordly.Tests.Support.FakeDiscordHandler.Token);
 
         Assert.NotEqual(0, exit);
         Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
@@ -316,11 +316,16 @@ public class ProgramTests
     [InlineData("DOTNET_ENVIRONMENT")]
     [InlineData("Logging__LogLevel__Default")]
     [InlineData("Kestrel__Endpoints__a__Url")]
-    public async Task A_bot_token_the_host_reads_for_itself_stops_the_server_and_is_not_printed(string name)
+    [InlineData("DOTNET_CONTENTROOT")]
+    [InlineData("ASPNETCORE_CONTENTROOT", "--transport", "http")]
+    [InlineData("ASPNETCORE_HTTP_PORTS", "--transport", "http")]
+    [InlineData("HTTPS_PORTS", "--transport", "http")]
+    [InlineData("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES", "--transport", "http")]
+    public async Task A_bot_token_the_host_reads_for_itself_stops_the_server_and_is_not_printed(string name, params string[] args)
     {
         var token = Settings.MisplacedTokenTests.Token;
 
-        var (exit, output, error) = await RunAsync([], env => env[name] = token);
+        var (exit, output, error) = await RunAsync([.. args, "--no-startup-check", "--url", "http://127.0.0.1:0"], env => env[name] = token);
 
         Assert.Equal(2, exit);
         Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
@@ -328,7 +333,8 @@ public class ProgramTests
     }
 
     [Theory]
-    [InlineData(2)]
+    [InlineData(2, "--no-startup-check")]
+    [InlineData(2, "--no-startup-check", "--transport", "http", "--url", "http://127.0.0.1:0")]
     [InlineData(1, "--doctor")]
     public async Task A_bot_token_in_appsettings_is_found_and_not_printed(int code, params string[] args)
     {

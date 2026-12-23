@@ -51,8 +51,7 @@ if (commandLine.HostValue("contentRoot") is { } contentRoot && !Directory.Exists
 var hostArgs = commandLine.HostArguments;
 
 // Before any command: a token in another setting would be repeated, printed or shown on Discord.
-if ((MisplacedToken.Problem(commandLine, settings)
-    ?? MisplacedToken.Problem(new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build())) is { } misplaced)
+if (MisplacedToken.BeforeHost(commandLine, settings) is { } misplaced)
 {
     await Console.Error.WriteLineAsync($"ERROR: {misplaced}");
     return 2;

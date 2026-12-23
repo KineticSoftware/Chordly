@@ -9,6 +9,41 @@ namespace Chordly.Hosting.Settings;
 /// </summary>
 internal static partial class MisplacedToken
 {
+    /// <summary>
+    /// What is wrong with anything that can be read before the host is built, which matters because the host repeats some of its
+    /// own settings when it cannot use them. Every <c>DOTNET_</c> and <c>ASPNETCORE_</c> variable and host argument is looked at.
+    /// </summary>
+    /// <param name="commandLine">The command line.</param>
+    /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
+    /// <returns>The problem, naming the setting and never its value, or null.</returns>
+    public static string? BeforeHost(CommandLineSettings commandLine, Func<string, string?> settings)
+        => Problem(commandLine, settings)
+            ?? Problem(new ConfigurationBuilder().AddEnvironmentVariables().Build())
+            ?? HostProblem(new ConfigurationBuilder().AddEnvironmentVariables("DOTNET_").Build())
+            ?? HostProblem(new ConfigurationBuilder().AddEnvironmentVariables("ASPNETCORE_").Build())
+            ?? HostProblem(new ConfigurationBuilder().AddCommandLine(commandLine.HostArguments).Build());
+
+    /// <summary>What is wrong with the first setting of a source that only the host reads, whatever its name.</summary>
+    /// <param name="host">The settings of that source.</param>
+    /// <returns>The problem, naming the setting and never its value, or null.</returns>
+    internal static string? HostProblem(IConfiguration host)
+    {
+        foreach (var (key, value) in host.AsEnumerable())
+        {
+            if (HoldsBotToken(key))
+            {
+                return Message("The name of a host setting");
+            }
+
+            if (value is not null && HoldsBotToken(value) && !key.EndsWith("Token", StringComparison.OrdinalIgnoreCase))
+            {
+                return Message($"The host setting {key}");
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>What is wrong with the first of our options or variables that holds a bot token, or null when none does.</summary>
     /// <param name="commandLine">The command line.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
@@ -45,7 +80,7 @@ internal static partial class MisplacedToken
     /// <returns>The problem, naming the setting and never its value, or null.</returns>
     public static string? Problem(IConfiguration configuration)
     {
-        foreach (var section in (ReadOnlySpan<string>)["Discord", "Logging", "Kestrel"])
+        foreach (var section in (ReadOnlySpan<string>)["Discord", "Logging", "Kestrel", "hostBuilder"])
         {
             foreach (var (key, value) in configuration.GetSection(section).AsEnumerable(makePathsRelative: true))
             {
@@ -63,7 +98,8 @@ internal static partial class MisplacedToken
         }
 
         // What the host logs or repeats in its own errors.
-        foreach (var key in (ReadOnlySpan<string>)["environment", "applicationName", "contentRoot", "urls"])
+        foreach (var key in (ReadOnlySpan<string>)
+            ["environment", "applicationName", "contentRoot", "urls", "http_ports", "https_ports", "hostingStartupAssemblies", "hostingStartupExcludeAssemblies"])
         {
             if (configuration[key] is { } value && HoldsBotToken(value))
             {

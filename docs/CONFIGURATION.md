@@ -48,10 +48,10 @@ The rules:
 
 - Set a variable or its `_FILE` twin, not both.
 - A trailing newline and surrounding quotes in the file are ignored.
-- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents. A path is left out when it could be a token typed in the wrong place: 16 characters or more, not a full path, and not a file that is there. A bot token has no slashes, so a bot token path with a slash in it is shown. A persona or picture path is also shown when it has a file extension. `--client-config` refuses a path that is left out, because it would print it.
+- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents. A path is left out when it could be a token typed in the wrong place: 16 characters or more, not a full path, and not a file that is there. A bot token has no slashes, so a bot token path with a slash in it is shown. A persona or picture path is also shown when it has a short file extension, such as `.md` or `.png`. `--client-config` refuses a path that is left out, because it would print it.
 - The file is read once, when the server starts. Restart the server after you change a token.
 
-A setting that is not a token and holds what looks like a bot token stops Chordly with a message, before anything is printed or sent. That covers options, variables, `appsettings.json` and the `Discord`, `Logging` and `Kestrel` sections, and keeps a token typed in the wrong place out of errors, out of `--client-config` and out of the bot's public profile.
+A setting that is not a token and holds what looks like a bot token stops Chordly with a message, before anything is printed or sent. That covers options, variables, `appsettings.json`, the `Discord`, `Logging` and `Kestrel` sections and .NET's own host settings, and keeps a token typed in the wrong place out of errors, out of `--client-config` and out of the bot's public profile.
 
 Docker and Kubernetes secrets are files in `/run/secrets`, and the compose file uses them. See [CONTAINER.md](CONTAINER.md).
 

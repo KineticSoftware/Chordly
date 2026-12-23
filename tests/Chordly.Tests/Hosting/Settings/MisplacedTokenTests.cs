@@ -58,6 +58,11 @@ public class MisplacedTokenTests
     [InlineData("applicationName")]
     [InlineData("contentRoot")]
     [InlineData("urls")]
+    [InlineData("http_ports")]
+    [InlineData("https_ports")]
+    [InlineData("hostingStartupAssemblies")]
+    [InlineData("hostingStartupExcludeAssemblies")]
+    [InlineData("hostBuilder:reloadConfigOnChange")]
     public void A_token_in_the_configuration_is_found_wherever_it_came_from(string key)
     {
         var problem = MisplacedToken.Problem(Configuration(key, "x/" + Token));
@@ -73,6 +78,32 @@ public class MisplacedTokenTests
     [InlineData("Another:Section")]
     public void A_token_under_a_token_key_or_another_programs_section_is_fine(string key)
         => Assert.Null(MisplacedToken.Problem(Configuration(key, Token)));
+
+    [Theory]
+    [InlineData("contentRoot")]
+    [InlineData("a_setting_nobody_listed")]
+    public void Every_setting_that_only_the_host_reads_is_looked_at(string key)
+    {
+        var problem = MisplacedToken.HostProblem(Configuration(key, Token));
+
+        Assert.StartsWith($"The host setting {key} holds what looks like a bot token", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Discord:Token")]
+    [InlineData("SomeBot_TOKEN")]
+    public void A_host_setting_for_a_token_is_fine(string key)
+        => Assert.Null(MisplacedToken.HostProblem(Configuration(key, Token)));
+
+    [Fact]
+    public void A_host_setting_named_with_a_token_is_not_repeated()
+    {
+        var problem = MisplacedToken.HostProblem(Configuration(Token, "x"));
+
+        Assert.StartsWith("The name of a host setting holds", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void A_key_that_holds_a_token_is_not_repeated()

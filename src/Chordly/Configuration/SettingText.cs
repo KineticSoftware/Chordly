@@ -24,7 +24,7 @@ internal static class SettingText
     /// <param name="path">The path as given.</param>
     /// <returns>True when it cannot be a token.</returns>
     internal static bool CanShowPath(string path)
-        => path.Length < ShortestSecret || Path.IsPathRooted(path) || Path.GetExtension(path.AsSpan()).Length is > 1 and <= 6 || File.Exists(path);
+        => path.Length < ShortestSecret || Path.IsPathRooted(path) || Path.GetExtension(path.AsSpan()).Length is > 1 and <= 9 || File.Exists(path);
 
     /// <summary>Trims a setting and treats empty text as not set.</summary>
     /// <param name="value">The raw value.</param>
