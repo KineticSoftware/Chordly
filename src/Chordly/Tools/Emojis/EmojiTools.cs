@@ -237,7 +237,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
     /// <param name="image">The image as base64, or null.</param>
     /// <param name="imageUrl">An https address to download the image from, or null.</param>
     /// <param name="description">The description, or null.</param>
-    /// <param name="tags">The tag that represents the sticker as an emoji name.</param>
+    /// <param name="tags">Comma-separated tags used to find the sticker, or null.</param>
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>

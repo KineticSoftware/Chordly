@@ -100,6 +100,31 @@ public class AllocationTests
         Assert.True(bytes <= (text.Length * 2) + 64, $"Saved allocated {bytes} bytes for {text.Length * 2} bytes of text");
     }
 
+    [Fact]
+    public void A_list_of_sounds_costs_little_more_than_the_text_and_the_values_it_reads()
+    {
+        var json = "[" + string.Join(',', Enumerable.Range(1, 50).Select(i => $$"""{"name":"sound {{i}}","sound_id":"{{700000000000000000 + i}}","volume":0.5,"emoji_name":"x"}""")) + "]";
+        var sounds = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsArray();
+        var text = Chordly.Emojis.ExpressionText.Sounds("soundboard sounds", sounds);
+
+        var bytes = PerCall(() => Chordly.Emojis.ExpressionText.Sounds("soundboard sounds", sounds), 50);
+
+        // Besides the final string: the array copy of the sounds and a string for each value read from the JSON.
+        Assert.True(bytes <= (text.Length * 2) + 20_000, $"Sounds(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
+    }
+
+    [Fact]
+    public void A_sound_upload_builds_its_data_uri_once()
+    {
+        var audio = new byte[300 * 1024];
+        "OggS"u8.CopyTo(audio);
+        var length = Chordly.Emojis.Soundboard.DataUri(audio).Length;
+
+        var bytes = PerCall(() => Chordly.Emojis.Soundboard.DataUri(audio), 5);
+
+        Assert.True(bytes <= (length * 2) + 1_000, $"DataUri allocated {bytes} bytes for {length * 2} bytes of text");
+    }
+
     // These helpers run on every tool call. Budgets are measured on the calling thread after a warm-up pass, and are set a little
     // above what the code allocates today so an accidental regression (a Split, a LINQ chain, a per-call dictionary) fails here.
     // The figure is the lowest of several rounds: a regression allocates in every round, but a one-off cost that lands in a round

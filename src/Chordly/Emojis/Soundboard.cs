@@ -74,7 +74,14 @@ internal static class Soundboard
             : bytes is [(byte)'I', (byte)'D', (byte)'3', ..] or [0xFF, >= 0xE0, ..]
                 ? "audio/mpeg"
                 : throw new McpException("The sound must be an MP3 or OGG file.");
-        return $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+
+        // Written straight into the one string: formatting the base64 first would build the file's text twice.
+        var length = "data:".Length + type.Length + ";base64,".Length + ((bytes.Length + 2) / 3 * 4);
+        return string.Create(length, (type, bytes), static (span, state) =>
+        {
+            span.TryWrite($"data:{state.type};base64,", out var written);
+            Convert.TryToBase64Chars(state.bytes, span[written..], out _);
+        });
     }
 
     /// <summary>Discord's default sounds.</summary>
@@ -91,9 +98,9 @@ internal static class Soundboard
     public static JsonNode Default(JsonArray sounds, ulong id)
     {
         var wanted = id.ToString(CultureInfo.InvariantCulture);
-        foreach (var sound in sounds)
+        for (var i = 0; i < sounds.Count; i++)
         {
-            if (sound?["sound_id"]?.ToString() == wanted)
+            if (sounds[i] is { } sound && sound["sound_id"]?.ToString() == wanted)
             {
                 return sound;
             }
