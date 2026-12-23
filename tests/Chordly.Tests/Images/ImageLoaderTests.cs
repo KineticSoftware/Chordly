@@ -13,4 +13,14 @@ public class ImageLoaderTests
         Assert.Equal(NetCord.ImageFormat.Gif, ImageLoader.Detect("GIF89a"u8, "x"));
         Assert.Throws<ArgumentException>(() => ImageLoader.Detect("MZ-not-an-image"u8, "x"));
     }
+
+    [Theory]
+    [InlineData("a-long-token-like-text-here", false)]
+    [InlineData("no-such-picture.png", true)]
+    public void A_missing_file_is_named_only_when_its_name_cannot_be_a_token(string path, bool named)
+    {
+        var refused = Assert.Throws<FileNotFoundException>(() => ImageLoader.Load(path));
+
+        Assert.Equal(named, refused.Message.Contains(path, StringComparison.Ordinal));
+    }
 }

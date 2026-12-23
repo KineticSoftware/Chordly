@@ -33,7 +33,7 @@ internal static class DoctorCommand
 
         var builder = Host.CreateApplicationBuilder(commandLine.HostArguments);
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
-        if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
+        if ((SettingKinds.Problem(builder.Configuration) ?? MisplacedToken.Problem(builder.Configuration)) is { } kindProblem)
         {
             await output.WriteLineAsync($"  PROBLEM  Settings: {kindProblem}");
             return 1;

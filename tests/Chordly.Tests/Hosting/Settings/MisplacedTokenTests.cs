@@ -3,13 +3,17 @@ using Microsoft.Extensions.Configuration;
 
 namespace Chordly.Tests.Hosting.Settings;
 
-/// <summary>A bot token put into a setting that is not the token.</summary>
+/// <summary>A bot token put into a setting that is not a token.</summary>
 public class MisplacedTokenTests
 {
     // Put together here, so that no file holds text shaped like a real token.
-    internal static readonly string Token = string.Join('.', new string('M', 26), new string('G', 6), new string('s', 38));
+    internal static readonly string Token = Shaped(26, 6, 38);
 
-    private static readonly IConfiguration Nothing = new ConfigurationBuilder().Build();
+    private static string Shaped(int id, int time, int signature)
+        => string.Join('.', new string('M', id), new string('G', time), new string('s', signature));
+
+    private static IConfiguration Configuration(string key, string value)
+        => new ConfigurationBuilder().AddInMemoryCollection([new(key, value)]).Build();
 
     [Theory]
     [InlineData("CHORDLY_PERSONA_FILE")]
@@ -21,7 +25,7 @@ public class MisplacedTokenTests
     [InlineData("CHORDLY_HTTP_URL")]
     public void A_token_in_another_setting_is_found_and_not_repeated(string variable)
     {
-        var problem = MisplacedToken.Problem(name => name == variable ? Token : null, [], Nothing);
+        var problem = MisplacedToken.Problem(CommandLineSettings.Parse([]), name => name == variable ? Token : null);
 
         Assert.StartsWith(variable + " holds what looks like a bot token", problem, StringComparison.Ordinal);
         Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
@@ -31,35 +35,61 @@ public class MisplacedTokenTests
     [InlineData("CHORDLY_DISCORD_TOKEN")]
     [InlineData("CHORDLY_HTTP_TOKEN")]
     public void A_token_where_a_token_goes_is_fine(string variable)
-        => Assert.Null(MisplacedToken.Problem(name => name == variable ? Token : null, [], Nothing));
+        => Assert.Null(MisplacedToken.Problem(CommandLineSettings.Parse([]), name => name == variable ? Token : null));
 
     [Theory]
-    [InlineData("--environment=")]
-    [InlineData("--Discord:Persona:File=C:\\somewhere\\")]
-    [InlineData("--Logging:LogLevel:Default=")]
-    public void A_token_in_a_host_argument_is_found(string start)
+    [InlineData("--url")]
+    [InlineData("--groups")]
+    [InlineData("--application-id")]
+    public void A_token_in_a_command_option_is_found(string option)
     {
-        var problem = MisplacedToken.Problem(static _ => null, [start + Token], Nothing);
+        var problem = MisplacedToken.Problem(CommandLineSettings.Parse([option, "http://" + Token]), static _ => null);
 
-        Assert.StartsWith("A --Section:Key or host option holds", problem, StringComparison.Ordinal);
+        Assert.StartsWith(option + " holds what looks like a bot token", problem, StringComparison.Ordinal);
         Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_token_in_the_hosts_own_token_settings_is_fine()
+    [Theory]
+    [InlineData("Discord:Identity:Bio")]
+    [InlineData("Discord:Persona:File")]
+    [InlineData("Logging:LogLevel:Default")]
+    [InlineData("Kestrel:Endpoints:a:Url")]
+    [InlineData("environment")]
+    [InlineData("applicationName")]
+    [InlineData("contentRoot")]
+    [InlineData("urls")]
+    public void A_token_in_the_configuration_is_found_wherever_it_came_from(string key)
     {
-        var environment = new ConfigurationBuilder().AddInMemoryCollection([new("Discord:Token", Token), new("Discord:Http:Token", Token)]).Build();
+        var problem = MisplacedToken.Problem(Configuration(key, "x/" + Token));
 
-        Assert.Null(MisplacedToken.Problem(static _ => null, ["--discord:token=" + Token, "--Discord:Http:Token=" + Token], environment));
+        Assert.StartsWith(key + " holds what looks like a bot token", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void A_token_in_another_environment_key_is_found()
-    {
-        var environment = new ConfigurationBuilder().AddInMemoryCollection([new("Discord:Persona:File", Token)]).Build();
+    [Theory]
+    [InlineData("Discord:Token")]
+    [InlineData("discord:http:token")]
+    [InlineData("Discord:BotToken")]
+    [InlineData("Another:Section")]
+    public void A_token_under_a_token_key_or_another_programs_section_is_fine(string key)
+        => Assert.Null(MisplacedToken.Problem(Configuration(key, Token)));
 
-        Assert.StartsWith("A Discord__ environment variable holds", MisplacedToken.Problem(static _ => null, [], environment), StringComparison.Ordinal);
+    [Fact]
+    public void A_key_that_holds_a_token_is_not_repeated()
+    {
+        var problem = MisplacedToken.Problem(Configuration("Logging:LogLevel:" + Token, "Debug"));
+
+        Assert.StartsWith("A key under Logging holds", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, problem, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(23, 6, 27)]
+    [InlineData(24, 6, 27)]
+    [InlineData(26, 6, 38)]
+    [InlineData(28, 7, 38)]
+    public void Every_length_of_bot_token_is_recognised(int id, int time, int signature)
+        => Assert.True(MisplacedToken.HoldsBotToken(Shaped(id, time, signature)));
 
     [Theory]
     [InlineData("personas/my.team.voice.md")]

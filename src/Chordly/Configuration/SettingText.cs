@@ -18,8 +18,8 @@ internal static class SettingText
         => urls.Length < ShortestSecret || (urls.Contains("://", StringComparison.Ordinal) && !urls.Contains('@', StringComparison.Ordinal));
 
     /// <summary>
-    /// Whether the path of a file may be repeated. A token put where a path belongs is long, and has neither a root nor a file
-    /// extension and is not a file that is here.
+    /// Whether the path of a persona or picture file may be repeated. A token put there is long, has neither a root nor a file
+    /// extension and is not a file that is here. Token files have a stricter rule.
     /// </summary>
     /// <param name="path">The path as given.</param>
     /// <returns>True when it cannot be a token.</returns>

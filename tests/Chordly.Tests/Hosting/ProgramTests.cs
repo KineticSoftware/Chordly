@@ -308,6 +308,46 @@ public class ProgramTests
         Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("DOTNET_Discord__Identity__Bio")]
+    [InlineData("DOTNET_ENVIRONMENT")]
+    [InlineData("Logging__LogLevel__Default")]
+    [InlineData("Kestrel__Endpoints__a__Url")]
+    public async Task A_bot_token_the_host_reads_for_itself_stops_the_server_and_is_not_printed(string name)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+
+        var (exit, output, error) = await RunAsync([], env => env[name] = token);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(1, "--doctor")]
+    public async Task A_bot_token_in_appsettings_is_found_and_not_printed(int code, params string[] args)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+        var folder = Directory.CreateTempSubdirectory("chordly-settings-");
+        try
+        {
+            var json = $$"""{ "Discord": { "Identity": { "Bio": "{{token}}" } } }""";
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "appsettings.json"), json, TestContext.Current.CancellationToken);
+
+            var (exit, output, error) = await RunAsync([.. args, "--contentRoot", folder.FullName]);
+
+            Assert.Equal(code, exit);
+            Assert.Contains("Discord:Identity:Bio holds what looks like a bot token", output + error, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
     {

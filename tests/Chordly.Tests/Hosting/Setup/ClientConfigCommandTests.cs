@@ -150,6 +150,20 @@ public class ClientConfigCommandTests
         Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Persona:File")]
+    [InlineData("Identity:AvatarPath")]
+    [InlineData("Identity:BannerPath")]
+    public void A_token_given_as_a_path_in_the_hosts_own_form_is_not_printed(string key)
+    {
+        const string token = "an-http-token-of-thirty-characters";
+
+        var (exit, output, error) = Run(["--client-config", "codex"], [(key, token)]);
+
+        Assert.Equal(2, exit);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Settings_in_the_hosts_own_form_come_along_without_tokens()
     {

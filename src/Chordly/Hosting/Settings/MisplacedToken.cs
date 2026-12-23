@@ -3,18 +3,17 @@ using System.Text.RegularExpressions;
 namespace Chordly.Hosting.Settings;
 
 /// <summary>
-/// Finds a bot token put into a setting that is not the token. It would be repeated in an error, printed by
-/// <c>--client-config</c> or, as a nickname or bio, shown to everyone on Discord. A bot token has a shape of its own, so one
-/// check before anything runs covers every setting. An HTTP token has none and cannot be found this way.
+/// Finds a bot token put into a setting that is not a token. It would be repeated in an error or a log, printed by
+/// <c>--client-config</c> or, as a nickname or bio, shown to everyone on Discord. A bot token has a shape of its own, so it can
+/// be looked for in every setting. An HTTP token has none and cannot be found this way.
 /// </summary>
 internal static partial class MisplacedToken
 {
-    /// <summary>What is wrong with the first setting that holds a bot token, or null when none does.</summary>
+    /// <summary>What is wrong with the first of our options or variables that holds a bot token, or null when none does.</summary>
+    /// <param name="commandLine">The command line.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
-    /// <param name="hostArguments">The command-line arguments for .NET, each as <c>name=value</c>.</param>
-    /// <param name="environment">Settings from the environment in .NET's own form, such as <c>Discord__Persona__File</c>.</param>
     /// <returns>The problem, naming the setting and never its value, or null.</returns>
-    public static string? Problem(Func<string, string?> settings, IReadOnlyList<string> hostArguments, IConfiguration environment)
+    public static string? Problem(CommandLineSettings commandLine, Func<string, string?> settings)
     {
         foreach (var variable in CommandLineSettings.Known.Keys)
         {
@@ -24,25 +23,51 @@ internal static partial class MisplacedToken
             }
         }
 
-        foreach (var argument in hostArguments)
+        foreach (var option in CommandLineSettings.Commands)
         {
-            var equals = argument.IndexOf('=', StringComparison.Ordinal);
-            var name = argument.AsSpan(0, equals);
-            if (!name.Equals("--Discord:Token", StringComparison.OrdinalIgnoreCase)
-                && !name.Equals("--Discord:Http:Token", StringComparison.OrdinalIgnoreCase)
-                && HoldsBotToken(argument.AsSpan(equals + 1)))
+            foreach (var value in commandLine.Values(option))
             {
-                // The name is not repeated: a mistyped one can itself hold the token.
-                return Message("A --Section:Key or host option");
+                if (HoldsBotToken(value))
+                {
+                    return Message(option);
+                }
             }
         }
 
-        foreach (var (key, value) in environment.GetSection("Discord").AsEnumerable(makePathsRelative: true))
+        return null;
+    }
+
+    /// <summary>
+    /// What is wrong with the first setting in the configuration that holds a bot token, wherever it came from: a file, a
+    /// <c>Discord__</c> variable or .NET's own command-line form. Keys that end in <c>Token</c> are left alone.
+    /// </summary>
+    /// <param name="configuration">The configuration as the server would read it.</param>
+    /// <returns>The problem, naming the setting and never its value, or null.</returns>
+    public static string? Problem(IConfiguration configuration)
+    {
+        foreach (var section in (ReadOnlySpan<string>)["Discord", "Logging", "Kestrel"])
         {
-            if (!key.Equals("Token", StringComparison.OrdinalIgnoreCase) && !key.Equals("Http:Token", StringComparison.OrdinalIgnoreCase)
-                && value is not null && HoldsBotToken(value))
+            foreach (var (key, value) in configuration.GetSection(section).AsEnumerable(makePathsRelative: true))
             {
-                return Message("A Discord__ environment variable");
+                // A key can hold the token too (a mistyped argument), and then it is not repeated.
+                if (HoldsBotToken(key))
+                {
+                    return Message($"A key under {section}");
+                }
+
+                if (value is not null && HoldsBotToken(value) && !key.EndsWith("Token", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Message($"{section}:{key}");
+                }
+            }
+        }
+
+        // What the host logs or repeats in its own errors.
+        foreach (var key in (ReadOnlySpan<string>)["environment", "applicationName", "contentRoot", "urls"])
+        {
+            if (configuration[key] is { } value && HoldsBotToken(value))
+            {
+                return Message(key);
             }
         }
 
