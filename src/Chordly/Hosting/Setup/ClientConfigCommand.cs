@@ -51,11 +51,12 @@ internal static class ClientConfigCommand
     /// <summary>Prints the settings for one client.</summary>
     /// <param name="args">The command-line arguments.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
+    /// <param name="host">Settings written in the host's own form, such as <c>Discord__Tools__ReadOnly</c>.</param>
     /// <param name="output">Where the settings are written, ready to paste.</param>
     /// <param name="error">Where the notes and problems are written.</param>
     /// <param name="windows">Whether the Claude Code command is quoted for PowerShell rather than for a Unix shell.</param>
-    /// <returns>The process exit code: 0 on success, 2 for bad arguments.</returns>
-    public static int Run(string[] args, Func<string, string?> settings, TextWriter output, TextWriter error, bool windows)
+    /// <returns>The process exit code: 0 on success, 2 for bad arguments or a setting with a value of the wrong kind.</returns>
+    public static int Run(string[] args, Func<string, string?> settings, IConfiguration host, TextWriter output, TextWriter error, bool windows)
     {
         LaunchOptions launch;
         try
@@ -75,6 +76,13 @@ internal static class ClientConfigCommand
             return 2;
         }
 
+        var carried = Carried(host, launch.Transport);
+        if (TypeProblem(settings, carried) is { } problem)
+        {
+            error.WriteLine($"ERROR: {problem}");
+            return 2;
+        }
+
         if (launch.Transport == TransportKind.Http)
         {
             if (client != "claude-code")
@@ -83,10 +91,17 @@ internal static class ClientConfigCommand
                 return 2;
             }
 
-            return Http(launch, settings, output, error, windows);
+            var guarded = SettingText.Clean(settings("CHORDLY_HTTP_TOKEN")) is not null || SettingText.Clean(settings("CHORDLY_HTTP_TOKEN_FILE")) is not null
+                || SettingText.Clean(host["Discord:Http:Token"]) is not null;
+            return Http(launch, guarded, output, error, windows);
         }
 
-        var environment = Environment(settings);
+        var environment = Variables(settings);
+        foreach (var (key, value) in carried)
+        {
+            environment.Add(($"Discord__{key.Replace(":", "__", StringComparison.Ordinal)}", value));
+        }
+
         switch (client)
         {
             case "claude-code":
@@ -134,12 +149,12 @@ internal static class ClientConfigCommand
     /// <summary>The variables a client has to give a stdio server: every setting in force, with the token replaced.</summary>
     /// <param name="settings">Reads a setting by its variable name.</param>
     /// <returns>Name and value pairs, the bot token or its file first and the rest by name.</returns>
-    private static List<(string Name, string Value)> Environment(Func<string, string?> settings)
+    private static List<(string Name, string Value)> Variables(Func<string, string?> settings)
     {
         List<(string Name, string Value)> environment = [];
         if (SettingText.Clean(settings("CHORDLY_DISCORD_TOKEN_FILE")) is { } file)
         {
-            environment.Add(("CHORDLY_DISCORD_TOKEN_FILE", Path.GetFullPath(file)));
+            environment.Add(("CHORDLY_DISCORD_TOKEN_FILE", FullPath(file)));
         }
         else
         {
@@ -163,13 +178,68 @@ internal static class ClientConfigCommand
         return environment;
     }
 
+    /// <summary>
+    /// The settings given in the host's own form that the server would read too. Tokens are left out, because nothing secret is
+    /// printed, and so are the HTTP settings for a server started over stdio.
+    /// </summary>
+    /// <param name="host">The host's view of the environment and the command line.</param>
+    /// <param name="transport">How the server is started.</param>
+    /// <returns>Keys below <c>Discord</c> and their values, by key.</returns>
+    private static List<(string Key, string Value)> Carried(IConfiguration host, TransportKind transport)
+    {
+        List<(string Key, string Value)> carried = [];
+        foreach (var (key, value) in host.GetSection("Discord").AsEnumerable(makePathsRelative: true))
+        {
+            if (SettingText.Clean(value) is not { } text
+                || key.EndsWith("Token", StringComparison.OrdinalIgnoreCase)
+                || (transport == TransportKind.Stdio && key.StartsWith("Http:", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            var path = key.EndsWith("File", StringComparison.OrdinalIgnoreCase) || key.EndsWith("Path", StringComparison.OrdinalIgnoreCase)
+                || key.EndsWith("DataDirectory", StringComparison.OrdinalIgnoreCase);
+            carried.Add((key, path ? FullPath(text) : text));
+        }
+
+        carried.Sort(static (a, b) => string.CompareOrdinal(a.Key, b.Key));
+        return carried;
+    }
+
+    /// <summary>What is wrong with a value that is not the number or the true or false its setting takes.</summary>
+    /// <param name="settings">Reads a setting by its variable name.</param>
+    /// <param name="carried">The settings in the host's own form.</param>
+    /// <returns>The problem, or null.</returns>
+    private static string? TypeProblem(Func<string, string?> settings, List<(string Key, string Value)> carried)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(carried.Select(static c => KeyValuePair.Create($"Discord:{c.Key}", (string?)c.Value)))
+            // No token is asked for, so no token file is opened.
+            .AddDiscordEnvironmentAliases(name => name.Contains("TOKEN", StringComparison.Ordinal) ? null : settings(name))
+            .Build();
+        try
+        {
+            configuration.GetSection(ChordlyOptions.SectionName).Get<ChordlyOptions>();
+            return null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>A path in full, without a separator at its end: Windows PowerShell reads <c>\"</c> there as a quote.</summary>
+    /// <param name="path">The path as written.</param>
+    /// <returns>The full path.</returns>
+    private static string FullPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
     /// <summary>Writes a file or folder setting in full, because a client may start the server in another folder.</summary>
     /// <param name="name">The setting's variable name.</param>
     /// <param name="value">The value in force.</param>
     /// <returns>The full path for a path setting, otherwise the value.</returns>
     private static string Located(string name, string value)
         => name.EndsWith("_FILE", StringComparison.Ordinal) || name.EndsWith("_PATH", StringComparison.Ordinal) || name == "CHORDLY_DATA_DIR"
-            ? Path.GetFullPath(value)
+            ? FullPath(value)
             : value;
 
     /// <summary>Prints the <c>claude mcp add</c> command for a stdio server.</summary>
@@ -187,17 +257,23 @@ internal static class ClientConfigCommand
         }
 
         output.WriteLine(command.Append(" -- dnx ").Append(Package).ToString());
-        error.WriteLine("Run this command. Claude Code keeps the settings.");
+        error.WriteLine($"Run this command{(windows ? " in PowerShell" : string.Empty)}. Claude Code keeps the settings.");
+
+        // Windows PowerShell 5.1 hands a double quote, or a backslash before the closing quote it adds, to the program wrongly.
+        if (windows && environment.Exists(static e => e.Value.Contains('"') || (e.Value.EndsWith('\\') && e.Value.Any(char.IsWhiteSpace))))
+        {
+            error.WriteLine("It needs PowerShell 7.3 or later: a value holds a double quote or ends in a backslash, which Windows PowerShell 5.1 changes.");
+        }
     }
 
     /// <summary>Prints what a client needs for a server that is already running over HTTP.</summary>
     /// <param name="launch">How the server is started.</param>
-    /// <param name="settings">Reads a setting by its variable name.</param>
+    /// <param name="guarded">Whether the server asks for a bearer token.</param>
     /// <param name="output">Where the command is written.</param>
     /// <param name="error">Where the notes and problems are written.</param>
     /// <param name="windows">Whether to quote for PowerShell.</param>
     /// <returns>The process exit code.</returns>
-    private static int Http(LaunchOptions launch, Func<string, string?> settings, TextWriter output, TextWriter error, bool windows)
+    private static int Http(LaunchOptions launch, bool guarded, TextWriter output, TextWriter error, bool windows)
     {
         Uri address;
         try
@@ -212,7 +288,6 @@ internal static class ClientConfigCommand
 
         var command = new StringBuilder("claude mcp add discord --transport http ");
         AppendWord(command, address.ToString(), windows);
-        var guarded = SettingText.Clean(settings("CHORDLY_HTTP_TOKEN")) is not null || SettingText.Clean(settings("CHORDLY_HTTP_TOKEN_FILE")) is not null;
         if (guarded)
         {
             command.Append(" --header ");
@@ -220,7 +295,7 @@ internal static class ClientConfigCommand
         }
 
         output.WriteLine(command.ToString());
-        error.WriteLine("Run this command once the server is running.");
+        error.WriteLine($"Run this command{(windows ? " in PowerShell" : string.Empty)} once the server is running.");
         if (guarded)
         {
             error.WriteLine($"Replace {HttpTokenPlaceholder} with the HTTP token. It is never printed here.");

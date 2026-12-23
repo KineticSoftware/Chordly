@@ -19,7 +19,12 @@ internal static class DoctorCommand
     /// <summary>Whether the command line asks for a check of the setup instead of starting the server.</summary>
     /// <param name="args">The command-line arguments.</param>
     /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args) => args.Contains(Flag, StringComparer.Ordinal);
+    public static bool IsRequested(string[] args) => args.Any(IsFlag);
+
+    /// <summary>Whether an argument is this command, written with or without a value.</summary>
+    /// <param name="arg">The argument.</param>
+    /// <returns>True for <c>--doctor</c> and <c>--doctor=...</c>.</returns>
+    private static bool IsFlag(string arg) => arg == Flag || arg.StartsWith(Flag + "=", StringComparison.Ordinal);
 
     /// <summary>Checks the setup and writes what was found.</summary>
     /// <param name="args">The command-line arguments, for the host's own configuration syntax.</param>
@@ -31,7 +36,15 @@ internal static class DoctorCommand
     public static async Task<int> RunAsync(
         string[] args, Func<string, string?> settings, TextWriter output, CancellationToken cancellationToken, Action<IServiceCollection>? configure = null)
     {
-        var builder = Host.CreateApplicationBuilder(args);
+        // Read here, not in Program, so a token file that cannot be used is a line of the report like any other problem.
+        if (SecretFiles.Problem(settings) is { } secretProblem)
+        {
+            await output.WriteLineAsync($"  PROBLEM  Settings: {secretProblem}");
+            return 1;
+        }
+
+        // The host would take the argument after a flag that has no value as its value, so the flag is left out.
+        var builder = Host.CreateApplicationBuilder([.. args.Where(static a => !IsFlag(a))]);
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
 
         // The report is the only thing to read: what the libraries would log is left out.
@@ -66,6 +79,12 @@ internal static class DoctorCommand
         catch (OptionsValidationException ex)
         {
             await output.WriteLineAsync($"  PROBLEM  Settings: {string.Join(' ', ex.Failures)}");
+            return 1;
+        }
+        catch (InvalidOperationException ex)
+        {
+            // A value that is not the number or the true or false its setting takes.
+            await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
             return 1;
         }
         catch (ArgumentException ex) when (ex.ParamName != "token")

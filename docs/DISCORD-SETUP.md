@@ -47,12 +47,14 @@ dnx Chordly --yes -- --doctor
 It checks:
 
 - the settings, and that Discord accepts the token
+- that the bot's pictures load, when they are set to apply at start-up
 - the Message Content and Server Members intents, when a tool you offer needs them
 - which servers the bot is in, including the default server and the allowed list
 - the bot's permissions against the tools you offer, naming each missing one and the tools that need it
+- whether the bot is timed out
 - which roles stand above the bot's, because it cannot manage them or moderate their members
 
-Give it the same settings as your server, such as `--tool-groups` or `--readonly`, so it checks the same tools. A `PROBLEM` line means something will not work, and the command then ends with exit code 1. A `warning` line means part of the server works less well. It checks permissions across the whole server, so a channel can still take one away. The `get_permissions` tool answers for one channel. With many servers, it looks into the first 10.
+Where permissions are missing, it prints a link that adds them and keeps what the bot's own role already holds. Give it the same settings as your server, such as `--tool-groups` or `--readonly`, so it checks the same tools. A `PROBLEM` line means something will not work, and the command then ends with exit code 1. A `warning` line means part of the server works less well. It checks permissions across the whole server, so a channel can still take one away. The `get_permissions` tool answers for one channel. With many servers, it looks into 10 of them, the default server first.
 
 ## Rate limits
 

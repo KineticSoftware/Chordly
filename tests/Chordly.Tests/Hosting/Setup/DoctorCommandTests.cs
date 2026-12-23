@@ -26,6 +26,7 @@ public class DoctorCommandTests
 
     [Theory]
     [InlineData(new[] { "--doctor" }, true)]
+    [InlineData(new[] { "--doctor=true" }, true)]
     [InlineData(new[] { "--client-config", "codex" }, false)]
     public void The_flag_is_recognised(string[] args, bool requested) => Assert.Equal(requested, DoctorCommand.IsRequested(args));
 
@@ -46,6 +47,9 @@ public class DoctorCommandTests
     [InlineData("CHORDLY_DISCORD_GUILD_ID", "my server", "Settings: CHORDLY_DISCORD_GUILD_ID must be")]
     [InlineData("CHORDLY_TOOL_GROUPS", "Nothing", "Settings: CHORDLY_TOOL_GROUPS has an unknown group")]
     [InlineData("CHORDLY_TRANSPORT", "carrier-pigeon", "Settings: Unknown transport")]
+    [InlineData("CHORDLY_READONLY", "yes", "Settings: Failed to convert configuration value")]
+    [InlineData("CHORDLY_PRESENCE_HOLD_SECONDS", "soon", "Settings: Failed to convert configuration value")]
+    [InlineData("CHORDLY_DISCORD_TOKEN_FILE", "no-such-token-file", "Settings: ")]
     public async Task A_bad_setting_is_reported_before_discord_is_asked(string name, string value, string message)
     {
         FakeDiscordHandler discord = new();
@@ -67,6 +71,19 @@ public class DoctorCommandTests
 
         Assert.Equal(1, exit);
         Assert.Contains("PROBLEM  Settings: Refusing to listen", report, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
+    [Fact]
+    public async Task An_option_written_after_the_flag_is_still_read()
+    {
+        FakeDiscordHandler discord = new();
+
+        var (exit, report) = await RunAsync(
+            ["--doctor", "--Discord:ToolCallTimeoutSeconds=99999"], discord, ("CHORDLY_DISCORD_TOKEN", FakeDiscordHandler.Token));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("PROBLEM  Settings: Discord:ToolCallTimeoutSeconds", report, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
     }
 

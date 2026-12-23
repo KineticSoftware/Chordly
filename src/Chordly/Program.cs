@@ -56,18 +56,20 @@ if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
 // Before the secret files are read: the settings are printed without ever seeing a token.
 if (ClientConfigCommand.IsRequested(args))
 {
-    return ClientConfigCommand.Run(args, settings, Console.Out, Console.Error, OperatingSystem.IsWindows());
+    // Read the way the host reads them, for the settings written in its own form (Discord__..., --Discord:...).
+    var host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(args).Build();
+    return ClientConfigCommand.Run(args, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
+}
+
+if (DoctorCommand.IsRequested(args))
+{
+    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 if (SecretFiles.Problem(settings) is { } secretProblem)
 {
     await Console.Error.WriteLineAsync($"ERROR: {secretProblem}");
     return 2;
-}
-
-if (DoctorCommand.IsRequested(args))
-{
-    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 LaunchOptions launch;

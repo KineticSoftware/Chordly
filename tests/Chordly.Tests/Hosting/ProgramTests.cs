@@ -94,6 +94,32 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task Settings_in_the_hosts_own_form_are_printed_too()
+    {
+        var (exit, output, _) = await RunAsync(
+            ["--client-config", "codex", "--Discord:Preview=true"], env => env["Discord__Tools__ReadOnly"] = "true");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Discord__Preview = \"true\"", output, StringComparison.Ordinal);
+        Assert.Contains("Discord__Tools__ReadOnly = \"true\"", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_doctor_reports_a_token_file_it_cannot_read_and_keeps_characters_outside_ascii()
+    {
+        var (fileExit, fileOutput, _) = await RunAsync(["--doctor"], env =>
+        {
+            env.Remove("CHORDLY_DISCORD_TOKEN");
+            env["CHORDLY_DISCORD_TOKEN_FILE"] = Path.Combine(Path.GetTempPath(), "no-such-secret-" + Guid.NewGuid().ToString("N"));
+        });
+        var (_, groupOutput, _) = await RunAsync(["--doctor"], env => env["CHORDLY_TOOL_GROUPS"] = "caf\u00E9");
+
+        Assert.Equal(1, fileExit);
+        Assert.Contains("PROBLEM  Settings: ", fileOutput, StringComparison.Ordinal);
+        Assert.Contains("unknown group 'caf\u00E9'", groupOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_doctor_flag_reports_a_bad_setting_and_exits_with_code_1()
     {
         var (exit, output, _) = await RunAsync(["--doctor", "--discord-guild-id", "my server"]);
