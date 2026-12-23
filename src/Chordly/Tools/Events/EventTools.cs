@@ -16,7 +16,6 @@ namespace Chordly.Tools.Events;
 [ToolGroup("Events")]
 public sealed class EventTools(RestClient rest, GuildResolver guilds)
 {
-    private const string ChannelNote = "View Channels and Connect are needed when the event is in a voice or stage channel";
     private const string OwnEvents = "Create Events covers events the bot created itself; View Channels and Connect are needed when the event is in a voice or stage channel";
     private const int MaxUserList = 100;
 
@@ -218,13 +217,8 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
             if (!users)
             {
                 var found = await DiscordErrors.RunAsync(() => rest.GetGuildScheduledEventAsync(guild, id, withUserCount ?? true, cancellationToken: cancellationToken));
-                if (counted.Count == 0)
-                {
-                    return EventText.One(found);
-                }
-
                 var line = EventText.One(found);
-                return line + await OccurrenceCountsAsync(guild, id, counted, cancellationToken);
+                return counted.Count == 0 ? line : line + await OccurrenceCountsAsync(guild, id, counted, cancellationToken);
             }
 
             var count = ToolArguments.OptionalRange(limit, 1, MaxUserList, nameof(limit)) ?? MaxUserList;

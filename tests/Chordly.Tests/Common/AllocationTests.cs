@@ -136,7 +136,7 @@ public class AllocationTests
 
         var bytes = PerCall(() => Chordly.Events.EventText.List(events), 50);
 
-        // Besides the final string (13.5 KB here): what NetCord builds when the recurrence rule is read, about 1.6 KB in all.
+        // Besides the final string: 32 B an event for the start time, until the JIT has fully optimised its formatting.
         Assert.True(bytes <= (text.Length * 2) + 5_000, $"EventText.List(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
     }
 
