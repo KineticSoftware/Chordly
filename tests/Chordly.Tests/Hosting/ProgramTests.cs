@@ -277,6 +277,38 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task A_listen_address_added_to_the_settings_file_while_running_is_not_opened()
+    {
+        var folder = Directory.CreateTempSubdirectory("chordly-reload-");
+        var settings = Path.Combine(folder.FullName, "appsettings.json");
+        await File.WriteAllTextAsync(settings, "{}", TestContext.Current.CancellationToken);
+        var (port, added) = (FreePort(), FreePort());
+        using var process = Process.Start(Start(["--transport", "http", "--url", $"http://127.0.0.1:{port}", "--no-startup-check", "--contentRoot", folder.FullName]))!;
+        using HttpClient http = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+        try
+        {
+            _ = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            Assert.True(await WaitUntilUpAsync(http, process), "The server did not start listening.");
+
+            // Loopback here too: what matters is that nothing is opened that the guard never saw.
+            var json = $$"""{ "Kestrel": { "Endpoints": { "added": { "Url": "http://127.0.0.1:{{added}}" } } } }""";
+            await File.WriteAllTextAsync(settings, json, TestContext.Current.CancellationToken);
+
+            // The file watcher waits a quarter of a second, so this leaves it plenty of time.
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            using TcpClient client = new();
+            await Assert.ThrowsAnyAsync<SocketException>(async () => await client.ConnectAsync(IPAddress.Loopback, added, TestContext.Current.CancellationToken));
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode);
+        }
+        finally
+        {
+            await StopAsync(process);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
     {
         var (exit, output, error) = await RunAsync(["--contentRoot", "a-folder-that-is-not-there"]);

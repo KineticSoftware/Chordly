@@ -139,6 +139,9 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
     builder.Logging.AddDiscordConsole(toStandardError: false);
     builder.WebHost.UseUrls(launch.HttpUrl);
 
+    // The guard judges the listen addresses once, so a later change to a settings file must not open another.
+    builder.WebHost.ConfigureKestrel(static (context, kestrel) => kestrel.Configure(context.Configuration.GetSection("Kestrel"), reloadOnChange: false));
+
     builder.Services.AddChordlyCore();
     builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Http, Console.Error);
     builder.Services
