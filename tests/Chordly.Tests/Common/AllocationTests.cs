@@ -86,6 +86,20 @@ public class AllocationTests
         Assert.Contains("role 250", text.Split('\n')[1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task The_answer_after_saving_a_role_costs_little_more_than_the_text_itself()
+    {
+        var json = $"[{FakeDiscordHandler.RoleJson(700000000000000001, "role", color: 255, permissions: 1024)}]";
+        var rest = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", json).CreateClient();
+        var role = (await rest.GetGuildRolesAsync(GuildId, cancellationToken: TestContext.Current.CancellationToken))[0];
+        var text = Chordly.Roles.RoleText.Saved("updated", role);
+
+        var bytes = PerCall(() => Chordly.Roles.RoleText.Saved("updated", role));
+
+        // The final string only; an interpolated string around a second builder took more than twice that.
+        Assert.True(bytes <= (text.Length * 2) + 64, $"Saved allocated {bytes} bytes for {text.Length * 2} bytes of text");
+    }
+
     // These helpers run on every tool call. Budgets are measured on the calling thread after a warm-up pass, and are set a little
     // above what the code allocates today so an accidental regression (a Split, a LINQ chain, a per-call dictionary) fails here.
     // The figure is the lowest of several rounds: a regression allocates in every round, but a one-off cost that lands in a round

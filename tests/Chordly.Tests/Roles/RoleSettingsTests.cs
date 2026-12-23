@@ -37,9 +37,16 @@ public class RoleSettingsTests
     }
 
     [Fact]
-    public void A_colour_left_out_is_kept_from_the_role_and_a_new_role_needs_the_main_one()
+    public async Task A_colour_left_out_is_kept_from_the_role_and_a_new_role_needs_the_main_one()
     {
-        Assert.Null(RoleSettings.BuildColors(null, null, null, current: null));
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(Role, "Mods", color: 255)}]");
+        var roles = await discord.CreateClient().GetGuildRolesAsync(GuildId, cancellationToken: TestContext.Current.CancellationToken);
+
+        var colors = RoleSettings.BuildColors(null, 5, null, roles[0].Colors);
+
+        Assert.Equal(255, colors!.PrimaryColor.RawValue);
+        Assert.Equal(5, colors.SecondaryColor!.Value.RawValue);
+        Assert.Null(RoleSettings.BuildColors(null, null, null, roles[0].Colors));
         Assert.Throws<McpException>(() => RoleSettings.BuildColors(null, 5, null, current: null));
     }
 
