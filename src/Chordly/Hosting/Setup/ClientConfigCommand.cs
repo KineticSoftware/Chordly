@@ -191,7 +191,7 @@ internal static class ClientConfigCommand
         foreach (var (key, value) in host.GetSection("Discord").AsEnumerable(makePathsRelative: true))
         {
             if (SettingText.Clean(value) is not { } text
-                || key.EndsWith("Token", StringComparison.OrdinalIgnoreCase)
+                || key.Contains("Token", StringComparison.OrdinalIgnoreCase)
                 || (transport == TransportKind.Stdio && key.StartsWith("Http:", StringComparison.OrdinalIgnoreCase)))
             {
                 continue;

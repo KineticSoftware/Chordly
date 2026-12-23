@@ -348,14 +348,15 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
         return tools.Count > MaxNamed ? string.Create(CultureInfo.InvariantCulture, $"{named} and {tools.Count - MaxNamed} more") : named;
     }
 
-    /// <summary>Says which roles stand above the bot's, where a tool that acts on members or roles is offered.</summary>
+    /// <summary>Says which roles stand above the bot's, where a tool that changes members or roles is offered.</summary>
     /// <param name="guild">The server.</param>
     /// <param name="top">The bot's highest role, or null when it has none.</param>
     /// <param name="offered">The offered tools.</param>
     /// <returns>A task that finishes when the lines are written.</returns>
     private async Task PositionAsync(RestGuild guild, Role? top, List<ToolPermissions> offered)
     {
-        if (!offered.Exists(static t => ((t.Required | t.Optional) & Ranked) != 0))
+        // Reading is not limited by role position, although some read tools name these permissions.
+        if (!offered.Exists(static t => !t.ReadOnly && ((t.Required | t.Optional) & Ranked) != 0))
         {
             return;
         }

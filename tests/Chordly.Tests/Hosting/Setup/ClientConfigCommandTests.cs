@@ -54,6 +54,19 @@ public class ClientConfigCommandTests
     }
 
     [Theory]
+    [InlineData("Token")]
+    [InlineData("Token:Backup")]
+    [InlineData("Http:Token:Old")]
+    [InlineData("BotToken")]
+    public void No_setting_named_for_a_token_is_carried(string key)
+    {
+        var (exit, output, error) = Run(["--client-config", "codex"], [(key, "not-to-be-printed")]);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("not-to-be-printed", output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("claude-desktop", "claude_desktop_config.json")]
     [InlineData("cursor", "mcp.json")]
     public void The_json_clients_get_a_server_entry_with_the_settings_in_force(string client, string file)

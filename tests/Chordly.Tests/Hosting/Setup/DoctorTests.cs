@@ -395,6 +395,16 @@ public class DoctorTests
     }
 
     [Fact]
+    public async Task Role_position_does_not_matter_when_nothing_offered_changes_anything()
+    {
+        var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", s_everything, hasRole: false);
+
+        var (_, report) = await RunAsync(discord, o => o.Tools.ReadOnly = true);
+
+        Assert.DoesNotContain("Role position", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_server_that_cannot_be_read_is_a_problem()
     {
         var discord = Discord(guilds: (Home, "Home"));

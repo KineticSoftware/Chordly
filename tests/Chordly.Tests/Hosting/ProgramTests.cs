@@ -105,6 +105,27 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task An_option_without_a_value_does_not_hide_the_one_after_it()
+    {
+        var (exit, output, _) = await RunAsync(["--client-config", "codex", "--readonly", "--Discord:Preview=true"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("CHORDLY_READONLY = \"true\"", output, StringComparison.Ordinal);
+        Assert.Contains("Discord__Preview = \"true\"", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--client-config", "codex", "-v=1" }, 2, "ERROR: ")]
+    [InlineData(new[] { "--doctor", "-v=1" }, 1, "PROBLEM  Settings: ")]
+    public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args, int expected, string marker)
+    {
+        var (exit, output, error) = await RunAsync(args);
+
+        Assert.Equal(expected, exit);
+        Assert.Contains(marker, output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_doctor_reports_a_token_file_it_cannot_read_and_keeps_characters_outside_ascii()
     {
         var (fileExit, fileOutput, _) = await RunAsync(["--doctor"], env =>

@@ -44,7 +44,18 @@ internal static class DoctorCommand
         }
 
         // The host would take the argument after a flag that has no value as its value, so the flag is left out.
-        var builder = Host.CreateApplicationBuilder([.. args.Where(static a => !IsFlag(a))]);
+        HostApplicationBuilder builder;
+        try
+        {
+            builder = Host.CreateApplicationBuilder([.. CommandLineSettings.ForHost(args).Where(static a => !IsFlag(a))]);
+        }
+        catch (FormatException ex)
+        {
+            // An argument .NET cannot read, such as -x=1.
+            await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
+            return 1;
+        }
+
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
 
         // The report is the only thing to read: what the libraries would log is left out.
