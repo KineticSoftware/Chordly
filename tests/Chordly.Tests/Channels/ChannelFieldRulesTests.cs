@@ -10,7 +10,7 @@ namespace Chordly.Tests.Channels;
 /// <summary>Which kind of channel each editable field belongs to.</summary>
 public class ChannelFieldRulesTests
 {
-    private const int Text = 0, Voice = 2, Category = 4;
+    private const int Text = 0, Voice = 2, Category = 4, Stage = 13;
 
     private static async Task<IGuildChannel> ChannelAsync(string json)
     {
@@ -39,6 +39,7 @@ public class ChannelFieldRulesTests
     [Theory]
     [InlineData(Text, "default_auto_archive_duration")]
     [InlineData(Voice, "bitrate")]
+    [InlineData(Stage, "video_quality_mode")]
     [InlineData(Category, "name")]
     public async Task A_field_the_channel_has_passes(int type, string field)
     {

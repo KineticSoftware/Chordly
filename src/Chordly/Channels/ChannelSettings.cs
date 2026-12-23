@@ -16,7 +16,6 @@ internal sealed class ChannelSettings
 {
     private const int MaxSlowmodeSeconds = 21600;
     private const int MinBitrate = 8000;
-    private const int MaxUserLimit = 99;
     private const int MaxVoiceStatus = 500;
 
     private SortOrderType? _sort;
@@ -119,7 +118,7 @@ internal sealed class ChannelSettings
 
         ToolArguments.OptionalRange(Slowmode, 0, MaxSlowmodeSeconds, "slowmode");
         ToolArguments.OptionalRange(Position, 0, int.MaxValue, "position");
-        ToolArguments.OptionalRange(UserLimit, 0, MaxUserLimit, "userLimit");
+        ToolArguments.OptionalRange(UserLimit, 0, ChannelFieldRules.MaxStageUserLimit, "userLimit");
         if (Bitrate is { } bitrate && bitrate < MinBitrate)
         {
             throw new McpException($"bitrate must be at least {MinBitrate} bits/s.");
@@ -168,6 +167,7 @@ internal sealed class ChannelSettings
         }
 
         var kind = ChannelTypes.Parse(Type);
+        ChannelFieldRules.RequireUserLimit(UserLimit, kind == ChannelType.StageGuildChannel);
         var parent = SnowflakeParser.Optional(CategoryId, "categoryId");
         if (kind == ChannelType.CategoryChannel && parent is not null)
         {

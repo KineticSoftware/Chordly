@@ -157,8 +157,13 @@ internal static class ChannelDescriptions
                 }
 
                 break;
-            case VoiceGuildChannel voice:
+            case IVoiceGuildChannel voice:
                 sb.Append(CultureInfo.InvariantCulture, $"Bitrate: {voice.Bitrate}\nUser Limit: {voice.UserLimit}\nVideo quality: {voice.VideoQualityMode}\n");
+                if (channel is StageGuildChannel stage)
+                {
+                    sb.Append(CultureInfo.InvariantCulture, $"Topic: {stage.Topic ?? "none"}\nNSFW: {stage.Nsfw}\nSlowmode: {stage.Slowmode}s\n");
+                }
+
                 break;
             case ForumGuildChannel forum:
                 sb.Append(CultureInfo.InvariantCulture, $"Topic: {forum.Topic ?? "none"}\nNSFW: {forum.Nsfw}\nSlowmode: {forum.Slowmode}s\n");

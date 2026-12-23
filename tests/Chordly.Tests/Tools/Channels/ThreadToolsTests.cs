@@ -541,4 +541,20 @@ public class ThreadToolsTests
         Assert.True(isError);
         Assert.Empty(discord.Requests);
     }
+
+    [Theory]
+    [InlineData("create_thread")]
+    [InlineData("list_threads")]
+    public async Task A_stage_channel_has_no_threads(string tool)
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{StageId}", FakeDiscordHandler.ChannelJson(StageId, 13, GuildId, "Stage"));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        (string, object?)[] args = tool == "create_thread" ? [("channelId", StageId.ToString()), ("name", "x")] : [("channelId", StageId.ToString())];
+
+        var (isError, text) = await CallAsync(server, tool, args);
+
+        Assert.True(isError);
+        Assert.Contains("cannot contain threads", text, StringComparison.Ordinal);
+        Assert.Single(discord.Requests);
+    }
 }

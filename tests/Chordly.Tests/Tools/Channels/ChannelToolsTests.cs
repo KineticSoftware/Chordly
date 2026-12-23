@@ -1101,4 +1101,57 @@ public class ChannelToolsTests
         Assert.Contains("Tags: 888000000000000001", thread.Text, StringComparison.Ordinal);
         Assert.Contains("Video quality:", channel.Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_stage_channel_takes_the_voice_settings_and_shows_them()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "Town hall"))
+            .On(HttpMethod.Get, $"/stage-instances/{ChannelId}", FakeDiscordHandler.Error(10006, "Unknown Stage Instance"), HttpStatusCode.NotFound)
+            .On(HttpMethod.Patch, $"/channels/{ChannelId}", """{"name":"Town hall"}""");
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var edited = await CallAsync(
+            server, "save_channel", ("channelId", ChannelId.ToString()), ("bitrate", 64000), ("userLimit", 500), ("rtcRegion", "rotterdam"), ("videoQualityMode", "full"));
+        var shown = await CallAsync(server, "get_channel", ("channelId", ChannelId.ToString()));
+
+        Assert.False(edited.IsError, edited.Text);
+        var body = Body(discord, "PATCH");
+        Assert.Equal(64000, body.GetProperty("bitrate").GetInt32());
+        Assert.Equal(500, body.GetProperty("user_limit").GetInt32());
+        Assert.Equal("rotterdam", body.GetProperty("rtc_region").GetString());
+        Assert.Equal(2, body.GetProperty("video_quality_mode").GetInt32());
+        Assert.Contains("Type: STAGE", shown.Text, StringComparison.Ordinal);
+        Assert.Contains("Bitrate: 64000\nUser Limit: 0\nVideo quality: ", shown.Text, StringComparison.Ordinal);
+        Assert.Contains("Slowmode: 0s", shown.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Default auto-archive", shown.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("stage", 10000, null)]
+    [InlineData("stage", 10001, "between 0 and 10000")]
+    [InlineData("voice", 100, "between 0 and 99")]
+    public async Task The_highest_user_limit_depends_on_the_kind_of_new_channel(string type, int limit, string? refusal)
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Post, $"/guilds/{GuildId}/channels", Voice());
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_channel", ("name", "Lounge"), ("type", type), ("userLimit", limit));
+
+        Assert.Equal(refusal is not null, isError);
+        Assert.Contains(refusal ?? "Created", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_voice_channel_cannot_be_given_a_stage_sized_user_limit()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 2, GuildId, "Lounge"));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_channel", ("channelId", ChannelId.ToString()), ("userLimit", 100));
+
+        Assert.True(isError);
+        Assert.Contains("between 0 and 99", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(discord.Requests, r => r.Method == HttpMethod.Patch);
+    }
 }

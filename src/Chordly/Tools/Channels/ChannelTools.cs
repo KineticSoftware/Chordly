@@ -85,7 +85,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
     /// <param name="categoryId">Category ID. When editing, an empty string removes the channel from its category</param>
     /// <param name="position">Position in the channel list</param>
     /// <param name="bitrate">Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)</param>
-    /// <param name="userLimit">Voice user limit (0 = unlimited, max 99)</param>
+    /// <param name="userLimit">Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)</param>
     /// <param name="rtcRegion">Voice region id such as 'us-east'. Empty string selects automatic</param>
     /// <param name="defaultSort">Forum default sort: RECENT_ACTIVITY or CREATION_TIME</param>
     /// <param name="defaultLayout">Forum default layout: LIST_VIEW or GALLERY_VIEW</param>
@@ -123,7 +123,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         [Description("Category ID. When editing, an empty string removes the channel from its category")] string? categoryId = null,
         [Description("Position in the channel list")] int? position = null,
         [Description("Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)")] int? bitrate = null,
-        [Description("Voice user limit (0 = unlimited, max 99)")] int? userLimit = null,
+        [Description("Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)")] int? userLimit = null,
         [Description("Voice region id such as 'us-east'. Empty string selects automatic")] string? rtcRegion = null,
         [Description("Forum default sort: RECENT_ACTIVITY or CREATION_TIME")] string? defaultSort = null,
         [Description("Forum default layout: LIST_VIEW or GALLERY_VIEW")] string? defaultLayout = null,
