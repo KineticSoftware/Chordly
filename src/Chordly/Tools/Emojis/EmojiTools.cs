@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Emojis;
 using Chordly.Identity;
 using Chordly.Images;
 using ModelContextProtocol.Server;
@@ -17,16 +17,6 @@ namespace Chordly.Tools.Emojis;
 [ToolGroup("Emojis")]
 public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, BotUser bot)
 {
-    private const int MaxStickerBytes = 512 * 1024;
-
-    private static readonly (string Word, string Value)[] s_kinds = [("emoji", "emoji"), ("sticker", "sticker"), ("sound", "sound")];
-    private static readonly (string Word, string Value)[] s_scopes = [("server", "server"), ("application", "application"), ("standard", "standard")];
-
-    /// <summary>Matches a valid emoji or sticker name: 2 to 32 letters, digits and underscores.</summary>
-    /// <returns>The compiled pattern.</returns>
-    [GeneratedRegex("^[A-Za-z0-9_]{2,32}$", RegexOptions.CultureInvariant)]
-    private static partial Regex NamePattern();
-
     // ---- read ----
 
     /// <summary>
@@ -53,7 +43,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         [Description("ID of one emoji, sticker or sound to show")] string? id = null,
         CancellationToken cancellationToken = default)
     {
-        var (what, where) = Parse(kind, scope);
+        var (what, where) = ExpressionRules.ReadKind(kind, scope);
         var one = SnowflakeParser.Optional(id, nameof(id));
         if (what == "sound")
         {
@@ -69,20 +59,10 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
 
             if (one is { } stickerId)
             {
-                return DescribeSticker(await DiscordErrors.RunAsync(() => rest.GetStickerAsync(stickerId, cancellationToken: cancellationToken)));
+                return ExpressionText.Sticker(await DiscordErrors.RunAsync(() => rest.GetStickerAsync(stickerId, cancellationToken: cancellationToken)));
             }
 
-            var packs = await DiscordErrors.RunAsync(() => rest.GetStickerPacksAsync(cancellationToken: cancellationToken));
-            return packs.Count == 0
-                ? "No sticker packs found."
-                : ListText.Build("sticker packs", packs.Count, packs, static (sb, p) =>
-                {
-                    sb.Append("- ").Append(p.Name).Append(" (").Append(p.Stickers.Count).Append(" stickers): ");
-                    for (var i = 0; i < p.Stickers.Count; i++)
-                    {
-                        sb.Append(i == 0 ? string.Empty : ", ").Append(p.Stickers[i].Name).Append(" (ID: ").Append(p.Stickers[i].Id).Append(')');
-                    }
-                });
+            return ExpressionText.Packs(await DiscordErrors.RunAsync(() => rest.GetStickerPacksAsync(cancellationToken: cancellationToken)));
         }
 
         if (what == "emoji")
@@ -91,78 +71,21 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             {
                 var app = await bot.IdAsync(cancellationToken);
                 return one is { } emojiId
-                    ? DescribeEmoji(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojiAsync(app, emojiId, cancellationToken: cancellationToken)))
-                    : ListEmojis(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojisAsync(app, cancellationToken: cancellationToken)), "application emojis");
+                    ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojiAsync(app, emojiId, cancellationToken: cancellationToken)))
+                    : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojisAsync(app, cancellationToken: cancellationToken)), "application emojis");
             }
 
             var guild = guilds.Resolve(guildId);
             return one is { } serverEmoji
-                ? DescribeEmoji(await DiscordErrors.RunAsync(() => rest.GetGuildEmojiAsync(guild, serverEmoji, cancellationToken: cancellationToken)))
-                : ListEmojis(await DiscordErrors.RunAsync(() => rest.GetGuildEmojisAsync(guild, cancellationToken: cancellationToken)), "custom emojis");
+                ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetGuildEmojiAsync(guild, serverEmoji, cancellationToken: cancellationToken)))
+                : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetGuildEmojisAsync(guild, cancellationToken: cancellationToken)), "custom emojis");
         }
 
         var stickerGuild = guilds.Resolve(guildId);
-        if (one is { } sticker)
-        {
-            return DescribeSticker(await DiscordErrors.RunAsync(() => rest.GetGuildStickerAsync(stickerGuild, sticker, cancellationToken: cancellationToken)));
-        }
-
-        var stickers = await DiscordErrors.RunAsync(() => rest.GetGuildStickersAsync(stickerGuild, cancellationToken: cancellationToken));
-        return stickers.Count == 0
-            ? "No custom stickers found on this server."
-            : ListText.Build("custom stickers", stickers.Count, stickers, static (sb, s) => sb.Append("- ").Append(s.Name).Append(" (ID: ").Append(s.Id).Append(") | ").Append(s.Format).Append(" | tags: ").AppendJoin(", ", s.Tags));
+        return one is { } sticker
+            ? ExpressionText.Sticker(await DiscordErrors.RunAsync(() => rest.GetGuildStickerAsync(stickerGuild, sticker, cancellationToken: cancellationToken)))
+            : ExpressionText.Stickers(await DiscordErrors.RunAsync(() => rest.GetGuildStickersAsync(stickerGuild, cancellationToken: cancellationToken)));
     }
-
-    /// <summary>Lists emojis, or says there are none.</summary>
-    /// <param name="emojis">The emojis.</param>
-    /// <param name="header">What they are, for the first line.</param>
-    /// <typeparam name="T">The kind of emoji.</typeparam>
-    /// <returns>The text.</returns>
-    private static string ListEmojis<T>(IReadOnlyList<T> emojis, string header)
-        where T : CustomEmoji
-        => emojis.Count == 0
-            ? $"No {header} found."
-            : ListText.Build(
-                header,
-                emojis.Count,
-                emojis,
-                static (sb, e) =>
-                {
-                    sb.Append("- ").Append(e.Name).Append(" (ID: ").Append(e.Id).Append(')');
-                    if (e.Animated)
-                    {
-                        sb.Append(" [animated]");
-                    }
-                });
-
-    /// <summary>One emoji as text, with the roles it is limited to.</summary>
-    /// <param name="emoji">The emoji.</param>
-    /// <returns>The text.</returns>
-    private static string DescribeEmoji(CustomEmoji emoji)
-    {
-        var text = $"Emoji: **{emoji.Name}** (ID: {emoji.Id.ToString(CultureInfo.InvariantCulture)})\nAnimated: {emoji.Animated}";
-        if (emoji is GuildEmoji guildEmoji)
-        {
-            var restriction = guildEmoji.AllowedRoles is { Count: > 0 } roles ? string.Join(", ", roles) : "everyone";
-            text += $"\nUsable by roles: {restriction}";
-        }
-
-        return text + $"\nUsage: <{(emoji.Animated ? "a" : string.Empty)}:{emoji.Name}:{emoji.Id.ToString(CultureInfo.InvariantCulture)}>";
-    }
-
-    /// <summary>One sticker as text.</summary>
-    /// <param name="sticker">The sticker.</param>
-    /// <returns>The text.</returns>
-    private static string DescribeSticker(Sticker sticker)
-        => $"Sticker: **{sticker.Name}** (ID: {sticker.Id.ToString(CultureInfo.InvariantCulture)})\nFormat: {sticker.Format}\nDescription: {(string.IsNullOrEmpty(sticker.Description) ? "none" : sticker.Description)}\nTags: {(sticker.Tags.Count == 0 ? "none" : string.Join(", ", sticker.Tags))}";
-
-    /// <summary>Reads the kind (emoji or sticker) and scope (server, application or standard) parameters, with their defaults.</summary>
-    /// <param name="kind">The kind word, or null.</param>
-    /// <param name="scope">The scope word, or null.</param>
-    /// <returns>The kind and the scope.</returns>
-    private static (string Kind, string Scope) Parse(string? kind, string? scope)
-        => (kind is null ? "emoji" : ToolArguments.Choice(kind, nameof(kind), s_kinds),
-            scope is null ? "server" : ToolArguments.Choice(scope, nameof(scope), s_scopes));
 
     // ---- write ----
 
@@ -211,7 +134,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         [Description("Reason for the audit log")] string? reason = null,
         CancellationToken cancellationToken = default)
     {
-        var (what, where) = Parse(kind, scope);
+        var (what, where) = ExpressionRules.ReadKind(kind, scope);
         if (where == "standard")
         {
             throw new McpException("Discord's standard sticker packs cannot be changed; use scope server or application.");
@@ -280,22 +203,16 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("roles cannot restrict an application emoji.");
         }
 
-        var emojiName = name is null ? null : ValidName(name);
-        var allowed = roles is null ? null : ParseRoles(roles);
-        var app = where == "application" ? await bot.IdAsync(cancellationToken) : 0;
-        var guild = where == "server" ? guilds.Resolve(guildId) : 0;
+        var emojiName = name is null ? null : ExpressionRules.EmojiName(name);
+        var allowed = roles is null ? null : ExpressionRules.Roles(roles);
+        var application = where == "application";
+        var owner = application ? await bot.IdAsync(cancellationToken) : guilds.Resolve(guildId);
 
         if (existing is not { } editing)
         {
             ToolArguments.RequireText(emojiName, nameof(name));
             var picture = await RemoteImage.LoadAsync(image, imageUrl, handler: null, cancellationToken);
-            CustomEmoji created = where == "application"
-                ? await DiscordErrors.RunAsync(() => rest.CreateApplicationEmojiAsync(app, new ApplicationEmojiProperties(emojiName, picture), ToolArguments.Reason(reason), cancellationToken))
-                : await DiscordErrors.RunAsync(() => rest.CreateGuildEmojiAsync(
-                    guild,
-                    new GuildEmojiProperties(emojiName, picture) { AllowedRoles = allowed is { Count: > 0 } ? allowed : null },
-                    ToolArguments.Reason(reason),
-                    cancellationToken));
+            var created = await DiscordErrors.RunAsync(() => ExpressionStore.CreateEmojiAsync(rest, application, owner, emojiName, picture, allowed, reason, cancellationToken));
             return $"Created emoji **{created.Name}** (ID: {created.Id.ToString(CultureInfo.InvariantCulture)})";
         }
 
@@ -306,22 +223,10 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
 
         if (emojiName is null && allowed is null)
         {
-            throw new McpException(where == "application" ? "Nothing to change: give a new name." : "Nothing to change: give a new name or roles.");
+            throw new McpException(application ? "Nothing to change: give a new name." : "Nothing to change: give a new name or roles.");
         }
 
-        CustomEmoji updated = where == "application"
-            ? await DiscordErrors.RunAsync(() => rest.ModifyApplicationEmojiAsync(app, editing, options => options.Name = emojiName, ToolArguments.Reason(reason), cancellationToken))
-            : await DiscordErrors.RunAsync(() => rest.ModifyGuildEmojiAsync(
-                guild,
-                editing,
-                options =>
-                {
-                    options.Name = emojiName;
-                    options.AllowedRoles = allowed;
-                },
-                ToolArguments.Reason(reason),
-                cancellationToken));
-
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, editing, emojiName, allowed, reason, cancellationToken));
         return $"Updated emoji **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -340,21 +245,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         ulong? existing, string? guildId, string? name, string? image, string? imageUrl, string? description, string? tags, string? reason, CancellationToken cancellationToken)
     {
         var guild = guilds.Resolve(guildId);
-        if (name is not null)
-        {
-            ToolArguments.Range(name.Trim().Length, 2, 30, "name length");
-        }
-
-        if (description is { Length: > 100 })
-        {
-            throw new McpException($"description is {description.Length} characters; Discord allows at most 100.");
-        }
-
-        var tagList = tags is null ? null : ToolArguments.Words(tags);
-        if (tagList is not null && (tagList.Length == 0 || ToolArguments.JoinedLength(tagList) > 200))
-        {
-            throw new McpException("tags must hold at least one word and be at most 200 characters in all.");
-        }
+        var tagList = ExpressionRules.StickerFields(name, description, tags);
 
         if (existing is not { } editing)
         {
@@ -364,13 +255,8 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
                 throw new McpException("tags is required when creating a sticker: a few comma-separated words.");
             }
 
-            var bytes = await RemoteImage.LoadBytesAsync(image, imageUrl, handler: null, MaxStickerBytes, "stickers", cancellationToken);
-            var format = DetectStickerFormat(bytes);
-            var sticker = await DiscordErrors.RunAsync(() => rest.CreateGuildStickerAsync(
-                guild,
-                new GuildStickerProperties(new AttachmentProperties(name.Trim(), new MemoryStream(bytes)) { Description = description }, format, tagList),
-                ToolArguments.Reason(reason),
-                cancellationToken));
+            var bytes = await RemoteImage.LoadBytesAsync(image, imageUrl, handler: null, ExpressionRules.MaxStickerBytes, "stickers", cancellationToken);
+            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.CreateStickerAsync(rest, guild, name.Trim(), description, bytes, tagList, reason, cancellationToken));
             return $"Created sticker **{sticker.Name}** (ID: {sticker.Id.ToString(CultureInfo.InvariantCulture)})";
         }
 
@@ -384,39 +270,8 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("Nothing to change: give a new name, description or tags.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => rest.ModifyGuildStickerAsync(
-            guild,
-            editing,
-            options =>
-            {
-                options.Name = name?.Trim();
-                options.Description = description;
-                options.Tags = tagList is null ? null : string.Join(',', tagList);
-            },
-            ToolArguments.Reason(reason),
-            cancellationToken));
-
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, editing, name?.Trim(), description, tagList, reason, cancellationToken));
         return $"Updated sticker **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
-    }
-
-    /// <summary>Stickers are PNG (also APNG, which looks the same to a file check) or GIF.</summary>
-    /// <param name="bytes">The image bytes.</param>
-    /// <returns>The sticker format.</returns>
-    private static StickerFormat DetectStickerFormat(byte[] bytes)
-    {
-        try
-        {
-            return ImageLoader.Detect(bytes, "The sticker image") switch
-            {
-                ImageFormat.Png => StickerFormat.Png,
-                ImageFormat.Gif => StickerFormat.Gif,
-                _ => throw new McpException("A sticker image must be PNG or GIF."),
-            };
-        }
-        catch (ArgumentException ex)
-        {
-            throw new McpException("A sticker image must be PNG or GIF.", ex);
-        }
     }
 
     /// <summary>
@@ -441,7 +296,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         [Description("Reason for the audit log")] string? reason = null,
         CancellationToken cancellationToken = default)
     {
-        var (what, where) = Parse(kind, scope);
+        var (what, where) = ExpressionRules.ReadKind(kind, scope);
         if (what == "sound")
         {
             return await DeleteSoundAsync(where, guildId, SnowflakeParser.Require(id, nameof(id)), reason, cancellationToken);
@@ -456,49 +311,13 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         if (what == "sticker")
         {
             var guild = guilds.Resolve(guildId);
-            var sticker = await DiscordErrors.RunAsync(async () =>
-            {
-                var found = await rest.GetGuildStickerAsync(guild, target, cancellationToken: cancellationToken);
-                await rest.DeleteGuildStickerAsync(guild, target, ToolArguments.Reason(reason), cancellationToken);
-                return found;
-            });
+            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteStickerAsync(rest, guild, target, reason, cancellationToken));
             return $"Deleted sticker **{sticker.Name}** (ID: {id.Trim()})";
         }
 
-        if (where == "application")
-        {
-            var app = await bot.IdAsync(cancellationToken);
-            var found = await DiscordErrors.RunAsync(async () =>
-            {
-                var emoji = await rest.GetApplicationEmojiAsync(app, target, cancellationToken: cancellationToken);
-                await rest.DeleteApplicationEmojiAsync(app, target, ToolArguments.Reason(reason), cancellationToken);
-                return emoji;
-            });
-            return $"Deleted emoji **{found.Name}** (ID: {id.Trim()})";
-        }
-
-        var serverGuild = guilds.Resolve(guildId);
-        var removed = await DiscordErrors.RunAsync(async () =>
-        {
-            var found = await rest.GetGuildEmojiAsync(serverGuild, target, cancellationToken: cancellationToken);
-            await rest.DeleteGuildEmojiAsync(serverGuild, target, ToolArguments.Reason(reason), cancellationToken);
-            return found;
-        });
-
+        var application = where == "application";
+        var owner = application ? await bot.IdAsync(cancellationToken) : guilds.Resolve(guildId);
+        var removed = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteEmojiAsync(rest, application, owner, target, reason, cancellationToken));
         return $"Deleted emoji **{removed.Name}** (ID: {id.Trim()})";
     }
-
-    /// <summary>Checks a name against <see cref="NamePattern"/> and trims it.</summary>
-    /// <param name="name">The name given.</param>
-    /// <returns>The trimmed name.</returns>
-    private static string ValidName(string name)
-        => NamePattern().IsMatch(name.Trim())
-            ? name.Trim()
-            : throw new McpException("Emoji name must be 2-32 characters: letters, digits and underscores only.");
-
-    /// <summary>Parses a comma-separated list of role IDs.</summary>
-    /// <param name="roles">The comma-separated IDs, or null.</param>
-    /// <returns>The role IDs.</returns>
-    private static List<ulong> ParseRoles(string? roles)
-        => [.. ToolArguments.Ids(roles, "roles")];
 }
