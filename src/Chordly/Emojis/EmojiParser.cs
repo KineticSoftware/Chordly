@@ -40,6 +40,12 @@ internal static partial class EmojiParser
             throw new McpException($"{name} '{text}' is a shortcode. Pass the Unicode character itself, or a custom emoji as name:id.");
         }
 
+        // A Unicode emoji becomes part of the request's address, where one or two dots are a step through it, not a name.
+        if (text is "." or "..")
+        {
+            throw new McpException($"{name} '{text}' is not an emoji. Pass the Unicode character itself, or a custom emoji as name:id.");
+        }
+
         return new ReactionEmojiProperties(text);
     }
 }

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Server;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -54,7 +55,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
             return $"Created template **{created.Name}** (code {created.Code}). Link: https://discord.new/{created.Code}";
         }
 
-        var templateCode = code.Trim();
+        var templateCode = TemplateCodes.Parse(code);
         if (name is null && description is null && !sync)
         {
             throw new McpException("Nothing to change: give name, description or sync.");
@@ -104,7 +105,8 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         ToolArguments.RequireText(code, nameof(code));
-        var deleted = await DiscordErrors.RunAsync(() => rest.DeleteGuildTemplateAsync(guild, code.Trim(), cancellationToken: cancellationToken));
+        var templateCode = TemplateCodes.Parse(code);
+        var deleted = await DiscordErrors.RunAsync(() => rest.DeleteGuildTemplateAsync(guild, templateCode, cancellationToken: cancellationToken));
         return $"Deleted template **{deleted.Name}** (code {deleted.Code}).";
     }
 }

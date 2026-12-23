@@ -362,6 +362,22 @@ public class ServerToolsTests
         Assert.Empty(discord.Requests);
     }
 
+    [Theory]
+    [InlineData("save_template", "../bans/700000000000000002")]
+    [InlineData("save_template", "../members/700000000000000002/roles/700000000000000003")]
+    [InlineData("delete_template", "../../../channels/700000000000000004")]
+    public async Task A_template_code_that_would_change_the_address_is_refused_and_nothing_is_sent(string tool, string code)
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, tool, tool == "save_template" ? [("code", code), ("sync", true)] : [("code", code)]);
+
+        Assert.True(isError);
+        Assert.Contains("is not a template code", text, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
     [Fact]
     public async Task Delete_template_names_it_and_remove_integration_calls_the_integration_route()
     {
