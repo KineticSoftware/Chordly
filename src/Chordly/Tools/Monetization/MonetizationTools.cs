@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text;
 using Chordly.Access;
 using Chordly.Common;
 using Chordly.Identity;
+using Chordly.Monetization;
 using ModelContextProtocol.Server;
 using NetCord.Rest;
 using NetCord;
@@ -56,14 +56,12 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolve
         {
             case "skus":
                 var skus = await DiscordErrors.RunAsync(() => rest.GetSkusAsync(app, cancellationToken: cancellationToken));
-                return skus.Count == 0
-                    ? "No SKUs found for this application."
-                    : ListText.Build("SKUs", skus.Count, skus, static (sb, s) => sb.Append("- ").Append(s.Name).Append(" (ID: ").Append(s.Id).Append(") | ").Append(s.Type).Append(" | slug ").Append(s.Slug));
+                return MonetizationText.Skus(skus);
 
             case "entitlements":
                 if (SnowflakeParser.Optional(entitlementId, nameof(entitlementId)) is { } oneEntitlement)
                 {
-                    return DescribeEntitlement(await DiscordErrors.RunAsync(() => rest.GetEntitlementAsync(app, oneEntitlement, cancellationToken: cancellationToken)));
+                    return MonetizationText.One(await DiscordErrors.RunAsync(() => rest.GetEntitlementAsync(app, oneEntitlement, cancellationToken: cancellationToken)));
                 }
 
                 var filter = new EntitlementsPaginationProperties
@@ -75,54 +73,20 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolve
                     ExcludeEnded = excludeEnded,
                     BatchSize = limit,
                 };
-                var entitlements = await DiscordErrors.RunAsync(async () => await rest.GetEntitlementsAsync(app, filter).Take(limit).ToListAsync(cancellationToken));
-                return entitlements.Count == 0
-                    ? "No entitlements found."
-                    : ListText.Build("entitlements", entitlements.Count, entitlements, static (sb, e) => sb.Append("- ").Append(DescribeEntitlement(e)));
+                return MonetizationText.Entitlements(await DiscordErrors.RunAsync(async () => await rest.GetEntitlementsAsync(app, filter).Take(limit).ToListAsync(cancellationToken)));
 
             default:
                 var sku = SnowflakeParser.Require(skuId, nameof(skuId));
                 if (SnowflakeParser.Optional(subscriptionId, nameof(subscriptionId)) is { } oneSubscription)
                 {
-                    return DescribeSubscription(await DiscordErrors.RunAsync(() => rest.GetSkuSubscriptionAsync(sku, oneSubscription, cancellationToken: cancellationToken)));
+                    return MonetizationText.One(await DiscordErrors.RunAsync(() => rest.GetSkuSubscriptionAsync(sku, oneSubscription, cancellationToken: cancellationToken)));
                 }
 
                 var subscriptionFilter = new SubscriptionPaginationProperties { UserId = SnowflakeParser.Optional(userId, nameof(userId)), BatchSize = limit };
-                var subscriptions = await DiscordErrors.RunAsync(async () => await rest.GetSkuSubscriptionsAsync(sku, subscriptionFilter).Take(limit).ToListAsync(cancellationToken));
-                return subscriptions.Count == 0
-                    ? "No subscriptions found."
-                    : ListText.Build("subscriptions", subscriptions.Count, subscriptions, static (sb, s) => sb.Append("- ").Append(DescribeSubscription(s)));
+                return MonetizationText.Subscriptions(
+                    await DiscordErrors.RunAsync(async () => await rest.GetSkuSubscriptionsAsync(sku, subscriptionFilter).Take(limit).ToListAsync(cancellationToken)));
         }
     }
-
-    /// <summary>One entitlement as text.</summary>
-    /// <param name="e">The entitlement.</param>
-    /// <returns>The text.</returns>
-    private static string DescribeEntitlement(Entitlement e)
-    {
-        var sb = new StringBuilder();
-        sb.Append(CultureInfo.InvariantCulture, $"Entitlement {e.Id} | SKU {e.SkuId} | {e.Type}");
-        if (e.UserId is { } user)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $" | user {user}");
-        }
-
-        if (e.GuildId is { } guild)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $" | server {guild}");
-        }
-
-        sb.Append(e.Deleted ? " | deleted" : string.Empty);
-        sb.Append(e.Consumed == true ? " | consumed" : string.Empty);
-        sb.Append(CultureInfo.InvariantCulture, $" | {(e.StartsAt is { } s ? s.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "?")} to {(e.EndsAt is { } end ? end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "no end")}");
-        return sb.ToString();
-    }
-
-    /// <summary>One subscription as text.</summary>
-    /// <param name="s">The subscription.</param>
-    /// <returns>The text.</returns>
-    private static string DescribeSubscription(Subscription s)
-        => string.Create(CultureInfo.InvariantCulture, $"Subscription {s.Id} | user {s.UserId} | {s.Status} | period {s.CurrentPeriodStart:yyyy-MM-dd} to {s.CurrentPeriodEnd:yyyy-MM-dd} | SKUs {string.Join(", ", s.SkuIds)}");
 
     /// <summary>
     /// Mark a one-time purchase (a consumable) as used, after the buyer has received what they paid for. It cannot be undone; only

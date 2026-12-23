@@ -169,6 +169,20 @@ public class AllocationTests
         Assert.True(bytes <= (text.Length * 2) + 1_000, $"WebhookText.List(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
     }
 
+    [Fact]
+    public async Task A_list_of_entitlements_costs_little_more_than_the_text()
+    {
+        var json = "[" + string.Join(',', Enumerable.Range(1, 50).Select(i => $$"""{"id":"{{i}}","sku_id":"3","application_id":"1","user_id":"5","type":8,"deleted":false,"starts_at":"2026-01-01T00:00:00+00:00","ends_at":null}""")) + "]";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/applications/1/entitlements", json);
+        var entitlements = await discord.CreateClient().GetEntitlementsAsync(1).Take(50).ToListAsync(TestContext.Current.CancellationToken);
+        var text = Chordly.Monetization.MonetizationText.Entitlements(entitlements);
+
+        var bytes = PerCall(() => Chordly.Monetization.MonetizationText.Entitlements(entitlements), 50);
+
+        // Besides the final string: about 80 B a line while tier-0 code still boxes the enum and the two dates.
+        Assert.True(bytes <= (text.Length * 2) + 6_000, $"MonetizationText.Entitlements(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
+    }
+
     // These helpers run on every tool call. Budgets are measured on the calling thread after a warm-up pass, and are set a little
     // above what the code allocates today so an accidental regression (a Split, a LINQ chain, a per-call dictionary) fails here.
     // The figure is the lowest of several rounds: a regression allocates in every round, but a one-off cost that lands in a round
