@@ -59,6 +59,7 @@ First decide how often the line runs: per item of a list, per call, only on an e
 | `sb.Append(x.ToString(...))`, or `sb.Append($"...")` without a culture | `sb.Append(x)`, or `sb.Append(CultureInfo.InvariantCulture, $"...")` |
 | An interpolated string nested inside another one | Append in steps |
 | LINQ (`Where`, `Select`, `Any`, `Concat`, `Intersect`, `ToList`) | A loop |
+| `foreach` over a list typed as `IReadOnlyList<T>` or `IEnumerable<T>` (the enumerator is boxed) | Type it as `List<T>`, or use an index |
 | A lambda that captures a local or `this` on a repeated path | A `static` lambda, with the state passed in |
 | `Split`, `Substring`, `ToLower`, `ToUpper`, `Replace` to inspect text | Spans, `StringComparison`, `ToolArguments.EnumerateWords`, `SearchValues` |
 | An array, dictionary or set built on each call with fixed content | `static readonly`, `FrozenDictionary`, `FrozenSet` |
