@@ -212,20 +212,12 @@ internal static class ClientConfigCommand
     /// <returns>The problem, or null.</returns>
     private static string? TypeProblem(Func<string, string?> settings, List<(string Key, string Value)> carried)
     {
+        // No token is asked for, so no token file is opened.
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(carried.Select(static c => KeyValuePair.Create($"Discord:{c.Key}", (string?)c.Value)))
-            // No token is asked for, so no token file is opened.
             .AddDiscordEnvironmentAliases(name => name.Contains("TOKEN", StringComparison.Ordinal) ? null : settings(name))
             .Build();
-        try
-        {
-            configuration.GetSection(ChordlyOptions.SectionName).Get<ChordlyOptions>();
-            return null;
-        }
-        catch (InvalidOperationException ex)
-        {
-            return ex.Message;
-        }
+        return SettingKinds.Problem(configuration);
     }
 
     /// <summary>A path in full, without a separator at its end: Windows PowerShell reads <c>\"</c> there as a quote.</summary>

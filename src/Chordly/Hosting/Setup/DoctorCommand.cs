@@ -57,6 +57,11 @@ internal static class DoctorCommand
         }
 
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
+        if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
+        {
+            await output.WriteLineAsync($"  PROBLEM  Settings: {kindProblem}");
+            return 1;
+        }
 
         // The report is the only thing to read: what the libraries would log is left out.
         builder.Logging.ClearProviders();
@@ -90,12 +95,6 @@ internal static class DoctorCommand
         catch (OptionsValidationException ex)
         {
             await output.WriteLineAsync($"  PROBLEM  Settings: {string.Join(' ', ex.Failures)}");
-            return 1;
-        }
-        catch (InvalidOperationException ex)
-        {
-            // A value that is not the number or the true or false its setting takes.
-            await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
             return 1;
         }
         catch (ArgumentException ex) when (ex.ParamName != "token")
