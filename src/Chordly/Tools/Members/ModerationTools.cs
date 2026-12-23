@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
 using Chordly.Access;
 using Chordly.Common;
+using Chordly.Members;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -73,7 +73,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var seconds = ToolArguments.OptionalRange(deleteMessageSeconds, 0, MaxDeleteSeconds, nameof(deleteMessageSeconds)) ?? 0;
-        var suffix = seconds > 0 ? $" and deleted their messages from the last {seconds.ToString(CultureInfo.InvariantCulture)} seconds" : string.Empty;
+        var suffix = BanText.Deleted(seconds);
 
         if (!string.IsNullOrWhiteSpace(userIds))
         {
@@ -90,8 +90,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
             }
 
             var result = await DiscordErrors.RunAsync(() => rest.BanGuildUsersAsync(guild, users, seconds, ToolArguments.Reason(reason), cancellationToken));
-            return $"Banned {result.BannedUsers.Count.ToString(CultureInfo.InvariantCulture)} of {users.Count.ToString(CultureInfo.InvariantCulture)} users{suffix}."
-                + (result.FailedUsers.Count > 0 ? $" Could not ban: {string.Join(", ", result.FailedUsers)} (already banned, or above the bot in the role hierarchy)." : string.Empty);
+            return BanText.Bulk(result.BannedUsers.Count, users.Count, result.FailedUsers, suffix);
         }
 
         var user = SnowflakeParser.Require(userId, nameof(userId));
@@ -151,7 +150,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
             try
             {
                 var ban = await DiscordErrors.RunAsync(() => rest.GetGuildBanAsync(guild, id, cancellationToken: cancellationToken));
-                return $"User {ban.User.Username} (ID: {ban.User.Id}) is banned. Reason: {ban.Reason ?? "none given"}";
+                return BanText.One(ban);
             }
             catch (McpException ex) when (ex.InnerException is RestException { StatusCode: System.Net.HttpStatusCode.NotFound })
             {
@@ -162,12 +161,6 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
         var bans = await DiscordErrors.RunAsync(async () =>
             await rest.GetGuildBansAsync(guild, new PaginationProperties<ulong> { BatchSize = Math.Min(count, 1000) }).Take(count).ToListAsync(cancellationToken));
 
-        return bans.Count == 0
-            ? "No banned users found."
-            : ListText.Build(
-                "banned users",
-                bans.Count,
-                bans,
-                static (sb, b) => sb.Append("- ").Append(b.User.Username).Append(" (ID: ").Append(b.User.Id).Append(") | Reason: ").Append(b.Reason ?? "none given"));
+        return BanText.List(bans);
     }
 }
