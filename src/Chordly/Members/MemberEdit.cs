@@ -19,10 +19,10 @@ internal sealed record MemberEdit
     public string? Nickname { get; private init; }
 
     /// <summary>Roles to give.</summary>
-    public required IReadOnlyList<ulong> AddRoles { get; init; }
+    public required List<ulong> AddRoles { get; init; }
 
     /// <summary>Roles to take away.</summary>
-    public required IReadOnlyList<ulong> RemoveRoles { get; init; }
+    public required List<ulong> RemoveRoles { get; init; }
 
     /// <summary>How long to time the member out, 0 to end a timeout, or null to leave it.</summary>
     public int? TimeoutMinutes { get; private init; }
@@ -223,7 +223,7 @@ internal sealed record MemberEdit
     /// <param name="roles">The role IDs.</param>
     /// <param name="names">The server's role names by ID.</param>
     /// <returns>The names.</returns>
-    private static string Names(IReadOnlyList<ulong> roles, Dictionary<ulong, string> names)
+    private static string Names(List<ulong> roles, Dictionary<ulong, string> names)
     {
         var sb = StringBuilders.Rent();
         for (var i = 0; i < roles.Count; i++)
@@ -261,7 +261,7 @@ internal sealed record MemberEdit
         Require(RemoveRoles);
         return names;
 
-        void Require(IReadOnlyList<ulong> roles)
+        void Require(List<ulong> roles)
         {
             foreach (var role in roles)
             {

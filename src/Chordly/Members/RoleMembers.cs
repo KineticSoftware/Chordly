@@ -27,8 +27,7 @@ internal static class RoleMembers
     /// <returns>The text for the model: the holders found, the role's total and where to continue.</returns>
     public static async Task<string> ListAsync(RestClient rest, ulong guild, ulong role, int limit, ulong? after, CancellationToken cancellationToken)
     {
-        var name = (await rest.GetGuildRolesAsync(guild, cancellationToken: cancellationToken)).FirstOrDefault(r => r.Id == role)?.Name
-            ?? throw new McpException($"Role {role} was not found in server {guild}.");
+        var name = await NameAsync(rest, guild, role, cancellationToken);
         var counts = await RawRest.GetAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken);
         var total = counts?[role.ToString(CultureInfo.InvariantCulture)]?.GetValue<int>() ?? 0;
         var label = $"{name} (ID: {role})";
@@ -90,9 +89,8 @@ internal static class RoleMembers
     /// <returns>The text.</returns>
     internal static string Describe(IReadOnlyList<GuildUser> found, string label, int total, ulong? after, int scanned, ulong? last)
     {
-        var list = found.Count == 0 ? null : MemberText.List($"members with the role {label}", found);
         var sb = StringBuilders.Rent();
-        if (list is null)
+        if (found.Count == 0)
         {
             sb.Append(CultureInfo.InvariantCulture, $"None of the {scanned} members scanned");
             if (after is { } start)
@@ -104,7 +102,7 @@ internal static class RoleMembers
         }
         else
         {
-            sb.Append(list);
+            MemberText.AppendList(sb, $"members with the role {label}", found);
         }
 
         sb.Append(CultureInfo.InvariantCulture, $"\n{total} members have this role in total.");
@@ -118,5 +116,25 @@ internal static class RoleMembers
         }
 
         return StringBuilders.ToStringAndReturn(sb);
+    }
+
+    /// <summary>The name of one of the server's roles.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="role">ID of the role.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The name.</returns>
+    private static async Task<string> NameAsync(RestClient rest, ulong guild, ulong role, CancellationToken cancellationToken)
+    {
+        var roles = await rest.GetGuildRolesAsync(guild, cancellationToken: cancellationToken);
+        for (var i = 0; i < roles.Count; i++)
+        {
+            if (roles[i].Id == role)
+            {
+                return roles[i].Name;
+            }
+        }
+
+        throw new McpException($"Role {role} was not found in server {guild}.");
     }
 }

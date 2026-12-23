@@ -17,6 +17,13 @@ internal static class MemberText
     public static string List(string header, IReadOnlyList<GuildUser> members)
         => ListText.Build(header, members.Count, members, static (sb, member) => Summarize(sb, member));
 
+    /// <summary>Adds a list of members, one line each, to a builder.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="header">What the lines are, for the first line.</param>
+    /// <param name="members">The members.</param>
+    public static void AppendList(StringBuilder sb, string header, IReadOnlyList<GuildUser> members)
+        => ListText.Append(sb, header, members.Count, members, static (builder, member) => Summarize(builder, member));
+
     /// <summary>Adds the detailed description of a member: names, joined date, timeout and role IDs.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="member">The member.</param>
