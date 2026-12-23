@@ -70,4 +70,27 @@ public class HealthCheckTests
         Assert.Equal(2, await HealthCheck.RunAsync(CommandLineSettings.Parse(["--transport", "carrier-pigeon"]), NoEnv, error));
         Assert.Contains("Unknown transport", error.ToString(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("a-secret-token-of-some-length")]
+    [InlineData("http://user:a-secret-token-of-some-length@[")]
+    public async Task A_listen_address_that_could_hold_a_token_is_not_repeated(string url)
+    {
+        using var error = new StringWriter();
+
+        Assert.Equal(2, await HealthCheck.RunAsync(CommandLineSettings.Parse(["--url", url]), NoEnv, error));
+        Assert.Contains("is not a valid listen address", error.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("a-secret-token", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("nowhere")]
+    [InlineData("http://127.0.0.1:999999999")]
+    public async Task A_mistyped_listen_address_is_repeated(string url)
+    {
+        using var error = new StringWriter();
+
+        Assert.Equal(2, await HealthCheck.RunAsync(CommandLineSettings.Parse(["--url", url]), NoEnv, error));
+        Assert.Contains($"'{url}' is not a valid listen address", error.ToString(), StringComparison.Ordinal);
+    }
 }

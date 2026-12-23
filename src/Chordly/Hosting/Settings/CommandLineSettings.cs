@@ -2,9 +2,6 @@ using System.Collections.Frozen;
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Parsing;
-using Chordly.Access;
-using Chordly.Hosting.Http;
-using Chordly.Hosting.Setup;
 using Chordly.Invites;
 
 namespace Chordly.Hosting.Settings;
@@ -24,6 +21,12 @@ namespace Chordly.Hosting.Settings;
 /// </remarks>
 internal sealed class CommandLineSettings
 {
+    public const string DoctorOption = "--doctor";
+    public const string ClientConfigOption = "--client-config";
+    public const string PrintInviteOption = "--print-invite";
+    public const string HealthCheckOption = "--healthcheck";
+    public const string PrintToolPermissionsOption = "--print-tool-permissions";
+    public const string ShowVersionOption = "--version";
     public const string TransportOption = "--transport";
     public const string UrlOption = "--url";
     public const string NoStartupCheckOption = "--no-startup-check";
@@ -76,20 +79,20 @@ internal sealed class CommandLineSettings
     /// <summary>The options that run a command or choose how to launch. A null value name marks a switch.</summary>
     private static readonly (string Name, string? Value, string Help)[] s_commandTable =
     [
-        (DoctorCommand.Flag, null, "Check the setup, change nothing, then exit."),
-        (ClientConfigCommand.Flag, "client", "Print settings for claude-code, claude-desktop, cursor or codex, then exit."),
-        (InviteCommand.Flag, null, "Print a least-privilege invite link, then exit."),
-        (ApplicationIdOption, "id", $"With {InviteCommand.Flag}: the application ID, if there is no token."),
-        (GuildOption, "id", $"With {InviteCommand.Flag}: the server to invite the bot to."),
-        (GroupsOption, "names", $"With {InviteCommand.Flag}: the tool groups, comma-separated."),
-        (IncludeOptionalOption, null, $"With {InviteCommand.Flag}: add the permissions only some tools use."),
-        (CommandsOption, null, $"With {InviteCommand.Flag}: add the applications.commands scope."),
+        (DoctorOption, null, "Check the setup, change nothing, then exit."),
+        (ClientConfigOption, "client", "Print settings for claude-code, claude-desktop, cursor or codex, then exit."),
+        (PrintInviteOption, null, "Print a least-privilege invite link, then exit."),
+        (ApplicationIdOption, "id", $"With {PrintInviteOption}: the application ID, if there is no token."),
+        (GuildOption, "id", $"With {PrintInviteOption}: the server to invite the bot to."),
+        (GroupsOption, "names", $"With {PrintInviteOption}: the tool groups, comma-separated."),
+        (IncludeOptionalOption, null, $"With {PrintInviteOption}: add the permissions only some tools use."),
+        (CommandsOption, null, $"With {PrintInviteOption}: add the applications.commands scope."),
         (TransportOption, "stdio|http", "How clients connect. The default is stdio."),
         (UrlOption, "url", "Where the HTTP server listens."),
         (NoStartupCheckOption, null, "Start without checking the token with Discord."),
-        (HealthCheck.Flag, null, "Ask a running HTTP server whether it is healthy, then exit."),
-        (PermissionDump.Flag, null, "Print each tool's permissions as JSON, then exit."),
-        (BuildInfo.Flag, null, "Print the version, then exit."),
+        (HealthCheckOption, null, "Ask a running HTTP server whether it is healthy, then exit."),
+        (PrintToolPermissionsOption, null, "Print each tool's permissions as JSON, then exit."),
+        (ShowVersionOption, null, "Print the version, then exit."),
     ];
 
     /// <summary>The names of the command options (a test checks this against the source).</summary>

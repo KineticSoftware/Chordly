@@ -249,6 +249,24 @@ public class ProgramTests
         Assert.Contains("Unknown transport", transportError, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("--transport")]
+    [InlineData("--url", "--healthcheck", "--url")]
+    [InlineData("--tool-groups", "--tool-groups")]
+    [InlineData("--print-invite", "--application-id", "123456789012345678", "--groups")]
+    [InlineData("--discord-token-file")]
+    [InlineData("--client-config", "codex", "--discord-token-file")]
+    [InlineData("--doctor", "--discord-token-file")]
+    public async Task A_token_given_to_the_wrong_option_is_never_printed(params string[] before)
+    {
+        const string token = "not-a-real-token.but-long.enough-to-be-one";
+
+        var (exit, output, error) = await RunAsync([.. before, token]);
+
+        Assert.NotEqual(0, exit);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_http_server_open_to_the_network_without_a_token_refuses_to_start()
     {

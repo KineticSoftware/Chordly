@@ -14,8 +14,6 @@ namespace Chordly.Hosting.Setup;
 /// </summary>
 internal static class DoctorCommand
 {
-    public const string Flag = "--doctor";
-
     /// <summary>Checks the setup and writes what was found.</summary>
     /// <param name="commandLine">The command line.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>

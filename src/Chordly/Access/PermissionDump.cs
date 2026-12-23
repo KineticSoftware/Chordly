@@ -8,8 +8,6 @@ namespace Chordly.Access;
 /// </summary>
 internal static class PermissionDump
 {
-    public const string Flag = "--print-tool-permissions";
-
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true };
 
     /// <summary>Writes every tool with the permissions it needs as JSON.</summary>

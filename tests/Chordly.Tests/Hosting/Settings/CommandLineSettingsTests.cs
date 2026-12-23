@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
@@ -370,16 +371,18 @@ public partial class CommandLineSettingsTests
     }
 
     [Fact]
-    public void Every_command_line_flag_the_source_reads_is_listed_as_a_command()
+    public void Every_option_name_is_declared_once_and_listed_as_a_command()
     {
         var self = RepoRoot.File("src", "Chordly", "Hosting", "Settings", "CommandLineSettings.cs");
-        var used = Directory.EnumerateFiles(RepoRoot.File("src", "Chordly"), "*.cs", SearchOption.AllDirectories)
+        var elsewhere = Directory.EnumerateFiles(RepoRoot.File("src", "Chordly"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Equals(self, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(f => FlagLiteral().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
-            .ToHashSet(StringComparer.Ordinal);
+            .SelectMany(f => FlagLiteral().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value));
+        var declared = typeof(CommandLineSettings).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral)
+            .Select(f => (string)f.GetRawConstantValue()!);
 
-        Assert.NotEmpty(used);
-        Assert.All(used, flag => Assert.True(CommandLineSettings.Commands.Contains(flag), $"{flag} is read by the source but is not in CommandLineSettings.Commands."));
+        Assert.Empty(elsewhere);
+        Assert.Equal(declared.Order(StringComparer.Ordinal), CommandLineSettings.Commands.Order(StringComparer.Ordinal));
     }
 
     [Fact]

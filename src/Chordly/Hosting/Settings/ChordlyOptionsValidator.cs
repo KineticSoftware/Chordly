@@ -45,7 +45,7 @@ internal sealed class ChordlyOptionsValidator : IValidateOptions<ChordlyOptions>
 
         if (ToolFilter.UnknownGroup(options.Tools.Groups) is { } unknownGroup)
         {
-            return ValidateOptionsResult.Fail($"CHORDLY_TOOL_GROUPS has an unknown group '{unknownGroup}'. Known groups: {string.Join(", ", ToolFilter.KnownGroups)}.");
+            return ValidateOptionsResult.Fail($"CHORDLY_TOOL_GROUPS has an unknown group {SettingText.Quoted(unknownGroup)}. Known groups: {string.Join(", ", ToolFilter.KnownGroups)}.");
         }
 
         if (options.Presence.HoldSeconds is < 0 or > PresenceOptions.MaxHoldSeconds)

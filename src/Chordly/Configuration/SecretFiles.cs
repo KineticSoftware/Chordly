@@ -4,7 +4,7 @@ namespace Chordly.Configuration;
 /// Secrets (the bot token and the HTTP bearer token) may come from a file instead of the environment: <c>CHORDLY_DISCORD_TOKEN_FILE</c> and
 /// <c>CHORDLY_HTTP_TOKEN_FILE</c>. Docker and Kubernetes mount secrets as files (<c>/run/secrets/...</c>), which keeps them out of
 /// <c>docker inspect</c> and out of the process environment. Set either the variable or its <c>_FILE</c> twin, not both.
-/// A problem message names the variable and the path but never the file's contents.
+/// A problem message names the variable and, unless it could be a token, the path. It never has the file's contents.
 /// </summary>
 internal static class SecretFiles
 {
@@ -37,6 +37,20 @@ internal static class SecretFiles
         return null;
     }
 
+    /// <summary>
+    /// Whether the path of a token file may be repeated. A token put where its file belongs is long, and is neither a whole
+    /// path nor a file that is here.
+    /// </summary>
+    /// <param name="path">The path as given.</param>
+    /// <returns>True when it cannot be a token.</returns>
+    internal static bool CanShow(string path) => path.Length < SettingText.ShortestSecret || Path.IsPathRooted(path) || File.Exists(path);
+
+    /// <summary>The problem with a token file whose path is not repeated.</summary>
+    /// <param name="variable">The secret's environment variable name.</param>
+    /// <returns>The message.</returns>
+    internal static string Hidden(string variable)
+        => $"{variable}{Suffix} points to a file that cannot be read (the path is not shown, in case it is a token). To give the token itself, use {variable}.";
+
     /// <summary>Reads one setting from the variable or from its file, refusing both set at once, and an unreadable or empty file.</summary>
     /// <param name="variable">The setting's environment variable name.</param>
     /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
@@ -63,7 +77,7 @@ internal static class SecretFiles
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}");
+            return (null, CanShow(path) ? $"{fileVariable} points to '{path}', which cannot be read: {ex.Message}" : Hidden(variable));
         }
 
         return SettingText.Clean(content) is { } secret

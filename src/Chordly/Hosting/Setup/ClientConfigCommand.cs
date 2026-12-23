@@ -16,8 +16,6 @@ namespace Chordly.Hosting.Setup;
 /// </summary>
 internal static class ClientConfigCommand
 {
-    public const string Flag = "--client-config";
-
     private const string BotTokenPlaceholder = "YOUR_BOT_TOKEN";
 
     private const string HttpTokenPlaceholder = "YOUR_HTTP_TOKEN";
@@ -53,10 +51,10 @@ internal static class ClientConfigCommand
             return 2;
         }
 
-        var client = commandLine.Values(Flag) is [.., var named] ? named : null;
+        var client = commandLine.Values(CommandLineSettings.ClientConfigOption) is [.., var named] ? named : null;
         if (client is not ("claude-code" or "claude-desktop" or "cursor" or "codex"))
         {
-            error.WriteLine($"ERROR: {Flag} needs a client: {Clients}.");
+            error.WriteLine($"ERROR: {CommandLineSettings.ClientConfigOption} needs a client: {Clients}.");
             return 2;
         }
 
@@ -78,6 +76,13 @@ internal static class ClientConfigCommand
             var guarded = SettingText.Clean(settings("CHORDLY_HTTP_TOKEN")) is not null || SettingText.Clean(settings("CHORDLY_HTTP_TOKEN_FILE")) is not null
                 || SettingText.Clean(host["Discord:Http:Token"]) is not null;
             return Http(launch, guarded, output, error, windows);
+        }
+
+        // The path is printed without the file being opened, so a token put there by mistake would be printed with it.
+        if (SettingText.Clean(settings("CHORDLY_DISCORD_TOKEN_FILE")) is { } tokenFile && !SecretFiles.CanShow(tokenFile))
+        {
+            error.WriteLine($"ERROR: {SecretFiles.Hidden("CHORDLY_DISCORD_TOKEN")}");
+            return 2;
         }
 
         var environment = Variables(settings);

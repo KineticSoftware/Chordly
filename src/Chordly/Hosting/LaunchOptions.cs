@@ -1,3 +1,4 @@
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 
 namespace Chordly.Hosting;
@@ -32,7 +33,7 @@ internal sealed record LaunchOptions(TransportKind Transport, string HttpUrl, bo
             null or "" or "stdio" => TransportKind.Stdio,
             "http" => TransportKind.Http,
             var other => throw new ArgumentException(
-                $"Unknown transport '{other}'. Use 'stdio' (default) or 'http'."),
+                $"Unknown transport {SettingText.Quoted(other)}. Use 'stdio' (default) or 'http'."),
         };
 
         return new LaunchOptions(kind, string.IsNullOrWhiteSpace(url) ? DefaultHttpUrl : url.Trim(), commandLine.Has(CommandLineSettings.NoStartupCheckOption));

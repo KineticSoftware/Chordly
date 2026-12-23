@@ -21,13 +21,13 @@ if (commandLine.HelpRequested)
 }
 
 // These two answer even next to an option that is wrong.
-if (commandLine.Has(BuildInfo.Flag))
+if (commandLine.Has(CommandLineSettings.ShowVersionOption))
 {
     Console.Out.WriteLine(BuildInfo.Text);
     return 0;
 }
 
-if (commandLine.Has(PermissionDump.Flag))
+if (commandLine.Has(CommandLineSettings.PrintToolPermissionsOption))
 {
     return PermissionDump.Run(Console.Out);
 }
@@ -43,31 +43,31 @@ var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 // What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
 var hostArgs = commandLine.HostArguments;
 
-if (commandLine.Has(HealthCheck.Flag))
+if (commandLine.Has(CommandLineSettings.HealthCheckOption))
 {
     return await HealthCheck.RunAsync(commandLine, settings, Console.Error);
 }
 
-if (commandLine.Has(InviteCommand.Flag))
+if (commandLine.Has(CommandLineSettings.PrintInviteOption))
 {
     return InviteCommand.Run(commandLine.InviteRequest(), settings, Console.Out, Console.Error);
 }
 
 // The two commands below print names and values as they are, so they write UTF-8: a code page would turn an emoji into "??".
-if (commandLine.Has(ClientConfigCommand.Flag) || commandLine.Has(DoctorCommand.Flag))
+if (commandLine.Has(CommandLineSettings.ClientConfigOption) || commandLine.Has(CommandLineSettings.DoctorOption))
 {
     Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 }
 
 // Before the secret files are read: the settings are printed without ever seeing a token.
-if (commandLine.Has(ClientConfigCommand.Flag))
+if (commandLine.Has(CommandLineSettings.ClientConfigOption))
 {
     // Read the way the host reads them.
     var host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
     return ClientConfigCommand.Run(commandLine, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
 }
 
-if (commandLine.Has(DoctorCommand.Flag))
+if (commandLine.Has(CommandLineSettings.DoctorOption))
 {
     return await DoctorCommand.RunAsync(commandLine, settings, Console.Out, CancellationToken.None);
 }

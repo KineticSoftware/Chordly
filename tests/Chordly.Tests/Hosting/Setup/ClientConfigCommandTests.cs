@@ -116,17 +116,27 @@ public class ClientConfigCommandTests
     {
         var (exit, output, error) = Run(
             ["--client-config", "cursor"],
-            settings: [("CHORDLY_DISCORD_TOKEN_FILE", "no-such-token-file"), ("CHORDLY_PERSONA_FILE", "voice.md"), ("CHORDLY_BOT_AVATAR_PATH", "face.png"), ("CHORDLY_DATA_DIR", "state")]);
+            settings: [("CHORDLY_DISCORD_TOKEN_FILE", "token.txt"), ("CHORDLY_PERSONA_FILE", "voice.md"), ("CHORDLY_BOT_AVATAR_PATH", "face.png"), ("CHORDLY_DATA_DIR", "state")]);
 
         Assert.Equal(0, exit);
         using var json = JsonDocument.Parse(output);
         var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
-        Assert.Equal(Path.GetFullPath("no-such-token-file"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
+        Assert.Equal(Path.GetFullPath("token.txt"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
         Assert.Equal(Path.GetFullPath("voice.md"), environment.GetProperty("CHORDLY_PERSONA_FILE").GetString());
         Assert.Equal(Path.GetFullPath("face.png"), environment.GetProperty("CHORDLY_BOT_AVATAR_PATH").GetString());
         Assert.Equal(Path.GetFullPath("state"), environment.GetProperty("CHORDLY_DATA_DIR").GetString());
         Assert.False(environment.TryGetProperty("CHORDLY_DISCORD_TOKEN", out _));
         Assert.DoesNotContain("YOUR_BOT_TOKEN", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_token_given_where_its_file_belongs_is_not_printed()
+    {
+        var (exit, output, error) = Run(["--client-config", "cursor"], settings: [("CHORDLY_DISCORD_TOKEN_FILE", FakeDiscordHandler.Token)]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("the path is not shown", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -12,7 +12,7 @@ namespace Chordly.Hosting.Http;
 /// </summary>
 internal sealed class HttpGuard
 {
-    public const int MinimumTokenLength = 16;
+    public const int MinimumTokenLength = SettingText.ShortestSecret;
 
     private static readonly string[] s_loopbackHosts = ["localhost", "127.0.0.1", "[::1]", "::1"];
 

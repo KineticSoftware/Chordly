@@ -1,3 +1,4 @@
+using Chordly.Configuration;
 using Chordly.Hosting.Settings;
 
 namespace Chordly.Hosting.Http;
@@ -9,8 +10,6 @@ namespace Chordly.Hosting.Http;
 /// </summary>
 internal static class HealthCheck
 {
-    public const string Flag = "--healthcheck";
-
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(5);
 
     /// <summary>The <c>/healthz</c> address to ask: the first listen address, with a wildcard host replaced by the loopback address.</summary>
@@ -26,8 +25,14 @@ internal static class HealthCheck
 
         return Uri.TryCreate(first.TrimEnd('/') + "/healthz", UriKind.Absolute, out var target)
             ? target
-            : throw new ArgumentException($"'{urls}' is not a valid listen address.");
+            : throw new ArgumentException($"{Shown(urls)} is not a valid listen address.");
     }
+
+    /// <summary>The listen address for an error message. One with a scheme and no user name is an address, not a token.</summary>
+    /// <param name="urls">The listen addresses as given.</param>
+    /// <returns>The text in quotes, or a note that it is not shown.</returns>
+    private static string Shown(string urls)
+        => urls.Contains("://", StringComparison.Ordinal) && !urls.Contains('@', StringComparison.Ordinal) ? $"'{urls}'" : SettingText.Quoted(urls);
 
     /// <summary>Returns 0 when the server answers healthy, 1 when it does not, and 2 for bad arguments.</summary>
     /// <param name="commandLine">The command line.</param>

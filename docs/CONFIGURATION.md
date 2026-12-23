@@ -25,7 +25,7 @@ The value follows the option or is attached with `=`, as in `--persona-file=pers
 claude mcp add discord -- dnx Chordly --yes --discord-token-file C:\secrets\bot-token --persona-file C:\voices\persona.md
 ```
 
-An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off. An argument that belongs to no option is refused too. The message never repeats a value, in case it is a secret.
+An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off. An argument that belongs to no option is refused too. The message never repeats a value, in case it is a secret. Errors about an unknown transport, tool group or listen address repeat what you typed only when it is too short to be a token, or is plainly an address.
 
 `--help` lists every option.
 
@@ -46,7 +46,7 @@ The rules:
 
 - Set a variable or its `_FILE` twin, not both.
 - A trailing newline and surrounding quotes in the file are ignored.
-- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents.
+- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents. A path is left out when it could be a token typed in the wrong place: 16 characters or more, not a full path, and not a file that is there. `--client-config` refuses such a path too, because it would print it.
 - The file is read once, when the server starts. Restart the server after you change a token.
 
 Docker and Kubernetes secrets are files in `/run/secrets`, and the compose file uses them. See [CONTAINER.md](CONTAINER.md).

@@ -3,9 +3,6 @@ namespace Chordly.Hosting;
 /// <summary>The version and commit this build was made from, taken at compile time from <c>ThisAssembly</c>: nothing is read or built per call.</summary>
 internal static class BuildInfo
 {
-    /// <summary>The command-line flag that prints the version and exits.</summary>
-    public const string Flag = "--version";
-
     /// <summary>The version, for example <c>0.1.0</c> (the informational version without the commit that follows the plus sign).</summary>
     public static readonly string Version = VersionOf(ThisAssembly.Info.InformationalVersion);
 

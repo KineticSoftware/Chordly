@@ -11,8 +11,6 @@ namespace Chordly.Invites;
 /// </summary>
 internal static class InviteCommand
 {
-    public const string Flag = "--print-invite";
-
     /// <summary>What the command line asks of the link.</summary>
     /// <param name="ApplicationId">The application ID, or null to read it from the token.</param>
     /// <param name="GuildId">The server to invite the bot to, or null.</param>
@@ -58,7 +56,7 @@ internal static class InviteCommand
         var known = PermissionCatalog.All.Select(t => t.Group).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (groups.FirstOrDefault(g => !known.Contains(g, StringComparer.OrdinalIgnoreCase)) is { } unknown)
         {
-            error.WriteLine($"ERROR: unknown group '{unknown}'. Known groups: {string.Join(", ", known)}.");
+            error.WriteLine($"ERROR: unknown group {SettingText.Quoted(unknown)}. Known groups: {string.Join(", ", known)}.");
             return 2;
         }
 

@@ -60,6 +60,37 @@ public class SecretFilesTests
     }
 
     [Theory]
+    [InlineData("CHORDLY_DISCORD_TOKEN")]
+    [InlineData("CHORDLY_HTTP_TOKEN")]
+    public void A_token_given_where_its_file_belongs_is_not_repeated(string variable)
+    {
+        var problem = SecretFiles.Problem(Env((variable + "_FILE", Secret)), Files());
+
+        Assert.Contains(variable + "_FILE points to a file that cannot be read (the path is not shown", problem, StringComparison.Ordinal);
+        Assert.Contains("use " + variable + ".", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_path_is_shown_when_it_is_short_whole_or_a_file_that_is_here()
+    {
+        Assert.True(SecretFiles.CanShow("token.txt"));
+        Assert.True(SecretFiles.CanShow(Path.Combine(Path.GetTempPath(), "no-such-long-file-name")));
+        Assert.False(SecretFiles.CanShow("a-long-name-that-is-not-here"));
+
+        var here = "chordly-secret-" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(here, string.Empty);
+        try
+        {
+            Assert.Contains($"'{here}', which is empty", SecretFiles.Problem(Env(("CHORDLY_DISCORD_TOKEN_FILE", here))), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(here);
+        }
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("  \r\n")]
     public void An_empty_file_is_an_error(string content)
