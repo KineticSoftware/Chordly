@@ -38,6 +38,17 @@ internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong
         return new MessageRoute(channel, user, hasWebhook ? WebhookUrl.Parse(webhookUrl) : null);
     }
 
+    /// <summary>The thread a webhook message is in. Only a webhook message needs one; a channel or thread ID already says where the message is.</summary>
+    /// <param name="threadId">The thread ID the tool was given, or null.</param>
+    /// <returns>The thread, or null when none was given.</returns>
+    public ulong? WebhookThread(string? threadId)
+    {
+        var thread = SnowflakeParser.Optional(threadId, nameof(threadId));
+        return thread is not null && Webhook is null
+            ? throw new McpException("threadId only goes with webhookUrl. For a channel or a direct message, give the thread's own ID as channelId.")
+            : thread;
+    }
+
     /// <summary>The channel ID, opening the direct-message channel first when a user was given. Not valid for a webhook route.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

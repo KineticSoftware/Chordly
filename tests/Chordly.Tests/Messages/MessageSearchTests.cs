@@ -117,4 +117,25 @@ public class MessageSearchTests
         Assert.False(Parse(new MessageSearchArguments { AuthorId = "11" }).HasOtherFilters);
         Assert.True(Parse(new MessageSearchArguments { Offset = 25 }).HasOtherFilters);
     }
+
+    [Fact]
+    public void A_channel_scan_takes_text_and_no_filters()
+    {
+        var plain = MessageSearch.Parse(new MessageSearchArguments { SearchText = "a" });
+        var filtered = MessageSearch.Parse(new MessageSearchArguments { SearchText = "a", Offset = 1 });
+
+        Assert.Equal("a", plain.RequireScannable("a"));
+        Assert.Contains("server-wide search", Assert.Throws<McpException>(() => filtered.RequireScannable("a")).Message, StringComparison.Ordinal);
+        Assert.StartsWith("searchText", Assert.Throws<McpException>(() => filtered.RequireScannable(" ")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_server_wide_search_needs_something_to_look_for_within_discords_limit()
+    {
+        static MessageSearch Search(string? text) => MessageSearch.Parse(new MessageSearchArguments { SearchText = text });
+
+        Assert.Null(Record.Exception(() => Search(new string('a', 1024)).RequireSearchable()));
+        Assert.StartsWith("Give searchText", Assert.Throws<McpException>(() => Search(null).RequireSearchable()).Message, StringComparison.Ordinal);
+        Assert.Contains("at most 1024", Assert.Throws<McpException>(() => Search(new string('a', 1025)).RequireSearchable()).Message, StringComparison.Ordinal);
+    }
 }
