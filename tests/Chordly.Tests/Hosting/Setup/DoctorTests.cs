@@ -33,17 +33,23 @@ public class DoctorTests
 
     /// <summary>One server: the bot's role holds <paramref name="permissions"/>; roles above it are listed by name.</summary>
     private static FakeDiscordHandler Server(
-        FakeDiscordHandler discord, ulong id, string name, ulong permissions, string[]? above = null, bool hasRole = true)
+        FakeDiscordHandler discord, ulong id, string name, ulong permissions, string[]? above = null, bool hasRole = true, bool managed = true, DateTimeOffset? timedOutUntil = null)
     {
-        List<string> roles = [FakeDiscordHandler.RoleJson(id, "@everyone", position: 0), FakeDiscordHandler.RoleJson(BotRole, "Chordly", position: 2, permissions: permissions)];
+        List<string> roles = [FakeDiscordHandler.RoleJson(id, "@everyone", position: 0), FakeDiscordHandler.RoleJson(BotRole, "Chordly", position: 2, permissions: permissions, managed: managed)];
         for (var i = 0; i < (above?.Length ?? 0); i++)
         {
             roles.Add(FakeDiscordHandler.RoleJson(Above + (ulong)i, above![i], position: 10 + i));
         }
 
+        var member = FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "chordly", bot: true, roles: hasRole ? $"\"{BotRole}\"" : string.Empty);
+        if (timedOutUntil is { } until)
+        {
+            member = member.Replace("\"roles\"", $"\"communication_disabled_until\":\"{until:o}\",\"roles\"", StringComparison.Ordinal);
+        }
+
         return discord
             .On(HttpMethod.Get, $"/guilds/{id}", $$"""{"id":"{{id}}","name":"{{name}}","roles":[{{string.Join(',', roles)}}],"emojis":[],"stickers":[],"features":[]}""")
-            .On(HttpMethod.Get, $"/guilds/{id}/members/{FakeDiscordHandler.BotId}", FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "chordly", bot: true, roles: hasRole ? $"\"{BotRole}\"" : string.Empty));
+            .On(HttpMethod.Get, $"/guilds/{id}/members/{FakeDiscordHandler.BotId}", member);
     }
 
     private static async Task<(int Exit, string Report)> RunAsync(FakeDiscordHandler discord, Action<ChordlyOptions>? configure = null)
@@ -144,6 +150,8 @@ public class DoctorTests
 
         Assert.Equal(1, exit);
         Assert.Contains("PROBLEM  Servers: the bot is in none.", report, StringComparison.Ordinal);
+        Assert.Contains($"oauth2/authorize?client_id={FakeDiscordHandler.BotId}&scope=bot&permissions=", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("guild_id=", report, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -208,8 +216,133 @@ public class DoctorTests
         Assert.Contains(" more.", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Permission missing: View Channels", report, StringComparison.Ordinal);
         Assert.DoesNotContain("Permission missing: Administrator", report, StringComparison.Ordinal);
-        Assert.Contains("--print-invite", report, StringComparison.Ordinal);
         Assert.Contains("Some uses of some tools also need: ", report, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_link_asks_for_what_the_offered_tools_need_and_keeps_what_the_bots_own_role_holds(bool managed)
+    {
+        var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", (ulong)(Permissions.ViewChannel | Permissions.ManageNicknames), managed: managed);
+
+        var (_, report) = await RunAsync(discord, o =>
+        {
+            o.Tools.Groups = "Messages";
+            o.Tools.ReadOnly = true;
+            o.Commands.Enabled = true;
+        });
+
+        // Read-only message tools need no more than viewing and history; the role's own extra is kept, another role's is not asked for.
+        var expected = Permissions.ViewChannel | Permissions.ReadMessageHistory | (managed ? Permissions.ManageNicknames : 0);
+        Assert.Contains(
+            $"client_id={FakeDiscordHandler.BotId}&scope=bot%20applications.commands&permissions={(ulong)expected}&guild_id={Home}&disable_guild_select=true",
+            report,
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, (ulong)Permissions.ViewChannel, true)]
+    [InlineData(-1, (ulong)Permissions.ViewChannel, false)]
+    [InlineData(1, (ulong)Permissions.Administrator, false)]
+    public async Task A_bot_that_is_timed_out_is_a_problem(int days, ulong permissions, bool reported)
+    {
+        var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", permissions, timedOutUntil: DateTimeOffset.UtcNow.AddDays(days));
+
+        var (_, report) = await RunAsync(discord);
+
+        Assert.Equal(reported, report.Contains("PROBLEM  The bot is timed out until ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_default_server_is_looked_into_however_far_down_the_list_it_is()
+    {
+        var guilds = Enumerable.Range(0, Doctor.MaxServers + 2).Select(i => (Id: Home + (ulong)i, Name: $"s{i}")).ToArray();
+        var discord = Discord(guilds: guilds);
+        foreach (var (id, name) in guilds)
+        {
+            Server(discord, id, name, s_everything);
+        }
+
+        var last = guilds[^1];
+        var (_, report) = await RunAsync(discord, o =>
+        {
+            o.AllowedGuildIds = string.Join(',', guilds.Select(g => g.Id));
+            o.DefaultGuildId = last.Id.ToString();
+        });
+
+        Assert.Contains($"Server '{last.Name}'", report, StringComparison.Ordinal);
+        Assert.Contains("make it the default server", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_default_server_past_the_first_page_of_servers_is_found()
+    {
+        static string Page(ulong first, int count) => "[" + string.Join(',', Enumerable.Range(0, count).Select(i => "{\"id\":\"" + (first + (ulong)i) + "\",\"name\":\"s\"}")) + "]";
+        var far = Home + 200;
+        var discord = Server(Discord(), far, "Far", s_everything)
+            .On(HttpMethod.Get, "/users/@me/guilds", request => (HttpStatusCode.OK, request.PathAndQuery.Contains("after=", StringComparison.Ordinal) ? Page(far, 1) : Page(Home, 200)));
+
+        var (exit, report) = await RunAsync(discord, o => o.DefaultGuildId = far.ToString());
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Servers: the bot is in 201.", report, StringComparison.Ordinal);
+        Assert.Contains("Server 's'", report, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, 2)]
+    [InlineData(false, 0)]
+    public async Task Pictures_the_server_would_set_at_start_up_are_loaded(bool applied, int problems)
+    {
+        var text = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(text, "not a picture", TestContext.Current.CancellationToken);
+            var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", s_everything);
+
+            var (exit, report) = await RunAsync(discord, o =>
+            {
+                o.DefaultGuildId = Home.ToString();
+                o.Identity.ApplyOnStartup = applied;
+                o.Identity.AvatarPath = Path.Combine(Path.GetTempPath(), "no-such-picture-" + Guid.NewGuid().ToString("N"));
+                o.Identity.BannerPath = text;
+            });
+
+            Assert.Equal(problems == 0 ? 0 : 1, exit);
+            Assert.Contains($"{problems} problem(s)", report, StringComparison.Ordinal);
+            Assert.Equal(applied, report.Contains("PROBLEM  Bot picture (CHORDLY_BOT_AVATAR_PATH): ", StringComparison.Ordinal));
+            Assert.Equal(applied, report.Contains("PROBLEM  Bot picture (CHORDLY_BOT_BANNER_PATH): ", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(text);
+        }
+    }
+
+    [Fact]
+    public async Task A_picture_that_loads_is_fine()
+    {
+        var picture = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllBytesAsync(picture, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0], TestContext.Current.CancellationToken);
+            var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", s_everything);
+
+            var (exit, report) = await RunAsync(discord, o =>
+            {
+                o.DefaultGuildId = Home.ToString();
+                o.Identity.ApplyOnStartup = true;
+                o.Identity.AvatarPath = picture;
+            });
+
+            Assert.Equal(0, exit);
+            Assert.DoesNotContain("Bot picture", report, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(picture);
+        }
     }
 
     [Fact]
@@ -251,13 +384,24 @@ public class DoctorTests
     }
 
     [Fact]
-    public async Task A_bot_with_no_role_is_a_warning()
+    public async Task A_bot_with_no_role_is_a_problem()
     {
         var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", s_everything, hasRole: false);
 
-        var (_, report) = await RunAsync(discord);
+        var (exit, report) = await RunAsync(discord);
 
-        Assert.Contains("warning  Role position: the bot has no role of its own", report, StringComparison.Ordinal);
+        Assert.Equal(1, exit);
+        Assert.Contains("PROBLEM  Role position: the bot has no role of its own", report, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Role_position_does_not_matter_when_nothing_offered_changes_anything()
+    {
+        var discord = Server(Discord(guilds: (Home, "Home")), Home, "Home", s_everything, hasRole: false);
+
+        var (_, report) = await RunAsync(discord, o => o.Tools.ReadOnly = true);
+
+        Assert.DoesNotContain("Role position", report, StringComparison.Ordinal);
     }
 
     [Fact]

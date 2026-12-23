@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Chordly.Hosting.Setup;
 using Chordly.Tests.Support;
+using Microsoft.Extensions.Configuration;
 
 namespace Chordly.Tests.Hosting.Setup;
 
@@ -10,11 +11,18 @@ public class ClientConfigCommandTests
     private const string HttpToken = "http-secret-0123456789012345678901234567890";
 
     private static (int Exit, string Output, string Error) Run(string[] args, bool windows = true, params (string Name, string Value)[] settings)
+        => Run(args, [], windows, settings);
+
+    private static (int Exit, string Output, string Error) Run(
+        string[] args, (string Key, string Value)[] hostSettings, bool windows = true, params (string Name, string Value)[] settings)
     {
+        var host = new ConfigurationBuilder()
+            .AddInMemoryCollection(hostSettings.Select(s => KeyValuePair.Create($"Discord:{s.Key}", (string?)s.Value)))
+            .Build();
         using StringWriter output = new(), error = new();
         var values = settings.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
 
-        var exit = ClientConfigCommand.Run(args, name => values.GetValueOrDefault(name), output, error, windows);
+        var exit = ClientConfigCommand.Run(args, name => values.GetValueOrDefault(name), host, output, error, windows);
 
         return (exit, output.ToString().ReplaceLineEndings("\n"), error.ToString());
     }
@@ -43,6 +51,19 @@ public class ClientConfigCommandTests
         Assert.DoesNotContain(HttpToken, output + error, StringComparison.Ordinal);
         Assert.DoesNotContain("CHORDLY_HTTP_TOKEN", output, StringComparison.Ordinal);
         Assert.Contains("never printed", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Token")]
+    [InlineData("Token:Backup")]
+    [InlineData("Http:Token:Old")]
+    [InlineData("BotToken")]
+    public void No_setting_named_for_a_token_is_carried(string key)
+    {
+        var (exit, output, error) = Run(["--client-config", "codex"], [(key, "not-to-be-printed")]);
+
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("not-to-be-printed", output + error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -113,6 +134,73 @@ public class ClientConfigCommandTests
         Assert.Equal(Path.GetFullPath("state"), environment.GetProperty("CHORDLY_DATA_DIR").GetString());
         Assert.False(environment.TryGetProperty("CHORDLY_DISCORD_TOKEN", out _));
         Assert.DoesNotContain("YOUR_BOT_TOKEN", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Settings_in_the_hosts_own_form_come_along_without_tokens()
+    {
+        var (exit, output, error) = Run(
+            ["--client-config", "cursor"],
+            [("Tools:ReadOnly", "true"), ("Token", FakeDiscordHandler.Token), ("Http:Token", HttpToken), ("Http:ToolsPage", "false"), ("Persona:File", "voice.md")]);
+
+        Assert.Equal(0, exit);
+        using var json = JsonDocument.Parse(output);
+        var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
+        Assert.Equal(
+            ["CHORDLY_DISCORD_TOKEN", "Discord__Persona__File", "Discord__Tools__ReadOnly"],
+            environment.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(Path.GetFullPath("voice.md"), environment.GetProperty("Discord__Persona__File").GetString());
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
+        Assert.DoesNotContain(HttpToken, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("CHORDLY_READONLY", "yes")]
+    [InlineData("CHORDLY_PRESENCE_HOLD_SECONDS", "soon")]
+    public void A_value_of_the_wrong_kind_prints_nothing_to_paste(string name, string value)
+    {
+        var (exit, output, error) = Run(["--client-config", "codex"], settings: [(name, value)]);
+        var (hostExit, hostOutput, _) = Run(["--client-config", "codex"], [("Tools:ReadOnly", "yes")]);
+
+        Assert.Equal(2, exit);
+        Assert.Equal(2, hostExit);
+        Assert.Empty(output + hostOutput);
+        Assert.Contains("ERROR: Failed to convert configuration value", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_folder_is_written_without_a_separator_at_its_end()
+    {
+        var folder = "state" + Path.DirectorySeparatorChar;
+
+        var (_, output, _) = Run(["--client-config", "codex"], settings: [("CHORDLY_DATA_DIR", folder)]);
+
+        var written = Path.GetFullPath("state").Replace("\\", "\\\\", StringComparison.Ordinal);
+        Assert.Contains($"CHORDLY_DATA_DIR = \"{written}\"", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a \"quote\"", true, true)]
+    [InlineData("ends in \\", true, true)]
+    [InlineData("ends-in\\", true, false)]
+    [InlineData("plain words", true, false)]
+    [InlineData("a \"quote\"", false, false)]
+    public void A_value_windows_powershell_would_change_is_pointed_out(string value, bool windows, bool warned)
+    {
+        var (exit, _, error) = Run(["--client-config", "claude-code"], windows, ("CHORDLY_PRESENCE_ACTIVITY", value));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(warned, error.Contains("PowerShell 7.3", StringComparison.Ordinal));
+        Assert.Equal(windows, error.Contains("Run this command in PowerShell.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_token_given_in_the_hosts_own_form_guards_the_http_command()
+    {
+        var (exit, output, _) = Run(["--client-config", "claude-code", "--transport", "http"], [("Http:Token", HttpToken)]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("--header 'Authorization: Bearer YOUR_HTTP_TOKEN'", output, StringComparison.Ordinal);
     }
 
     [Theory]

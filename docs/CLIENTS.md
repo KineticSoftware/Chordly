@@ -15,13 +15,13 @@ Keep tokens out of files you commit.
 dnx Chordly --yes -- --client-config claude-desktop
 ```
 
-The settings you have in force come along, from `CHORDLY_` variables and from options on the same command line. For example, this prints a Codex entry that offers only the message tools and reads the token from a file:
+The settings you have in force come along, from `CHORDLY_` variables and from options on the same command line. So do `Discord__` variables and `--Discord:` options. Tokens never do. For example, this prints a Codex entry that offers only the message tools and reads the token from a file:
 
 ```powershell
 dnx Chordly --yes -- --client-config codex --tool-groups Messages --discord-token-file C:\secrets\bot-token
 ```
 
-File and folder settings are written as full paths. The settings print to standard output and the notes about them to standard error, so you can redirect the settings to a file. With `--transport http`, only `claude-code` is covered, and the command shows the server's address.
+File and folder settings are written as full paths. The settings print to standard output and the notes about them to standard error, so you can redirect the settings to a file. Windows PowerShell 5.1 writes such a file as UTF-16, which a client may not read, so redirect in PowerShell 7 or copy the text from the window there. The `claude mcp add` command is written for PowerShell on Windows, and a value that holds a double quote needs PowerShell 7.3 or later. With `--transport http`, only `claude-code` is covered, and the command shows the server's address.
 
 The rest of this page shows the same settings by hand.
 

@@ -3,6 +3,7 @@ using Chordly.Access;
 using Chordly.Common;
 using Chordly.Configuration;
 using Chordly.Hosting.Settings;
+using Chordly.Images;
 using NetCord;
 using NetCord.Rest;
 
@@ -33,6 +34,8 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
     {
         await output.WriteLineAsync(BuildInfo.Text);
 
+        await PicturesAsync();
+
         var offered = Offered();
         if (await SignInAsync(cancellationToken) is { } me)
         {
@@ -42,6 +45,56 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Result: {_problems} problem(s), {_warnings} warning(s). Nothing was changed."));
         return _problems == 0 ? 0 : 1;
+    }
+
+    /// <summary>Checks the pictures the server would set on the bot when it starts.</summary>
+    /// <returns>A task that finishes when the lines are written.</returns>
+    private async Task PicturesAsync()
+    {
+        if (options.Identity.ApplyOnStartup)
+        {
+            await PictureAsync("CHORDLY_BOT_AVATAR_PATH", options.Identity.AvatarPath);
+            await PictureAsync("CHORDLY_BOT_BANNER_PATH", options.Identity.BannerPath);
+        }
+    }
+
+    /// <summary>Loads one picture the way the server does.</summary>
+    /// <param name="setting">The variable that names it.</param>
+    /// <param name="path">The file, or null when none is set.</param>
+    /// <returns>A task that finishes when the line is written.</returns>
+    private async Task PictureAsync(string setting, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        try
+        {
+            ImageLoader.Load(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            await ProblemAsync($"Bot picture ({setting}): {ex.Message}");
+        }
+    }
+
+    /// <summary>The link that gives the bot what the offered tools always need, on top of what its own role already holds.</summary>
+    /// <param name="me">The bot's user ID, which is its application ID.</param>
+    /// <param name="offered">The offered tools.</param>
+    /// <param name="own">What the bot's own role holds; authorising again replaces it, so it is asked for too.</param>
+    /// <param name="guildId">The server, or null to let the person choose.</param>
+    /// <returns>The authorize URL.</returns>
+    private string InviteLink(ulong me, List<ToolPermissions> offered, Permissions own, ulong? guildId)
+    {
+        var permissions = own;
+        foreach (var tool in offered)
+        {
+            permissions |= tool.Required;
+        }
+
+        return PermissionCatalog.InviteUrl(
+            me.ToString(CultureInfo.InvariantCulture), permissions, guildId?.ToString(CultureInfo.InvariantCulture), options.Commands.Enabled);
     }
 
     /// <summary>The tools the settings offer to a client.</summary>
@@ -146,7 +199,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         if (joined.Count == 0)
         {
-            await ProblemAsync("Servers: the bot is in none. --print-invite prints the link that adds it.");
+            await ProblemAsync($"Servers: the bot is in none. This link adds it with what the offered tools need: {InviteLink(me, offered, 0, null)}");
             return;
         }
 
@@ -168,6 +221,14 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         // With a list, those servers; otherwise the default server, or every one when no default narrows it down.
         var wanted = joined.FindAll(g => policy.LimitsServers ? policy.AllowsServer(g.Id) : !hasDefault || g.Id == defaultGuild);
+        // The default server first, so the limit below never leaves it out.
+        if (hasDefault && wanted.FindIndex(g => g.Id == defaultGuild) is var at and > 0)
+        {
+            var first = wanted[at];
+            wanted.RemoveAt(at);
+            wanted.Insert(0, first);
+        }
+
         for (var i = 0; i < wanted.Count && i < MaxServers; i++)
         {
             await ServerAsync(wanted[i].Id, wanted[i].Name, me, offered, cancellationToken);
@@ -175,7 +236,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         if (wanted.Count > MaxServers)
         {
-            await NoteAsync(string.Create(CultureInfo.InvariantCulture, $"Only the first {MaxServers} of {wanted.Count} servers were looked into. Set CHORDLY_DISCORD_GUILD_ID to check one."));
+            await NoteAsync(string.Create(CultureInfo.InvariantCulture, $"Only the first {MaxServers} of {wanted.Count} servers were looked into. To check a particular one, make it the default server (CHORDLY_DISCORD_GUILD_ID)."));
         }
     }
 
@@ -205,11 +266,17 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         var held = guild.Roles.TryGetValue(guildId, out var everyone) ? everyone.Permissions : 0;
         Role? top = null;
+        Permissions own = 0;
         foreach (var roleId in member.RoleIds)
         {
             if (guild.Roles.TryGetValue(roleId, out var role))
             {
                 held |= role.Permissions;
+                if (role.Managed)
+                {
+                    // Discord made this role for the bot: it is the one that authorising again replaces.
+                    own |= role.Permissions;
+                }
                 if (top is null || role.Position > top.Position)
                 {
                     top = role;
@@ -217,15 +284,22 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
             }
         }
 
-        await PermissionsAsync(held, offered);
+        if (member.TimeOutUntil is { } until && until > DateTimeOffset.UtcNow && (held & Permissions.Administrator) == 0)
+        {
+            await ProblemAsync(string.Create(
+                CultureInfo.InvariantCulture, $"The bot is timed out until {until.UtcDateTime:yyyy-MM-dd HH:mm} UTC, so it can only view channels and read message history."));
+        }
+
+        await PermissionsAsync(held, offered, InviteLink(me, offered, own, guildId));
         await PositionAsync(guild, top, offered);
     }
 
     /// <summary>Compares what the bot holds with what the offered tools need.</summary>
     /// <param name="held">The bot's permissions in the server, before any channel's own settings.</param>
     /// <param name="offered">The offered tools.</param>
+    /// <param name="link">The link that adds what is missing.</param>
     /// <returns>A task that finishes when the lines are written.</returns>
-    private async Task PermissionsAsync(Permissions held, List<ToolPermissions> offered)
+    private async Task PermissionsAsync(Permissions held, List<ToolPermissions> offered, string link)
     {
         if ((held & Permissions.Administrator) != 0)
         {
@@ -253,7 +327,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
                 await ProblemAsync($"Permission missing: {label}. Needed by {Needing(offered, label)}.");
             }
 
-            await NoteAsync("Add them to the bot's role, or invite it again with the link from --print-invite.");
+            await NoteAsync($"Add them to the bot's role, or open this link. It asks for what the offered tools always need and keeps what the bot's own role holds: {link}");
         }
 
         var extra = PermissionCatalog.Labels(optional & ~held & ~required);
@@ -274,21 +348,22 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
         return tools.Count > MaxNamed ? string.Create(CultureInfo.InvariantCulture, $"{named} and {tools.Count - MaxNamed} more") : named;
     }
 
-    /// <summary>Says which roles stand above the bot's, where a tool that acts on members or roles is offered.</summary>
+    /// <summary>Says which roles stand above the bot's, where a tool that changes members or roles is offered.</summary>
     /// <param name="guild">The server.</param>
     /// <param name="top">The bot's highest role, or null when it has none.</param>
     /// <param name="offered">The offered tools.</param>
     /// <returns>A task that finishes when the lines are written.</returns>
     private async Task PositionAsync(RestGuild guild, Role? top, List<ToolPermissions> offered)
     {
-        if (!offered.Exists(static t => ((t.Required | t.Optional) & Ranked) != 0))
+        // Reading is not limited by role position, although some read tools name these permissions.
+        if (!offered.Exists(static t => !t.ReadOnly && ((t.Required | t.Optional) & Ranked) != 0))
         {
             return;
         }
 
         if (top is null)
         {
-            await WarningAsync("Role position: the bot has no role of its own, so it cannot manage or moderate anyone who has one.");
+            await ProblemAsync("Role position: the bot has no role of its own, so it cannot manage roles, or kick, ban, time out or rename anyone. Give it a role.");
             return;
         }
 

@@ -37,6 +37,9 @@ catch (ArgumentException ex)
 
 var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 
+// What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
+var hostArgs = CommandLineSettings.ForHost(args);
+
 if (HealthCheck.IsRequested(args))
 {
     return await HealthCheck.RunAsync(args, settings, Console.Error);
@@ -56,18 +59,30 @@ if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
 // Before the secret files are read: the settings are printed without ever seeing a token.
 if (ClientConfigCommand.IsRequested(args))
 {
-    return ClientConfigCommand.Run(args, settings, Console.Out, Console.Error, OperatingSystem.IsWindows());
+    // Read the way the host reads them.
+    IConfiguration host;
+    try
+    {
+        host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
+    }
+    catch (FormatException ex)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+        return 2;
+    }
+
+    return ClientConfigCommand.Run(args, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
+}
+
+if (DoctorCommand.IsRequested(args))
+{
+    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 if (SecretFiles.Problem(settings) is { } secretProblem)
 {
     await Console.Error.WriteLineAsync($"ERROR: {secretProblem}");
     return 2;
-}
-
-if (DoctorCommand.IsRequested(args))
-{
-    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 LaunchOptions launch;
@@ -82,8 +97,8 @@ catch (ArgumentException ex)
 }
 
 return launch.Transport == TransportKind.Http
-    ? await RunHttpAsync(args, launch, settings)
-    : await RunStdioAsync(args, launch, settings);
+    ? await RunHttpAsync(hostArgs, launch, settings)
+    : await RunStdioAsync(hostArgs, launch, settings);
 
 static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<string, string?> settings)
 {
