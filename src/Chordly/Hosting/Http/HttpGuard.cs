@@ -23,14 +23,25 @@ internal sealed class HttpGuard
     private readonly bool _checkHosts;
     private readonly HashSet<string> _origins;
 
+    /// <summary>The guard for a server listening on a <c>;</c>-separated address list.</summary>
+    /// <param name="urls">The address list the HTTP server listens on.</param>
+    /// <param name="options">Who may use the server.</param>
     public HttpGuard(string urls, HttpAccessOptions options)
+        : this(Addresses(urls), options)
+    {
+    }
+
+    /// <summary>The guard for a server listening on these addresses.</summary>
+    /// <param name="addresses">Each address the HTTP server listens on.</param>
+    /// <param name="options">Who may use the server.</param>
+    public HttpGuard(IReadOnlyList<string> addresses, HttpAccessOptions options)
     {
         _toolsPageOpen = options.ToolsPage;
         _tokenHash = string.IsNullOrEmpty(options.Token) ? null : SHA256.HashData(Encoding.UTF8.GetBytes(options.Token));
         _origins = new HashSet<string>(Split(options.AllowedOrigins), StringComparer.OrdinalIgnoreCase);
 
         // Behind a wildcard or a container address the Host is whatever the caller used, so the token is the guard there.
-        var binds = BindHosts(urls);
+        var binds = BindHosts(addresses);
         if (binds.All(IsLoopbackHost))
         {
             _hosts = new HashSet<string>(s_loopbackHosts.Concat(binds).Concat(Split(options.AllowedHosts)), StringComparer.OrdinalIgnoreCase).GetAlternateLookup<ReadOnlySpan<char>>();
@@ -47,15 +58,23 @@ internal sealed class HttpGuard
     /// <param name="urls">The address list the HTTP server will listen on.</param>
     /// <param name="token">The configured bearer token, or null.</param>
     /// <returns>A message saying why the server must not start, or null when it is safe to.</returns>
-    public static string? StartupProblem(string urls, string? token)
+    public static string? StartupProblem(string urls, string? token) => StartupProblem(Addresses(urls), token);
+
+    /// <summary>Why the server must not start with these addresses and token, or null when it may.</summary>
+    /// <param name="addresses">Each address the HTTP server will listen on.</param>
+    /// <param name="token">The configured bearer token, or null.</param>
+    /// <returns>A message saying why the server must not start, or null when it is safe to.</returns>
+    public static string? StartupProblem(IReadOnlyList<string> addresses, string? token)
     {
+        var urls = string.Join(';', addresses);
+
         // The web server would end the process with a stack trace that repeats the text.
-        if (!AreAddresses(urls))
+        if (!AreAddresses(addresses))
         {
             return $"{SettingText.Quoted(urls)} is not a valid listen address.";
         }
 
-        if (IsLoopbackBind(urls) || !string.IsNullOrEmpty(token))
+        if (BindHosts(addresses).TrueForAll(IsLoopbackHost) || !string.IsNullOrEmpty(token))
         {
             return null;
         }
@@ -121,7 +140,7 @@ internal sealed class HttpGuard
     /// <summary>Whether every address in the list is a loopback address.</summary>
     /// <param name="urls">The address list the HTTP server will listen on.</param>
     /// <returns>True when the server listens on this machine only.</returns>
-    internal static bool IsLoopbackBind(string urls) => BindHosts(urls).All(IsLoopbackHost);
+    internal static bool IsLoopbackBind(string urls) => BindHosts(Addresses(urls)).TrueForAll(IsLoopbackHost);
 
     /// <summary>
     /// Everything the server will listen on: the launch address, and any Kestrel endpoint in the configuration, which would
@@ -129,28 +148,35 @@ internal sealed class HttpGuard
     /// </summary>
     /// <param name="urls">The launch address list.</param>
     /// <param name="configuration">The server's configuration.</param>
-    /// <returns>A <c>;</c>-separated list for the guard to judge.</returns>
-    internal static string ListenAddresses(string urls, IConfiguration configuration)
+    /// <returns>Each address for the guard to judge.</returns>
+    internal static List<string> ListenAddresses(string urls, IConfiguration configuration)
     {
+        List<string> addresses = [.. Addresses(urls)];
         foreach (var endpoint in configuration.GetSection("Kestrel:Endpoints").GetChildren())
         {
+            // The web server reads an endpoint's Url as one address, so it is not split.
             if (endpoint["Url"] is { Length: > 0 } url)
             {
-                urls = $"{urls};{url}";
+                addresses.Add(url);
             }
         }
 
-        return urls;
+        return addresses;
     }
 
-    /// <summary>Whether every address in the list is one the web server can read.</summary>
+    /// <summary>The launch list split as the web server splits it: on <c>;</c>, with nothing trimmed.</summary>
     /// <param name="urls">The <c>;</c>-separated address list.</param>
-    /// <returns>True when each has a scheme and a host.</returns>
-    private static bool AreAddresses(string urls)
+    /// <returns>The addresses.</returns>
+    private static string[] Addresses(string urls) => urls.Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Whether every address in the list is one the web server can read.</summary>
+    /// <param name="addresses">The addresses.</param>
+    /// <returns>True when there is one and each has a scheme and a host.</returns>
+    private static bool AreAddresses(IReadOnlyList<string> addresses)
     {
         try
         {
-            return BindHosts(urls).Count > 0;
+            return BindHosts(addresses).Count > 0;
         }
         catch (FormatException)
         {
@@ -173,17 +199,17 @@ internal sealed class HttpGuard
     /// <returns>True for a wildcard.</returns>
     private static bool IsWildcard(string host) => host is "" or "*" or "+" || (IPAddress.TryParse(host.Trim('[', ']'), out var ip) && (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)));
 
-    /// <summary>The host part of each address in a <c>;</c>-separated list (Kestrel also accepts <c>*</c> and <c>+</c> wildcards).</summary>
-    /// <param name="urls">The <c>;</c>-separated address list.</param>
+    /// <summary>The host part of each address (Kestrel also accepts <c>*</c> and <c>+</c> wildcards).</summary>
+    /// <param name="addresses">The addresses.</param>
     /// <returns>The hosts.</returns>
     /// <exception cref="FormatException">An address cannot be read.</exception>
-    private static List<string> BindHosts(string urls)
+    private static List<string> BindHosts(IReadOnlyList<string> addresses)
     {
-        List<string> hosts = [];
-        foreach (var url in Split(urls, ';'))
+        List<string> hosts = new(addresses.Count);
+        foreach (var address in addresses)
         {
             // Read with the web server's own parser: a reading of our own could see loopback where it binds every address.
-            hosts.Add(BindingAddress.Parse(url).Host);
+            hosts.Add(BindingAddress.Parse(address).Host);
         }
 
         return hosts;

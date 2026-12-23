@@ -50,6 +50,18 @@ public class HttpGuardTests
     public void An_address_the_web_server_cannot_read_is_refused_even_with_a_token(string urls)
         => Assert.Contains("is not a valid listen address", HttpGuard.StartupProblem(urls, Token), StringComparison.Ordinal);
 
+    // The web server splits the launch list without trimming, and reads an endpoint's Url as one address.
+    [Theory]
+    [InlineData("http://localhost ;http://127.0.0.1:5001", null)]
+    [InlineData("http://127.0.0.1:5001", "http://127.0.0.1:5000;http://localhost:5001")]
+    [InlineData("http://127.0.0.1:5001", "http://localhost ")]
+    public void An_address_is_judged_exactly_as_the_web_server_splits_it(string urls, string? endpoint)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("Kestrel:Endpoints:a:Url", endpoint)]).Build();
+
+        Assert.NotNull(HttpGuard.StartupProblem(HttpGuard.ListenAddresses(urls, configuration), null));
+    }
+
     [Fact]
     public void A_configured_endpoint_is_judged_with_the_launch_address()
     {
@@ -57,9 +69,9 @@ public class HttpGuardTests
 
         var listen = HttpGuard.ListenAddresses(Loopback, configuration);
 
-        Assert.Equal($"{Loopback};http://0.0.0.0:9000", listen);
+        Assert.Equal([Loopback, "http://0.0.0.0:9000"], listen);
         Assert.NotNull(HttpGuard.StartupProblem(listen, null));
-        Assert.Equal(Loopback, HttpGuard.ListenAddresses(Loopback, new ConfigurationBuilder().Build()));
+        Assert.Equal([Loopback], HttpGuard.ListenAddresses(Loopback, new ConfigurationBuilder().Build()));
     }
 
     [Fact]
