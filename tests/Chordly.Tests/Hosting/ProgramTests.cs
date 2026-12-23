@@ -115,14 +115,63 @@ public class ProgramTests
     }
 
     [Theory]
-    [InlineData(new[] { "--client-config", "codex", "-v=1" }, 2, "ERROR: ")]
-    [InlineData(new[] { "--doctor", "-v=1" }, 1, "PROBLEM  Settings: ")]
-    public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args, int expected, string marker)
+    [InlineData(new object[] { new[] { "-v=1" } })]
+    [InlineData(new object[] { new[] { "--transport", "http", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--doctor", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--persona-file=", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "--urls", "--bot-bio", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--doctor", "--Discord:Preview", "--bot-bio", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "--", "--Discord:Preview", "-v=1" } })]
+    public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args)
     {
-        var (exit, output, error) = await RunAsync(args);
+        var (exit, _, error) = await RunAsync(args);
 
-        Assert.Equal(expected, exit);
-        Assert.Contains(marker, output + error, StringComparison.Ordinal);
+        Assert.Equal(2, exit);
+        Assert.StartsWith("ERROR: ", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_help_flag_lists_the_options_and_exits_without_printing_a_token()
+    {
+        var (exit, output, error) = await RunAsync(["--help", "--discord-token", FakeDiscordHandler.Token]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("--discord-token-file", output, StringComparison.Ordinal);
+        Assert.Contains("--client-config", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_version_flag_prints_the_version_even_next_to_a_wrong_option()
+    {
+        var (exit, output, _) = await RunAsync(["--version", "--read-only"]);
+
+        Assert.Equal(0, exit);
+        Assert.StartsWith("Chordly ", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_switch_given_twice_starts_the_server_as_usual_instead_of_crashing()
+    {
+        var (exit, output, error) = await RunAsync(["--version", "false", "--version", "false", "--print-invite"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_misspelled_option_never_has_its_value_printed()
+    {
+        var (exit, output, error) = await RunAsync(["--discord-tokn", FakeDiscordHandler.Token]);
+        var (attachedExit, attachedOutput, attachedError) = await RunAsync([$"--discord-tokn={FakeDiscordHandler.Token}"]);
+
+        Assert.Equal(2, exit);
+        Assert.Equal(2, attachedExit);
+        Assert.Contains("Unknown option '--discord-tokn'", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error + attachedOutput + attachedError, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -152,10 +201,13 @@ public class ProgramTests
     [Fact]
     public async Task The_invite_flag_prints_an_invite_link_for_the_token_and_exits()
     {
-        var (exit, output, _) = await RunAsync(["--print-invite"]);
+        var (exit, output, _) = await RunAsync(["--print-invite", "--groups", "Messages", "--guild=123456789012345678", "--commands"]);
 
         Assert.Equal(0, exit);
         Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+        Assert.Contains("guild_id=123456789012345678", output, StringComparison.Ordinal);
+        Assert.Contains("applications.commands", output, StringComparison.Ordinal);
+        Assert.Contains("Tool groups: Messages;", output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -195,6 +247,84 @@ public class ProgramTests
         Assert.Contains("ERROR:", secretError, StringComparison.Ordinal);
         Assert.Equal(2, transportExit);
         Assert.Contains("Unknown transport", transportError, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--transport")]
+    [InlineData("--url", "--healthcheck", "--url")]
+    [InlineData("--tool-groups", "--tool-groups")]
+    [InlineData("--print-invite", "--application-id", "123456789012345678", "--groups")]
+    [InlineData("--discord-token-file")]
+    [InlineData("--client-config", "codex", "--discord-token-file")]
+    [InlineData("--doctor", "--discord-token-file")]
+    public async Task A_token_given_to_the_wrong_option_is_never_printed(params string[] before)
+    {
+        const string token = "not-a-real-token.but-long.enough-to-be-one";
+
+        var (exit, output, error) = await RunAsync([.. before, token]);
+
+        Assert.NotEqual(0, exit);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_empty_safety_option_does_not_turn_the_variable_off()
+    {
+        var (exit, _, error) = await RunAsync(["--readonly="], env => env["CHORDLY_READONLY"] = "true");
+
+        Assert.Equal(2, exit);
+        Assert.Contains("--readonly was given an empty value.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
+    {
+        var (exit, output, error) = await RunAsync(["--contentRoot", "a-folder-that-is-not-there"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("ERROR: --contentRoot does not name a folder.", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("a-folder-that-is-not-there", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_urls_option_is_listened_on_and_guarded_like_url()
+    {
+        var port = FreePort();
+
+        var (exit, _, error) = await RunAsync(["--transport", "http", "--urls", $"http://0.0.0.0:{port}", "--no-startup-check"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains($"Refusing to listen on http://0.0.0.0:{port} without CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--Kestrel:Endpoints:a:Url=http://0.0.0.0:1")]
+    [InlineData("--url", "http://127.0.0.1:")]
+    [InlineData("--urls", "http://127.0.0.1:80a")]
+    public async Task A_network_address_cannot_get_past_the_guard_another_way(params string[] address)
+    {
+        var (exit, _, error) = await RunAsync(["--transport", "http", "--no-startup-check", .. address]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("without CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_key_below_a_safety_setting_does_not_lift_it()
+    {
+        var (exit, output, _) = await RunAsync(["--client-config", "codex", "--Discord:Tools:Groups:0=server"], env => env["CHORDLY_TOOL_GROUPS"] = "messages");
+
+        Assert.Equal(0, exit);
+        Assert.Contains("CHORDLY_TOOL_GROUPS = \"messages\"", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_healthcheck_of_an_address_without_a_scheme_is_a_message_not_a_crash()
+    {
+        var (exit, _, error) = await RunAsync(["--healthcheck", "--url", "localhost:8085"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("'localhost:8085' is not a valid listen address.", error, StringComparison.Ordinal);
     }
 
     [Fact]

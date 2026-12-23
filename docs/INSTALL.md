@@ -72,6 +72,7 @@ Then pass `--version 0.1.3-dev1`. Or stop the server and delete `%USERPROFILE%\.
 - `--transport stdio|http` (or `CHORDLY_TRANSPORT`) chooses how clients connect.
 - `--url http://127.0.0.1:8085` (or `CHORDLY_HTTP_URL`) sets the address of the HTTP server.
 - `--version` prints the version and the commit it was built from. The server logs both when it starts.
+- `--help` lists every option and exits.
 
 At start-up the server checks the token with Discord and explains any failure on stderr.
 

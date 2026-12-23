@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chordly.Hosting.Settings;
 using Chordly.Hosting.Setup;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
@@ -22,18 +23,10 @@ public class ClientConfigCommandTests
         using StringWriter output = new(), error = new();
         var values = settings.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
 
-        var exit = ClientConfigCommand.Run(args, name => values.GetValueOrDefault(name), host, output, error, windows);
+        var exit = ClientConfigCommand.Run(CommandLineSettings.Parse(args), name => values.GetValueOrDefault(name), host, output, error, windows);
 
         return (exit, output.ToString().ReplaceLineEndings("\n"), error.ToString());
     }
-
-    [Theory]
-    [InlineData(new[] { "--client-config", "codex" }, true)]
-    [InlineData(new[] { "--client-config=codex" }, true)]
-    [InlineData(new[] { "--doctor" }, false)]
-    [InlineData(new[] { "--client-configuration" }, false)]
-    public void The_flag_is_recognised_with_and_without_an_equals_sign(string[] args, bool requested)
-        => Assert.Equal(requested, ClientConfigCommand.IsRequested(args));
 
     [Theory]
     [InlineData("claude-code")]
@@ -123,17 +116,38 @@ public class ClientConfigCommandTests
     {
         var (exit, output, error) = Run(
             ["--client-config", "cursor"],
-            settings: [("CHORDLY_DISCORD_TOKEN_FILE", "no-such-token-file"), ("CHORDLY_PERSONA_FILE", "voice.md"), ("CHORDLY_BOT_AVATAR_PATH", "face.png"), ("CHORDLY_DATA_DIR", "state")]);
+            settings: [("CHORDLY_DISCORD_TOKEN_FILE", "token.txt"), ("CHORDLY_PERSONA_FILE", "voice.md"), ("CHORDLY_BOT_AVATAR_PATH", "face.png"), ("CHORDLY_DATA_DIR", "state")]);
 
         Assert.Equal(0, exit);
         using var json = JsonDocument.Parse(output);
         var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
-        Assert.Equal(Path.GetFullPath("no-such-token-file"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
+        Assert.Equal(Path.GetFullPath("token.txt"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
         Assert.Equal(Path.GetFullPath("voice.md"), environment.GetProperty("CHORDLY_PERSONA_FILE").GetString());
         Assert.Equal(Path.GetFullPath("face.png"), environment.GetProperty("CHORDLY_BOT_AVATAR_PATH").GetString());
         Assert.Equal(Path.GetFullPath("state"), environment.GetProperty("CHORDLY_DATA_DIR").GetString());
         Assert.False(environment.TryGetProperty("CHORDLY_DISCORD_TOKEN", out _));
         Assert.DoesNotContain("YOUR_BOT_TOKEN", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_token_file_below_a_folder_is_printed_before_it_exists()
+    {
+        var (exit, output, _) = Run(["--client-config", "cursor"], settings: [("CHORDLY_DISCORD_TOKEN_FILE", "secrets/discord-token.txt")]);
+
+        Assert.Equal(0, exit);
+        using var json = JsonDocument.Parse(output);
+        var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
+        Assert.Equal(Path.GetFullPath("secrets/discord-token.txt"), environment.GetProperty("CHORDLY_DISCORD_TOKEN_FILE").GetString());
+    }
+
+    [Fact]
+    public void A_token_given_where_its_file_belongs_is_not_printed()
+    {
+        var (exit, output, error) = Run(["--client-config", "cursor"], settings: [("CHORDLY_DISCORD_TOKEN_FILE", FakeDiscordHandler.Token)]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("the path is not shown", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -12,71 +12,71 @@ using Microsoft.Extensions.Options;
 using System.Text;
 using NetCord.Rest;
 
-if (BuildInfo.IsRequested(args))
+// Every CHORDLY_ setting may also be given as an option (--discord-token-file for CHORDLY_DISCORD_TOKEN_FILE); an option wins.
+var commandLine = CommandLineSettings.Parse(args);
+if (commandLine.HelpRequested)
+{
+    commandLine.WriteHelp(Console.Out);
+    return 0;
+}
+
+// These two answer even next to an option that is wrong.
+if (commandLine.Has(CommandLineSettings.ShowVersionOption))
 {
     Console.Out.WriteLine(BuildInfo.Text);
     return 0;
 }
 
-if (PermissionDump.IsRequested(args))
+if (commandLine.Has(CommandLineSettings.PrintToolPermissionsOption))
 {
     return PermissionDump.Run(Console.Out);
 }
 
-// Every CHORDLY_ setting may also be given as an option (--discord-token-file for CHORDLY_DISCORD_TOKEN_FILE); an option wins.
-CommandLineSettings commandLine;
-try
+if (commandLine.Problem is { } badArguments)
 {
-    commandLine = CommandLineSettings.Parse(args);
-}
-catch (ArgumentException ex)
-{
-    await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+    await Console.Error.WriteLineAsync($"ERROR: {badArguments}");
     return 2;
 }
 
 var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 
-// What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
-var hostArgs = CommandLineSettings.ForHost(args);
-
-if (HealthCheck.IsRequested(args))
+// .NET ends the process with a stack trace on a content root that is not there, and reads a relative one from the program's folder.
+if (commandLine.HostValue("contentRoot") is { } contentRoot && !Directory.Exists(Path.Combine(AppContext.BaseDirectory, contentRoot)))
 {
-    return await HealthCheck.RunAsync(args, settings, Console.Error);
+    await Console.Error.WriteLineAsync("ERROR: --contentRoot does not name a folder.");
+    return 2;
 }
 
-if (InviteCommand.IsRequested(args))
+// What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
+var hostArgs = commandLine.HostArguments;
+
+if (commandLine.Has(CommandLineSettings.HealthCheckOption))
 {
-    return InviteCommand.Run(args, settings, Console.Out, Console.Error);
+    return await HealthCheck.RunAsync(commandLine, settings, Console.Error);
+}
+
+if (commandLine.Has(CommandLineSettings.PrintInviteOption))
+{
+    return InviteCommand.Run(commandLine.InviteRequest(), settings, Console.Out, Console.Error);
 }
 
 // The two commands below print names and values as they are, so they write UTF-8: a code page would turn an emoji into "??".
-if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
+if (commandLine.Has(CommandLineSettings.ClientConfigOption) || commandLine.Has(CommandLineSettings.DoctorOption))
 {
     Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 }
 
 // Before the secret files are read: the settings are printed without ever seeing a token.
-if (ClientConfigCommand.IsRequested(args))
+if (commandLine.Has(CommandLineSettings.ClientConfigOption))
 {
     // Read the way the host reads them.
-    IConfiguration host;
-    try
-    {
-        host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
-    }
-    catch (FormatException ex)
-    {
-        await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
-        return 2;
-    }
-
-    return ClientConfigCommand.Run(args, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
+    var host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
+    return ClientConfigCommand.Run(commandLine, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
 }
 
-if (DoctorCommand.IsRequested(args))
+if (commandLine.Has(CommandLineSettings.DoctorOption))
 {
-    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
+    return await DoctorCommand.RunAsync(commandLine, settings, Console.Out, CancellationToken.None);
 }
 
 if (SecretFiles.Problem(settings) is { } secretProblem)
@@ -88,7 +88,7 @@ if (SecretFiles.Problem(settings) is { } secretProblem)
 LaunchOptions launch;
 try
 {
-    launch = LaunchOptions.Parse(args, settings);
+    launch = LaunchOptions.Parse(commandLine, settings);
 }
 catch (ArgumentException ex)
 {
@@ -160,13 +160,14 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
         return 1;
     }
 
-    if (HttpGuard.StartupProblem(launch.HttpUrl, access.Token) is { } problem)
+    var listen = HttpGuard.ListenAddresses(launch.HttpUrl, builder.Configuration);
+    if (HttpGuard.StartupProblem(listen, access.Token) is { } problem)
     {
         await Console.Error.WriteLineAsync($"ERROR: {problem}");
         return 2;
     }
 
-    var guard = new HttpGuard(launch.HttpUrl, access);
+    var guard = new HttpGuard(listen, access);
     app.Use(async (context, next) =>
     {
         var request = context.Request;

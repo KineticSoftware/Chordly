@@ -1,4 +1,5 @@
 using Chordly.Configuration;
+using Microsoft.Extensions.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Settings;
 using Chordly.Tests.Support;
@@ -30,6 +31,49 @@ public class HttpGuardTests
     public void Only_loopback_addresses_count_as_local(string urls, bool loopback)
         => Assert.Equal(loopback, HttpGuard.IsLoopbackBind(urls));
 
+    // The web server reads each of these as a host that is neither localhost nor an IP address, and then binds every address.
+    [Theory]
+    [InlineData("http://127.0.0.1:")]
+    [InlineData("http://localhost:")]
+    [InlineData("http://127.0.0.1:80a")]
+    [InlineData("http://[127.0.0.1]:8085")]
+    public void An_address_the_web_server_binds_everywhere_is_not_local(string urls)
+    {
+        Assert.False(HttpGuard.IsLoopbackBind(urls));
+        Assert.NotNull(HttpGuard.StartupProblem(urls, null));
+    }
+
+    [Theory]
+    [InlineData("localhost:8085")]
+    [InlineData("http://")]
+    [InlineData("http://127.0.0.1:1;nowhere")]
+    public void An_address_the_web_server_cannot_read_is_refused_even_with_a_token(string urls)
+        => Assert.Contains("is not a valid listen address", HttpGuard.StartupProblem(urls, Token), StringComparison.Ordinal);
+
+    // The web server splits the launch list without trimming, and reads an endpoint's Url as one address.
+    [Theory]
+    [InlineData("http://localhost ;http://127.0.0.1:5001", null)]
+    [InlineData("http://127.0.0.1:5001", "http://127.0.0.1:5000;http://localhost:5001")]
+    [InlineData("http://127.0.0.1:5001", "http://localhost ")]
+    public void An_address_is_judged_exactly_as_the_web_server_splits_it(string urls, string? endpoint)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection([new("Kestrel:Endpoints:a:Url", endpoint)]).Build();
+
+        Assert.NotNull(HttpGuard.StartupProblem(HttpGuard.ListenAddresses(urls, configuration), null));
+    }
+
+    [Fact]
+    public void A_configured_endpoint_is_judged_with_the_launch_address()
+    {
+        var configuration = new ConfigurationBuilder().AddCommandLine(["--Kestrel:Endpoints:a:Url=http://0.0.0.0:9000", "--Kestrel:Endpoints:b:Protocols=Http1"]).Build();
+
+        var listen = HttpGuard.ListenAddresses(Loopback, configuration);
+
+        Assert.Equal([Loopback, "http://0.0.0.0:9000"], listen);
+        Assert.NotNull(HttpGuard.StartupProblem(listen, null));
+        Assert.Equal([Loopback], HttpGuard.ListenAddresses(Loopback, new ConfigurationBuilder().Build()));
+    }
+
     [Fact]
     public void A_network_address_without_a_token_refuses_to_start()
     {
@@ -37,6 +81,21 @@ public class HttpGuardTests
         Assert.NotNull(HttpGuard.StartupProblem("http://0.0.0.0:8085", ""));
         Assert.Null(HttpGuard.StartupProblem("http://0.0.0.0:8085", Token));
         Assert.Null(HttpGuard.StartupProblem(Loopback, null));
+    }
+
+    [Theory]
+    [InlineData("a-short-one", "'a-short-one' is not a valid listen address.")]
+    [InlineData("a-secret-token-of-some-length", "(not shown, in case it is a token) is not a valid listen address.")]
+    public void An_address_without_a_scheme_is_refused_before_the_web_server_repeats_it(string urls, string problem)
+        => Assert.Equal(problem, HttpGuard.StartupProblem(urls, Token));
+
+    [Fact]
+    public void An_address_with_a_user_name_is_not_repeated()
+    {
+        var problem = HttpGuard.StartupProblem("http://user:a-secret-token@0.0.0.0:8085", null);
+
+        Assert.StartsWith("Refusing to listen on that address", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("a-secret-token", problem, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -6,6 +6,8 @@ Chordly has three ways to receive a setting. From strongest to weakest:
 2. An environment variable that starts with `CHORDLY_`, such as `CHORDLY_DISCORD_TOKEN_FILE`.
 3. The default.
 
+.NET's own form on the command line, such as `--Discord:Tools:ReadOnly=true`, also wins over the variable. An option wins over it.
+
 This page explains the first two, then lists every setting.
 
 ## Settings as command-line options
@@ -19,17 +21,19 @@ Every `CHORDLY_` variable can be passed as an option. Drop the prefix, write the
 | `CHORDLY_READONLY` | `--readonly` (no value means `true`, and `--readonly=false` turns it off) |
 | `CHORDLY_TOOL_GROUPS` | `--tool-groups Messages,Channels` |
 
-The value follows the option or is attached with `=`, as in `--persona-file=persona.md`. That means a client can be added without any environment variables:
+The value follows the option or is attached with `=`, as in `--persona-file=persona.md`. An empty value, as in `--readonly=`, is refused: it would hide the variable and then count as not set. That means a client can be added without any environment variables:
 
 ```powershell
 claude mcp add discord -- dnx Chordly --yes --discord-token-file C:\secrets\bot-token --persona-file C:\voices\persona.md
 ```
 
-An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off.
+An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off. An argument that belongs to no option is refused too. The message never repeats a value, in case it is a secret. Errors about an unknown transport, tool group or listen address repeat what you typed only when it is too short to be a token, or is plainly an address.
+
+`--help` lists every option.
 
 Put the token in a file (`--discord-token-file`) rather than passing it as `--discord-token`. Command lines are visible in process listings.
 
-The options that run commands (`--print-invite`, `--doctor`, `--client-config`, `--healthcheck`, `--version` and the rest) work as before. So do the host's own `--Section:Key=value` settings.
+The options that run commands (`--print-invite`, `--doctor`, `--client-config`, `--healthcheck`, `--version` and the rest) take a value the same two ways. The host's own `--Section:Key=value` settings work too, as do `--urls`, `--environment`, `--contentRoot` and `--applicationName`. `--urls` is the listen address. `--url` wins over it, and it wins over `CHORDLY_HTTP_URL`.
 
 ## Tokens from files
 
@@ -44,7 +48,7 @@ The rules:
 
 - Set a variable or its `_FILE` twin, not both.
 - A trailing newline and surrounding quotes in the file are ignored.
-- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents.
+- A file that is missing, unreadable or empty stops the server at start-up. The message names the variable and the path, never the contents. A path is left out when it could be a token typed in the wrong place: 16 characters or more, not a full path, and not a file that is there. A bot token has no slashes, so a bot token path with a slash in it is shown. `--client-config` refuses such a path too, because it would print it.
 - The file is read once, when the server starts. Restart the server after you change a token.
 
 Docker and Kubernetes secrets are files in `/run/secrets`, and the compose file uses them. See [CONTAINER.md](CONTAINER.md).

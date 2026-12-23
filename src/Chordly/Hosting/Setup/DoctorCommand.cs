@@ -14,27 +14,15 @@ namespace Chordly.Hosting.Setup;
 /// </summary>
 internal static class DoctorCommand
 {
-    public const string Flag = "--doctor";
-
-    /// <summary>Whether the command line asks for a check of the setup instead of starting the server.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args) => args.Any(IsFlag);
-
-    /// <summary>Whether an argument is this command, written with or without a value.</summary>
-    /// <param name="arg">The argument.</param>
-    /// <returns>True for <c>--doctor</c> and <c>--doctor=...</c>.</returns>
-    private static bool IsFlag(string arg) => arg == Flag || arg.StartsWith(Flag + "=", StringComparison.Ordinal);
-
     /// <summary>Checks the setup and writes what was found.</summary>
-    /// <param name="args">The command-line arguments, for the host's own configuration syntax.</param>
+    /// <param name="commandLine">The command line.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
     /// <param name="output">Where the report is written.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="configure">Changes to the services, for tests.</param>
     /// <returns>The process exit code: 0 when nothing is wrong, 1 when something is.</returns>
     public static async Task<int> RunAsync(
-        string[] args, Func<string, string?> settings, TextWriter output, CancellationToken cancellationToken, Action<IServiceCollection>? configure = null)
+        CommandLineSettings commandLine, Func<string, string?> settings, TextWriter output, CancellationToken cancellationToken, Action<IServiceCollection>? configure = null)
     {
         // Read here, not in Program, so a token file that cannot be used is a line of the report like any other problem.
         if (SecretFiles.Problem(settings) is { } secretProblem)
@@ -43,19 +31,7 @@ internal static class DoctorCommand
             return 1;
         }
 
-        // The host would take the argument after a flag that has no value as its value, so the flag is left out.
-        HostApplicationBuilder builder;
-        try
-        {
-            builder = Host.CreateApplicationBuilder([.. CommandLineSettings.ForHost(args).Where(static a => !IsFlag(a))]);
-        }
-        catch (FormatException ex)
-        {
-            // An argument .NET cannot read, such as -x=1.
-            await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
-            return 1;
-        }
-
+        var builder = Host.CreateApplicationBuilder(commandLine.HostArguments);
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
         if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
         {
@@ -72,14 +48,14 @@ internal static class DoctorCommand
         Doctor doctor;
         try
         {
-            var launch = LaunchOptions.Parse(args, settings);
+            var launch = LaunchOptions.Parse(commandLine, settings);
 
             // The settings first: a missing token or a bad value is reported as one, before anything is built from them.
             var services = host.Services;
             var options = services.GetRequiredService<IOptions<ChordlyOptions>>().Value;
 
             // The one thing the server checks when it starts over HTTP that the settings check does not.
-            if (launch.Transport == TransportKind.Http && HttpGuard.StartupProblem(launch.HttpUrl, options.Http.Token) is { } problem)
+            if (launch.Transport == TransportKind.Http && HttpGuard.StartupProblem(HttpGuard.ListenAddresses(launch.HttpUrl, builder.Configuration), options.Http.Token) is { } problem)
             {
                 await output.WriteLineAsync($"  PROBLEM  Settings: {problem}");
                 return 1;

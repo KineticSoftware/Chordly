@@ -60,6 +60,43 @@ public class SecretFilesTests
     }
 
     [Theory]
+    [InlineData("CHORDLY_DISCORD_TOKEN")]
+    [InlineData("CHORDLY_HTTP_TOKEN")]
+    public void A_token_given_where_its_file_belongs_is_not_repeated(string variable)
+    {
+        var problem = SecretFiles.Problem(Env((variable + "_FILE", Secret)), Files());
+
+        Assert.Contains(variable + "_FILE points to a file that cannot be read (the path is not shown", problem, StringComparison.Ordinal);
+        Assert.Contains("use " + variable + ".", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain(Secret, problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_path_is_shown_when_it_is_short_whole_or_a_file_that_is_here()
+    {
+        const string Bot = "CHORDLY_DISCORD_TOKEN", Http = "CHORDLY_HTTP_TOKEN";
+        Assert.True(SecretFiles.CanShow(Bot, "token.txt"));
+        Assert.True(SecretFiles.CanShow(Http, Path.Combine(Path.GetTempPath(), "no-such-long-file-name")));
+        Assert.False(SecretFiles.CanShow(Bot, "a-long-name-that-is-not-here"));
+        Assert.True(SecretFiles.CanShow(Bot, "secrets/not-here-yet.txt"));
+        Assert.True(SecretFiles.CanShow(Bot, "secrets\\not-here-yet.txt"));
+
+        // An HTTP token in base64 can hold a slash.
+        Assert.False(SecretFiles.CanShow(Http, "c2VjcmV0/dG9rZW4+dmFsdWU="));
+
+        var here = "chordly-secret-" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(here, string.Empty);
+        try
+        {
+            Assert.Contains($"'{here}', which is empty", SecretFiles.Problem(Env(("CHORDLY_DISCORD_TOKEN_FILE", here))), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(here);
+        }
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("  \r\n")]
     public void An_empty_file_is_an_error(string content)
@@ -118,7 +155,7 @@ public class SecretFilesTests
         File.WriteAllText(path, FakeDiscordHandler.Token + "\n");
         try
         {
-            var exit = InviteCommand.Run(["--print-invite", "--groups", "Messages"], name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? path : null, output, error);
+            var exit = InviteCommand.Run(new(null, null, ["Messages"], false, false), name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? path : null, output, error);
 
             Assert.Equal(0, exit);
             Assert.Contains("discord.com/oauth2/authorize", output.ToString(), StringComparison.Ordinal);
@@ -134,7 +171,7 @@ public class SecretFilesTests
     {
         using StringWriter output = new(), error = new();
 
-        var exit = InviteCommand.Run(["--print-invite"], name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? "/nope/missing" : null, output, error);
+        var exit = InviteCommand.Run(new(null, null, [], false, false), name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? "/nope/missing" : null, output, error);
 
         Assert.Equal(2, exit);
         Assert.Contains("CHORDLY_DISCORD_TOKEN_FILE", error.ToString(), StringComparison.Ordinal);

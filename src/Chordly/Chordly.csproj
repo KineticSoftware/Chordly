@@ -76,6 +76,7 @@
     <PackageReference Include="ThisAssembly.AssemblyInfo" PrivateAssets="all" />
     <PackageReference Include="ThisAssembly.Git" PrivateAssets="all" />
     <PackageReference Include="NetCord.Hosting" />
+    <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 
 </Project>

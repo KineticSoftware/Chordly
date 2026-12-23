@@ -8,7 +8,7 @@ The tools can ban members and delete channels, so the server is locked down by d
 
 - It listens on loopback. It only answers requests whose `Host` is a loopback name. That stops DNS rebinding from a web page.
 - A request that carries an `Origin` header (a browser) is refused unless the origin is in `CHORDLY_HTTP_ALLOWED_ORIGINS`, comma separated. MCP clients send no `Origin`.
-- To listen beyond loopback (a container, another machine) you must set `CHORDLY_HTTP_TOKEN`. It needs 16 characters or more. The server refuses to start without it.
+- To listen beyond loopback (a container, another machine) you must set `CHORDLY_HTTP_TOKEN`. It needs 16 characters or more. The server refuses to start without it. This covers every way of giving the address, `--urls` and `Kestrel:Endpoints` settings included. A host that is neither `localhost` nor an IP address counts as the network, because the web server listens on every address for it.
 - Clients then send `Authorization: Bearer <token>`.
 - `CHORDLY_HTTP_ALLOWED_HOSTS` also pins the accepted `Host` names, for example behind a reverse proxy.
 - `/healthz` never needs a token.

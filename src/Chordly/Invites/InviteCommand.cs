@@ -11,47 +11,27 @@ namespace Chordly.Invites;
 /// </summary>
 internal static class InviteCommand
 {
-    public const string Flag = "--print-invite";
-
-    /// <summary>Whether the command line asks for the invite link instead of starting the server.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args) => args.Contains(Flag, StringComparer.Ordinal);
+    /// <summary>What the command line asks of the link.</summary>
+    /// <param name="ApplicationId">The application ID, or null to read it from the token.</param>
+    /// <param name="GuildId">The server to invite the bot to, or null.</param>
+    /// <param name="Groups">The tool groups as given, each possibly a comma-separated list; empty means all.</param>
+    /// <param name="IncludeOptional">Whether to add the permissions only some tools use.</param>
+    /// <param name="Commands">Whether to add the applications.commands scope.</param>
+    internal sealed record Request(string? ApplicationId, string? GuildId, IReadOnlyList<string> Groups, bool IncludeOptional, bool Commands);
 
     /// <summary>Prints the link that adds the bot to a server with exactly the permissions of the chosen tool groups.</summary>
-    /// <param name="args">The command-line arguments.</param>
+    /// <param name="request">What the command line asks of the link.</param>
     /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
     /// <param name="output">Where the link is written.</param>
     /// <param name="error">Where problems are written.</param>
     /// <returns>The process exit code: 0 on success, 2 for bad arguments.</returns>
-    public static int Run(string[] args, Func<string, string?> getEnvironmentVariable, TextWriter output, TextWriter error)
+    public static int Run(Request request, Func<string, string?> getEnvironmentVariable, TextWriter output, TextWriter error)
     {
-        string? applicationId = null;
-        string? guildId = null;
+        var (applicationId, guildId, _, includeOptional, commands) = request;
         List<string> groups = [];
-        var includeOptional = false;
-        var commands = false;
-
-        for (var i = 0; i < args.Length; i++)
+        foreach (var list in request.Groups)
         {
-            switch (args[i])
-            {
-                case "--application-id" when i + 1 < args.Length:
-                    applicationId = args[++i];
-                    break;
-                case "--guild" when i + 1 < args.Length:
-                    guildId = args[++i];
-                    break;
-                case "--groups" when i + 1 < args.Length:
-                    groups.AddRange(args[++i].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-                    break;
-                case "--include-optional":
-                    includeOptional = true;
-                    break;
-                case "--commands":
-                    commands = true;
-                    break;
-            }
+            groups.AddRange(list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
         }
 
         if (applicationId is null && SecretFiles.Problem(getEnvironmentVariable) is { } secretProblem)
@@ -76,7 +56,7 @@ internal static class InviteCommand
         var known = PermissionCatalog.All.Select(t => t.Group).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (groups.FirstOrDefault(g => !known.Contains(g, StringComparer.OrdinalIgnoreCase)) is { } unknown)
         {
-            error.WriteLine($"ERROR: unknown group '{unknown}'. Known groups: {string.Join(", ", known)}.");
+            error.WriteLine($"ERROR: unknown group {SettingText.Quoted(unknown)}. Known groups: {string.Join(", ", known)}.");
             return 2;
         }
 
