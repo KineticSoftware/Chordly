@@ -19,6 +19,19 @@ internal static class ListText
     public static string Build<T>(string header, int count, IReadOnlyList<T> items, Action<StringBuilder, T> appendLine)
     {
         var sb = StringBuilders.Rent();
+        Append(sb, header, count, items, appendLine);
+        return StringBuilders.ToStringAndReturn(sb);
+    }
+
+    /// <summary>Like <see cref="Build"/>, into a builder that already holds or will get more text.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="header">What the lines are, for the first line.</param>
+    /// <param name="count">How many things are listed.</param>
+    /// <param name="items">The items, one line each.</param>
+    /// <param name="appendLine">Writes one item's line (without a line break).</param>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    public static void Append<T>(StringBuilder sb, string header, int count, IReadOnlyList<T> items, Action<StringBuilder, T> appendLine)
+    {
         sb.Append("Retrieved ").Append(count).Append(' ').Append(header).Append(":\n");
         for (var i = 0; i < items.Count; i++)
         {
@@ -29,8 +42,6 @@ internal static class ListText
 
             appendLine(sb, items[i]);
         }
-
-        return StringBuilders.ToStringAndReturn(sb);
     }
 
     /// <summary>
