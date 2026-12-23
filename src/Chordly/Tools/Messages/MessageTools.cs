@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text;
 using Chordly.Access;
 using Chordly.Common;
 using Chordly.Messages;
@@ -16,7 +15,6 @@ namespace Chordly.Tools.Messages;
 [ToolGroup("Messages")]
 public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageContentGate contentGate)
 {
-    private const int MaxMessageLength = 2000;
     private const string Target = "Where: give exactly one of channelId (a channel, thread or DM channel) or userId (the direct-message channel with that user)";
 
     /// <summary>
@@ -51,60 +49,15 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         CancellationToken cancellationToken = default)
     {
         var route = MessageRoute.Parse(channelId, userId);
-        var reply = SnowflakeParser.Optional(replyToMessageId, nameof(replyToMessageId));
-        var stickers = ToolArguments.Ids(stickerIds, nameof(stickerIds));
-        if (stickers.Length > 3)
-        {
-            throw new McpException("A message can carry at most 3 stickers.");
-        }
-
-        if (string.IsNullOrWhiteSpace(content) && embed is null && poll is null && stickers.Length == 0)
-        {
-            throw new McpException("Give content, an embed, a poll or a sticker.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(content))
-        {
-            ToolArguments.RequireMessageLength(content, nameof(content), MaxMessageLength);
-        }
-
-        var properties = new MessageProperties
-        {
-            Content = string.IsNullOrWhiteSpace(content) ? null : content,
-            AllowedMentions = Mentions.UsersOnly(),
-            Embeds = embed is null ? null : [embed.ToProperties()],
-            Poll = poll?.ToProperties(),
-            StickerIds = stickers.Length == 0 ? null : stickers,
-            Flags = SendOptions.Flags(suppressEmbeds, silent),
-        };
+        var message = OutgoingMessage.Build(replyToMessageId, content, embed, poll, stickerIds, suppressEmbeds, silent);
 
         var (sent, channel) = await DiscordErrors.RunAsync(async () =>
         {
             var target = await route.ChannelAsync(rest, cancellationToken);
-            if (reply is { } replyTo)
-            {
-                properties.MessageReference = MessageReferenceProperties.Reply(replyTo);
-            }
-
-            return (await rest.SendMessageAsync(target, properties, cancellationToken: cancellationToken), target);
+            return (await rest.SendMessageAsync(target, message, cancellationToken: cancellationToken), target);
         });
 
-        if (route.User is { } user)
-        {
-            return $"Message sent successfully to user {user.ToString(CultureInfo.InvariantCulture)}. Message link: {MessageFormatter.JumpUrl(null, sent)}";
-        }
-
-        // REST messages carry no guild ID, so a correct jump link needs one more call. The message is already posted, so a
-        // failure here must not turn the result into an error (the caller would retry and send it twice).
-        try
-        {
-            var found = await rest.GetChannelAsync(channel, cancellationToken: cancellationToken);
-            return $"Message sent successfully. Message link: {MessageFormatter.JumpUrl((found as IGuildChannel)?.GuildId, sent)}";
-        }
-        catch (RestException)
-        {
-            return $"Message sent successfully (ID: {sent.Id.ToString(CultureInfo.InvariantCulture)} in channel {channel.ToString(CultureInfo.InvariantCulture)}; the jump link could not be built).";
-        }
+        return await OutgoingMessage.ConfirmAsync(rest, route.User, channel, sent, cancellationToken);
     }
 
     /// <summary>
@@ -137,71 +90,11 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         CancellationToken cancellationToken = default)
     {
         var route = MessageRoute.Parse(channelId, userId, webhookUrl, allowWebhook: true);
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
-        var thread = WebhookThread(route, threadId);
-        if (content is null && embed is null && suppressEmbeds is null)
-        {
-            throw new McpException("Nothing to change: give content, embed or suppressEmbeds.");
-        }
+        var edit = MessageEdit.Read(route, messageId, content, embed, suppressEmbeds, threadId);
 
-        if (content is not null)
-        {
-            ToolArguments.RequireMessageLength(content, nameof(content), MaxMessageLength);
-        }
-
-        var embeds = embed is null ? null : new[] { embed.ToProperties() };
-
-        var edited = await DiscordErrors.RunAsync(async () =>
-        {
-            if (route.Webhook is { } hook)
-            {
-                // Discord replaces all of a message's flags on an edit, so the ones it has now are read first and carried over.
-                var flags = suppressEmbeds is { } hide
-                    ? WithSuppressEmbeds((await rest.GetWebhookMessageAsync(hook.Id, hook.Token, message, thread, cancellationToken: cancellationToken)).Flags, hide)
-                    : (MessageFlags?)null;
-                return await rest.ModifyWebhookMessageAsync(hook.Id, hook.Token, message, o =>
-                {
-                    o.Content = content;
-                    o.Embeds = embeds;
-                    o.Flags = flags;
-                    o.AllowedMentions = Mentions.UsersOnly();
-                }, thread, cancellationToken: cancellationToken);
-            }
-
-            var channel = await route.ChannelAsync(rest, cancellationToken);
-            var current = suppressEmbeds is { } hideEmbeds
-                ? WithSuppressEmbeds((await rest.GetMessageAsync(channel, message, cancellationToken: cancellationToken)).Flags, hideEmbeds)
-                : (MessageFlags?)null;
-            return await rest.ModifyMessageAsync(channel, message, o =>
-            {
-                o.Content = content;
-                o.Embeds = embeds;
-                o.Flags = current;
-                o.AllowedMentions = Mentions.UsersOnly();
-            }, cancellationToken: cancellationToken);
-        });
-
+        var edited = await DiscordErrors.RunAsync(() => edit.SendAsync(rest, route, cancellationToken));
         return $"Message edited successfully (ID: {edited.Id.ToString(CultureInfo.InvariantCulture)}).";
     }
-
-    /// <summary>The thread a webhook message is in. Only a webhook message needs one; a channel or thread ID already says where the message is.</summary>
-    /// <param name="route">Where the message is.</param>
-    /// <param name="threadId">The thread ID the tool was given, or null.</param>
-    /// <returns>The thread, or null when none was given.</returns>
-    private static ulong? WebhookThread(MessageRoute route, string? threadId)
-    {
-        var thread = SnowflakeParser.Optional(threadId, nameof(threadId));
-        return thread is not null && route.Webhook is null
-            ? throw new McpException("threadId only goes with webhookUrl. For a channel or a direct message, give the thread's own ID as channelId.")
-            : thread;
-    }
-
-    /// <summary>Turns the link-preview flag of a message on or off and leaves its other flags alone.</summary>
-    /// <param name="current">The message's flags now.</param>
-    /// <param name="suppress">true to hide the embeds, false to show them.</param>
-    /// <returns>The flags to send.</returns>
-    private static MessageFlags WithSuppressEmbeds(MessageFlags current, bool suppress)
-        => suppress ? current | MessageFlags.SuppressEmbeds : current & ~MessageFlags.SuppressEmbeds;
 
     /// <summary>
     /// Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord ignores messages older than 14 days in
@@ -230,7 +123,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         CancellationToken cancellationToken = default)
     {
         var route = MessageRoute.Parse(channelId, userId, webhookUrl, allowWebhook: true);
-        var thread = WebhookThread(route, threadId);
+        var thread = route.WebhookThread(threadId);
         var one = SnowflakeParser.Optional(messageId, nameof(messageId));
         if ((one is null) == (messageIds is null or { Count: 0 }))
         {
@@ -239,45 +132,11 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (one is { } single)
         {
-            await DiscordErrors.RunAsync(async () =>
-            {
-                if (route.Webhook is { } hook)
-                {
-                    await rest.DeleteWebhookMessageAsync(hook.Id, hook.Token, single, thread, cancellationToken: cancellationToken);
-                    return;
-                }
-
-                await rest.DeleteMessageAsync(await route.ChannelAsync(rest, cancellationToken), single, cancellationToken: cancellationToken);
-            });
+            await DiscordErrors.RunAsync(() => MessageDeletion.DeleteAsync(rest, route, single, thread, cancellationToken));
             return "Message deleted successfully.";
         }
 
-        if (route.Webhook is not null)
-        {
-            throw new McpException("A webhook's messages are deleted one at a time: use messageId.");
-        }
-
-        if (messageIds is not { Count: >= 2 and <= 100 })
-        {
-            throw new McpException("messageIds needs 2 to 100 IDs; use messageId for a single message.");
-        }
-
-        var ids = new List<ulong>(messageIds.Count);
-        var position = 0;
-        foreach (var raw in messageIds)
-        {
-            if (!SnowflakeParser.TryParse(raw, out var id))
-            {
-                throw SnowflakeParser.Failure(raw, $"messageIds[{position}]");
-            }
-
-            if (!ids.Contains(id))
-            {
-                ids.Add(id);
-            }
-
-            position++;
-        }
+        var ids = MessageDeletion.BulkIds(route, messageIds);
 
         await DiscordErrors.RunAsync(async () => await rest.DeleteMessagesAsync(await route.ChannelAsync(rest, cancellationToken), ids, ToolArguments.Reason(reason), cancellationToken));
         return $"Deleted {ids.Count.ToString(CultureInfo.InvariantCulture)} messages.";
@@ -320,7 +179,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         CancellationToken cancellationToken = default)
     {
         var route = MessageRoute.Parse(channelId, userId, webhookUrl, allowWebhook: true);
-        var thread = WebhookThread(route, threadId);
+        var thread = route.WebhookThread(threadId);
         var single = SnowflakeParser.Optional(messageId, nameof(messageId));
         var repliesTo = SnowflakeParser.Optional(repliesToMessageId, nameof(repliesToMessageId));
         ToolArguments.Range(count, 1, 100, nameof(count));
@@ -338,111 +197,27 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (single is { } one)
         {
-            return await contentGate.WithNoticeAsync(await ReadOneAsync(route, one, thread, cancellationToken), cancellationToken);
+            var (fetched, holder) = await DiscordErrors.RunAsync(() => MessageDetails.FetchAsync(rest, route, one, thread, cancellationToken));
+            return await contentGate.WithNoticeAsync(await MessageDetails.DescribeAsync(rest, fetched, holder, cancellationToken), cancellationToken);
         }
 
         if (repliesTo is { } target)
         {
             var channel = await DiscordErrors.RunAsync(() => route.ChannelAsync(rest, cancellationToken));
-            var scanned = await MessageReader.ScanAfterAsync(rest, channel, target, 500, nameof(ReadMessages), cancellationToken);
-            List<RestMessage> replies = [];
-            foreach (var candidate in scanned)
-            {
-                if (candidate.MessageReference?.MessageId == target)
-                {
-                    replies.Add(candidate);
-                }
-            }
-
-            replies.Sort(static (a, b) => a.Id.CompareTo(b.Id));
-            if (replies.Count == 0)
-            {
-                return await contentGate.WithNoticeAsync(
-                    $"No replies to message {target.ToString(CultureInfo.InvariantCulture)} found in the {scanned.Count.ToString(CultureInfo.InvariantCulture)} messages scanned after it. Discord has no replies lookup, so only the 500 messages after it are checked.",
-                    cancellationToken);
-            }
-
-            StringBuilder sb = new();
-            sb.Append(CultureInfo.InvariantCulture, $"**Found {replies.Count} replies (scanned {scanned.Count} messages):** \n");
-            MessageFormatter.AppendAll(sb, replies);
-            return await contentGate.WithNoticeAsync(sb.ToString(), cancellationToken);
+            var scanned = await MessageReader.ScanAfterAsync(rest, channel, target, MessageListText.ReplyScanDepth, nameof(ReadMessages), cancellationToken);
+            return await contentGate.WithNoticeAsync(MessageListText.Replies(scanned, target), cancellationToken);
         }
 
         if (pinned)
         {
             var pins = await DiscordErrors.RunAsync(async () => await rest.GetChannelPinsAsync(await route.ChannelAsync(rest, cancellationToken)).Take(count).ToListAsync(cancellationToken));
-            if (pins.Count == 0)
-            {
-                return "No pinned messages.";
-            }
-
-            StringBuilder sb = new();
-            sb.Append(CultureInfo.InvariantCulture, $"**{pins.Count} pinned messages:** \n");
-            MessageFormatter.AppendAll(sb, pins.Select(p => p.Message).ToArray());
-            return await contentGate.WithNoticeAsync(sb.ToString(), cancellationToken);
+            return pins.Count == 0 ? "No pinned messages." : await contentGate.WithNoticeAsync(MessageListText.Pins(pins), cancellationToken);
         }
 
         var history = await DiscordErrors.RunAsync(async () => await route.ChannelAsync(rest, cancellationToken));
         return await contentGate.WithNoticeAsync(
             await MessageReader.ReadAsync(rest, history, count, before, after, around, nameof(ReadMessages), cancellationToken),
             cancellationToken);
-    }
-
-    /// <summary>Reads one message by its ID, through a webhook when the destination is one.</summary>
-    /// <param name="route">Where the message is.</param>
-    /// <param name="message">ID of the message.</param>
-    /// <param name="thread">The thread a webhook message is in, or null.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The text.</returns>
-    private async Task<string> ReadOneAsync(MessageRoute route, ulong message, ulong? thread, CancellationToken cancellationToken)
-    {
-        var (fetched, channel) = await DiscordErrors.RunAsync(async () =>
-        {
-            if (route.Webhook is { } hook)
-            {
-                return (await rest.GetWebhookMessageAsync(hook.Id, hook.Token, message, thread, cancellationToken: cancellationToken), 0UL);
-            }
-
-            var id = await route.ChannelAsync(rest, cancellationToken);
-            return (await rest.GetMessageAsync(id, message, cancellationToken: cancellationToken), id);
-        }, nameof(ReadMessages));
-
-        var text = MessageFormatter.Format(fetched);
-        if (fetched.Attachments.Count > 0)
-        {
-            StringBuilder sb = new(text);
-            sb.Append("\n**Attachments:**");
-            foreach (var attachment in fetched.Attachments)
-            {
-                sb.Append("\n- (Attachment ID: ").Append(attachment.Id).Append(") `").Append(attachment.FileName).Append("` (");
-                MessageFormatter.AppendSize(sb, attachment.Size);
-                sb.Append(", ").Append(attachment.ContentType ?? "unknown").Append(")\n  URL: ").Append(attachment.Url).Append("\n  Proxy URL: ").Append(attachment.ProxyUrl);
-            }
-
-            text = sb.ToString();
-        }
-
-        if (fetched.Type != MessageType.Reply || fetched.MessageReference?.MessageId is not { } referencedId)
-        {
-            return text;
-        }
-
-        var referenced = fetched.ReferencedMessage;
-        if (referenced is null && channel != 0)
-        {
-            try
-            {
-                referenced = await rest.GetMessageAsync(channel, referencedId, cancellationToken: cancellationToken);
-            }
-            catch (RestException)
-            {
-                // The original may have been deleted; the reply is still worth returning.
-            }
-        }
-
-        return referenced is null
-            ? $"{text}\n**Replying to:** message {referencedId.ToString(CultureInfo.InvariantCulture)} (deleted or not available)"
-            : $"{text}\n**Replying to:**\n{MessageFormatter.Format(referenced)}";
     }
 
     /// <summary>
@@ -539,78 +314,20 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (channel is { } scanChannel)
         {
-            ToolArguments.RequireText(searchText, nameof(searchText));
-            if (filters.HasOtherFilters)
-            {
-                throw new McpException("The filters (sortBy, slop, authorType, mentions, has, minId and the others) only work in the server-wide search; leave channelId out to use them.");
-            }
-
+            var needle = filters.RequireScannable(searchText);
             var max = ToolArguments.Range(limit ?? 500, 1, 1000, nameof(limit));
             var scanned = await MessageReader.ScanRecentAsync(rest, scanChannel, max, nameof(SearchMessages), cancellationToken);
-            List<RestMessage> matches = [];
-            foreach (var candidate in scanned)
-            {
-                if (candidate.Content.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-                {
-                    matches.Add(candidate);
-                }
-            }
-
-            if (matches.Count == 0)
-            {
-                return await contentGate.WithNoticeAsync(
-                    $"No messages containing '{searchText}' in the {scanned.Count.ToString(CultureInfo.InvariantCulture)} most recent messages.",
-                    cancellationToken);
-            }
-
-            StringBuilder sb = new();
-            sb.Append(CultureInfo.InvariantCulture, $"**Found {matches.Count} matching messages (scanned {scanned.Count}):** \n");
-            MessageFormatter.AppendAll(sb, matches);
-            return await contentGate.WithNoticeAsync(sb.ToString(), cancellationToken);
+            return await contentGate.WithNoticeAsync(MessageListText.Matches(scanned, needle), cancellationToken);
         }
 
-        if (filters.IsEmpty)
-        {
-            throw new McpException("Give searchText or at least one filter (authorId, authorType, mentions, has, minId and so on).");
-        }
-
-        if (filters.Content is { Length: > 1024 })
-        {
-            throw new McpException("searchText is too long for the server-wide search; Discord allows at most 1024 characters.");
-        }
-
+        filters.RequireSearchable();
         var guild = guilds.Resolve(guildId);
         var wanted = ToolArguments.Range(limit ?? 25, 1, 100, nameof(limit));
         var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken));
 
-        if (page.Messages.Count == 0)
-        {
-            return page.Indexing
-                ? "Discord is still building the search index for this server; try again in a few seconds."
-                : await contentGate.WithNoticeAsync(
-                    string.IsNullOrWhiteSpace(searchText) ? "No messages found for those filters." : $"No messages found for '{searchText}'.",
-                    cancellationToken);
-        }
-
-        StringBuilder text = new();
-        text.Append(CultureInfo.InvariantCulture, $"**Found {page.Messages.Count} messages");
-        if (page.Total is { } total && total > page.Messages.Count + filters.Offset)
-        {
-            text.Append(CultureInfo.InvariantCulture, $" (Discord counts {total} in all)");
-        }
-
-        text.Append(":** \n");
-        for (var i = 0; i < page.Messages.Count; i++)
-        {
-            if (i > 0)
-            {
-                text.Append('\n');
-            }
-
-            MessageFormatter.AppendJson(text, page.Messages[i]);
-        }
-
-        return await contentGate.WithNoticeAsync(text.ToString(), cancellationToken);
+        return page is { Messages.Count: 0, Indexing: true }
+            ? MessageListText.StillIndexing
+            : await contentGate.WithNoticeAsync(MessageListText.Found(page, searchText, filters.Offset), cancellationToken);
     }
 
     /// <summary>

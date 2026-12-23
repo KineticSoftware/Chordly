@@ -1,0 +1,58 @@
+using Chordly.Messages;
+using Chordly.Tests.Support;
+using NetCord.Rest;
+using static Chordly.Tests.Support.McpTestHelpers;
+
+namespace Chordly.Tests.Messages;
+
+/// <summary>One message in full.</summary>
+public class MessageDetailsTests
+{
+    private static async Task<(FakeDiscordHandler Discord, RestClient Client, RestMessage Message)> ReplyAsync()
+    {
+        var reply = FakeDiscordHandler.MessageJson(7, ChannelId, "yes", type: 19, messageReference: $$"""{"message_id":"6","channel_id":"{{ChannelId}}"}""");
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", reply);
+        var rest = discord.CreateClient();
+        return (discord, rest, await rest.GetMessageAsync(ChannelId, 7, cancellationToken: CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_message_replied_to_is_looked_up_and_shown()
+    {
+        var (discord, rest, message) = await ReplyAsync();
+        discord.On(HttpMethod.Get, $"/channels/{ChannelId}/messages/6", FakeDiscordHandler.MessageJson(6, ChannelId, "coming?"));
+
+        var text = await MessageDetails.DescribeAsync(rest, message, ChannelId, CancellationToken.None);
+
+        Assert.Contains("\n**Replying to:**\n", text, StringComparison.Ordinal);
+        Assert.Contains("coming?", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ChannelId)]
+    [InlineData(0UL)]
+    public async Task A_reply_to_a_message_that_cannot_be_read_says_so(ulong channel)
+    {
+        var (discord, rest, message) = await ReplyAsync();
+
+        var text = await MessageDetails.DescribeAsync(rest, message, channel, CancellationToken.None);
+
+        Assert.EndsWith("\n**Replying to:** message 6 (deleted or not available)", text, StringComparison.Ordinal);
+        Assert.Equal(channel == 0 ? 1 : 2, discord.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Attachments_are_listed_after_the_message()
+    {
+        const string attachments = """[{"id":"8","filename":"a.png","size":2048,"url":"https://cdn/a","proxy_url":"https://proxy/a"}]""";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", FakeDiscordHandler.MessageJson(7, ChannelId, "see", attachments: attachments));
+        var rest = discord.CreateClient();
+        var (message, channel) = await MessageDetails.FetchAsync(rest, MessageRoute.Parse(ChannelId.ToString(), null), 7, null, CancellationToken.None);
+
+        var text = await MessageDetails.DescribeAsync(rest, message, channel, CancellationToken.None);
+
+        Assert.Equal(ChannelId, channel);
+        Assert.Contains("\n**Attachments:**\n- (Attachment ID: 8) `a.png` (", text, StringComparison.Ordinal);
+        Assert.Contains(", unknown)\n  URL: https://cdn/a\n  Proxy URL: https://proxy/a", text, StringComparison.Ordinal);
+    }
+}

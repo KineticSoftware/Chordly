@@ -16,6 +16,8 @@ internal sealed record MessageSearch
     /// <summary>Discord returns at most this many hits per request.</summary>
     internal const int PageSize = 25;
 
+    private const int MaxContentLength = 1024;
+
     private static readonly string[] s_authorTypes = ["user", "bot", "webhook"];
     private static readonly string[] s_has = ["link", "embed", "file", "image", "video", "sound", "sticker", "poll", "snapshot"];
     private static readonly string[] s_embedTypes = ["image", "video", "gif", "sound", "article"];
@@ -73,6 +75,31 @@ internal sealed record MessageSearch
 
     /// <summary>Whether the search has anything to look for.</summary>
     public bool IsEmpty => string.IsNullOrWhiteSpace(Content) && AuthorIds.Length == 0 && !HasOtherFilters;
+
+    /// <summary>Refuses a channel scan with no text, or with a filter only the server-wide search has.</summary>
+    /// <param name="searchText">The text to scan for.</param>
+    /// <returns>The text.</returns>
+    public string RequireScannable(string? searchText)
+    {
+        var text = ToolArguments.RequireText(searchText, nameof(searchText));
+        return HasOtherFilters
+            ? throw new McpException("The filters (sortBy, slop, authorType, mentions, has, minId and the others) only work in the server-wide search; leave channelId out to use them.")
+            : text;
+    }
+
+    /// <summary>Refuses a server-wide search with nothing to look for, or with more text than Discord takes.</summary>
+    public void RequireSearchable()
+    {
+        if (IsEmpty)
+        {
+            throw new McpException("Give searchText or at least one filter (authorId, authorType, mentions, has, minId and so on).");
+        }
+
+        if (Content is { Length: > MaxContentLength })
+        {
+            throw new McpException($"searchText is too long for the server-wide search; Discord allows at most {MaxContentLength} characters.");
+        }
+    }
 
     /// <summary>Reads comma-separated words of a fixed set, where a word may be turned around with <c>not_</c> or a leading <c>-</c>.</summary>
     /// <param name="csv">The comma-separated words, or null.</param>
