@@ -40,6 +40,13 @@ if (commandLine.Problem is { } badArguments)
 
 var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 
+// .NET ends the process with a stack trace on a content root that is not there, and reads a relative one from the program's folder.
+if (commandLine.HostValue("contentRoot") is { } contentRoot && !Directory.Exists(Path.Combine(AppContext.BaseDirectory, contentRoot)))
+{
+    await Console.Error.WriteLineAsync("ERROR: --contentRoot does not name a folder.");
+    return 2;
+}
+
 // What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
 var hostArgs = commandLine.HostArguments;
 

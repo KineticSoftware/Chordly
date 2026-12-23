@@ -11,6 +11,12 @@ internal static class SettingText
     /// <returns>The value in quotes, or a note that it is not shown.</returns>
     internal static string Quoted(string value) => value.Length < ShortestSecret ? $"'{value}'" : "(not shown, in case it is a token)";
 
+    /// <summary>Whether a listen address may be repeated: one with a scheme and no user name is an address, not a token.</summary>
+    /// <param name="urls">The listen addresses as given.</param>
+    /// <returns>True when it cannot be a token.</returns>
+    internal static bool CanShowAddress(string urls)
+        => urls.Length < ShortestSecret || (urls.Contains("://", StringComparison.Ordinal) && !urls.Contains('@', StringComparison.Ordinal));
+
     /// <summary>Trims a setting and treats empty text as not set.</summary>
     /// <param name="value">The raw value.</param>
     /// <returns>The trimmed value, or null.</returns>

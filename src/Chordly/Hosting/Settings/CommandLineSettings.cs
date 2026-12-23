@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.CommandLine;
 using System.CommandLine.Help;
 using System.CommandLine.Parsing;
+using Chordly.Configuration;
 using Chordly.Invites;
 
 namespace Chordly.Hosting.Settings;
@@ -194,7 +195,7 @@ internal sealed class CommandLineSettings
                     value = args[++i];
                 }
 
-                if (value is null)
+                if (SettingText.Clean(value) is null)
                 {
                     // A --Section:Key name is not repeated: a mistyped option can hold a secret after its colon.
                     misused ??= s_hostOptions.Contains(name) ? NeedsValue(name) : "A --Section:Key setting needs a value.";
@@ -238,11 +239,10 @@ internal sealed class CommandLineSettings
                 }
 
                 value ??= "true";
-                if (value.Length == 0)
+                if (SettingText.Clean(value) is null)
                 {
-                    // After "name=" the library would take the next argument too, so an empty value is written on its own.
-                    own.Add(name);
-                    own.Add(value);
+                    // It would hide the variable and then count as not set, so --readonly= would turn read-only off.
+                    misused ??= $"{name} was given an empty value.";
                 }
                 else
                 {
@@ -302,15 +302,57 @@ internal sealed class CommandLineSettings
             Has(IncludeOptionalOption),
             Has(CommandsOption));
 
-    /// <summary>A lookup that answers from the command-line options first and from <paramref name="getEnvironmentVariable"/> otherwise.</summary>
+    /// <summary>The last value of a host option or <c>--Section:Key</c> setting on the command line.</summary>
+    /// <param name="key">The name without its dashes, such as <c>contentRoot</c>; case does not matter, as to .NET.</param>
+    /// <returns>The value, or null when it was not given.</returns>
+    public string? HostValue(string key)
+    {
+        for (var i = HostArguments.Length - 1; i >= 0; i--)
+        {
+            var argument = HostArguments[i].AsSpan(2);
+            if (argument.Length > key.Length && argument[key.Length] == '=' && argument.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+            {
+                return argument[(key.Length + 1)..].ToString();
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A lookup that answers from the command-line options first and from <paramref name="getEnvironmentVariable"/> otherwise. A
+    /// variable whose setting is on the command line in .NET's own form answers nothing, because the command line wins.
+    /// </summary>
     /// <param name="getEnvironmentVariable">Reads an environment variable.</param>
     /// <returns>The combined lookup, used wherever the program reads a setting by its variable name.</returns>
     public Func<string, string?> Over(Func<string, string?> getEnvironmentVariable)
-        => name => _values.TryGetValue(name, out var value) ? value : getEnvironmentVariable(name);
+        => name => _values.TryGetValue(name, out var value) ? value : IsGivenToHost(name) ? null : getEnvironmentVariable(name);
 
     /// <summary>Writes the list of options.</summary>
     /// <param name="output">Where it is written.</param>
     public void WriteHelp(TextWriter output) => _result.Invoke(new InvocationConfiguration { Output = output });
+
+    /// <summary>Whether the setting a variable stands for is among the host's arguments.</summary>
+    /// <param name="variable">The environment variable's name.</param>
+    /// <returns>True when its key, or a part of it, is on the command line.</returns>
+    private bool IsGivenToHost(string variable)
+    {
+        if (!ConfigurationExtensions.Keys.TryGetValue(variable, out var key))
+        {
+            return false;
+        }
+
+        foreach (var argument in HostArguments)
+        {
+            var rest = argument.AsSpan(2);
+            if (rest.Length > key.Length && rest[key.Length] is '=' or ':' && rest.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Whether a name is one of our options that takes a value.</summary>
     /// <param name="name">The argument up to any <c>=</c>.</param>
@@ -408,10 +450,10 @@ internal sealed class CommandLineSettings
     /// a token that was joined to its option (as in one argument <c>"--discord-token abc"</c>).
     /// </summary>
     /// <param name="name">The argument up to any <c>=</c>.</param>
-    /// <returns>True when it is short and only letters, digits, dashes and underscores.</returns>
+    /// <returns>True when it is short, only letters, digits, dashes and underscores, and no token stuck to its option.</returns>
     private static bool IsPrintableName(string name)
     {
-        if (name.Length > 40)
+        if (name.Length > 40 || HasTokenStuckOn(name, "--discord-token") || HasTokenStuckOn(name, "--http-token"))
         {
             return false;
         }
@@ -426,6 +468,13 @@ internal sealed class CommandLineSettings
 
         return true;
     }
+
+    /// <summary>Whether a name is a token option with something as long as a token written onto it.</summary>
+    /// <param name="name">The unknown name.</param>
+    /// <param name="option">The option that takes a token.</param>
+    /// <returns>True when the rest of the name could be a token.</returns>
+    private static bool HasTokenStuckOn(string name, string option)
+        => name.Length - option.Length >= SettingText.ShortestSecret && name.StartsWith(option, StringComparison.Ordinal);
 
     /// <summary>The problem when an option of the invite link was written without its value.</summary>
     /// <param name="withoutValue">The command options that need a value and have none.</param>

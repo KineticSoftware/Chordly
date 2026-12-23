@@ -25,14 +25,8 @@ internal static class HealthCheck
 
         return Uri.TryCreate(first.TrimEnd('/') + "/healthz", UriKind.Absolute, out var target)
             ? target
-            : throw new ArgumentException($"{Shown(urls)} is not a valid listen address.");
+            : throw new ArgumentException($"{(SettingText.CanShowAddress(urls) ? $"'{urls}'" : SettingText.Quoted(urls))} is not a valid listen address.");
     }
-
-    /// <summary>The listen address for an error message. One with a scheme and no user name is an address, not a token.</summary>
-    /// <param name="urls">The listen addresses as given.</param>
-    /// <returns>The text in quotes, or a note that it is not shown.</returns>
-    private static string Shown(string urls)
-        => urls.Contains("://", StringComparison.Ordinal) && !urls.Contains('@', StringComparison.Ordinal) ? $"'{urls}'" : SettingText.Quoted(urls);
 
     /// <summary>Returns 0 when the server answers healthy, 1 when it does not, and 2 for bad arguments.</summary>
     /// <param name="commandLine">The command line.</param>

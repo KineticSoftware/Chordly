@@ -1,9 +1,52 @@
+using System.Collections.Frozen;
 using Chordly.Configuration;
 
 namespace Chordly.Hosting.Settings;
 
 internal static class ConfigurationExtensions
 {
+    /// <summary>The settings that are copied as they are onto a configuration key.</summary>
+    private static readonly (string Variable, string Key)[] s_copied =
+    [
+        ("CHORDLY_DISCORD_GUILD_ID", "Discord:DefaultGuildId"),
+        ("CHORDLY_BOT_NICKNAME", "Discord:Identity:Nickname"),
+        ("CHORDLY_BOT_BIO", "Discord:Identity:Bio"),
+        ("CHORDLY_BOT_AVATAR_PATH", "Discord:Identity:AvatarPath"),
+        ("CHORDLY_BOT_BANNER_PATH", "Discord:Identity:BannerPath"),
+        ("CHORDLY_BOT_APPLY_IDENTITY", "Discord:Identity:ApplyOnStartup"),
+        ("CHORDLY_DATA_DIR", "Discord:DataDirectory"),
+        ("CHORDLY_COMMANDS_ENABLED", "Discord:Commands:Enabled"),
+        ("CHORDLY_COMMANDS_ENFORCE_IDENTITY", "Discord:Commands:EnforceIdentity"),
+        ("CHORDLY_PRESENCE_ENABLED", "Discord:Presence:Enabled"),
+        ("CHORDLY_PRESENCE_STATUS", "Discord:Presence:Status"),
+        ("CHORDLY_PRESENCE_ACTIVITY", "Discord:Presence:Activity"),
+        ("CHORDLY_PRESENCE_HOLD_SECONDS", "Discord:Presence:HoldSeconds"),
+        ("CHORDLY_PERSONA_ENABLED", "Discord:Persona:Enabled"),
+        ("CHORDLY_PERSONA_FILE", "Discord:Persona:File"),
+        ("CHORDLY_TOOL_GROUPS", "Discord:Tools:Groups"),
+        ("CHORDLY_READONLY", "Discord:Tools:ReadOnly"),
+        ("CHORDLY_CONFIRM_DESTRUCTIVE", "Discord:ConfirmDestructive"),
+        ("CHORDLY_PREVIEW", "Discord:Preview"),
+        ("CHORDLY_ALLOWED_GUILD_IDS", "Discord:AllowedGuildIds"),
+        ("CHORDLY_DIRECT_MESSAGES", "Discord:DirectMessages"),
+        ("CHORDLY_HTTP_TOOLS_PAGE", "Discord:Http:ToolsPage"),
+        ("CHORDLY_HTTP_ALLOWED_ORIGINS", "Discord:Http:AllowedOrigins"),
+        ("CHORDLY_HTTP_ALLOWED_HOSTS", "Discord:Http:AllowedHosts"),
+    ];
+
+    /// <summary>
+    /// The configuration key each variable stands for, so that a key on the command line can win over the variable. The listen
+    /// address is .NET's <c>urls</c>.
+    /// </summary>
+    internal static readonly FrozenDictionary<string, string> Keys = new Dictionary<string, string>(s_copied.ToDictionary(), StringComparer.Ordinal)
+    {
+        ["CHORDLY_DISCORD_TOKEN"] = "Discord:Token",
+        ["CHORDLY_DISCORD_TOKEN_FILE"] = "Discord:Token",
+        ["CHORDLY_HTTP_TOKEN"] = "Discord:Http:Token",
+        ["CHORDLY_HTTP_TOKEN_FILE"] = "Discord:Http:Token",
+        ["CHORDLY_HTTP_URL"] = "urls",
+    }.ToFrozenDictionary(StringComparer.Ordinal);
+
     /// <summary>
     /// Maps the <c>CHORDLY_DISCORD_TOKEN</c> and <c>CHORDLY_DISCORD_GUILD_ID</c> environment variables onto the
     /// <c>Discord:*</c> configuration keys. A token wrapped in matching quotes (a common env-file mistake) is unquoted.
@@ -27,40 +70,15 @@ internal static class ConfigurationExtensions
             values["Discord:Token"] = token;
         }
 
-        if (SettingText.Clean(getEnvironmentVariable("CHORDLY_DISCORD_GUILD_ID")) is { } guildId)
+        foreach (var (variable, key) in s_copied)
         {
-            values["Discord:DefaultGuildId"] = guildId;
+            Map(values, getEnvironmentVariable, variable, key);
         }
 
-        Map(values, getEnvironmentVariable, "CHORDLY_BOT_NICKNAME", "Discord:Identity:Nickname");
-        Map(values, getEnvironmentVariable, "CHORDLY_BOT_BIO", "Discord:Identity:Bio");
-        Map(values, getEnvironmentVariable, "CHORDLY_BOT_AVATAR_PATH", "Discord:Identity:AvatarPath");
-        Map(values, getEnvironmentVariable, "CHORDLY_BOT_BANNER_PATH", "Discord:Identity:BannerPath");
-        Map(values, getEnvironmentVariable, "CHORDLY_BOT_APPLY_IDENTITY", "Discord:Identity:ApplyOnStartup");
-
-        Map(values, getEnvironmentVariable, "CHORDLY_DATA_DIR", "Discord:DataDirectory");
-        Map(values, getEnvironmentVariable, "CHORDLY_COMMANDS_ENABLED", "Discord:Commands:Enabled");
-        Map(values, getEnvironmentVariable, "CHORDLY_COMMANDS_ENFORCE_IDENTITY", "Discord:Commands:EnforceIdentity");
-        Map(values, getEnvironmentVariable, "CHORDLY_PRESENCE_ENABLED", "Discord:Presence:Enabled");
-        Map(values, getEnvironmentVariable, "CHORDLY_PRESENCE_STATUS", "Discord:Presence:Status");
-        Map(values, getEnvironmentVariable, "CHORDLY_PRESENCE_ACTIVITY", "Discord:Presence:Activity");
-        Map(values, getEnvironmentVariable, "CHORDLY_PRESENCE_HOLD_SECONDS", "Discord:Presence:HoldSeconds");
-        Map(values, getEnvironmentVariable, "CHORDLY_PERSONA_ENABLED", "Discord:Persona:Enabled");
-        Map(values, getEnvironmentVariable, "CHORDLY_PERSONA_FILE", "Discord:Persona:File");
-        Map(values, getEnvironmentVariable, "CHORDLY_TOOL_GROUPS", "Discord:Tools:Groups");
-        Map(values, getEnvironmentVariable, "CHORDLY_READONLY", "Discord:Tools:ReadOnly");
-        Map(values, getEnvironmentVariable, "CHORDLY_CONFIRM_DESTRUCTIVE", "Discord:ConfirmDestructive");
-        Map(values, getEnvironmentVariable, "CHORDLY_PREVIEW", "Discord:Preview");
-        Map(values, getEnvironmentVariable, "CHORDLY_ALLOWED_GUILD_IDS", "Discord:AllowedGuildIds");
-        Map(values, getEnvironmentVariable, "CHORDLY_DIRECT_MESSAGES", "Discord:DirectMessages");
         if (SecretFiles.Read("CHORDLY_HTTP_TOKEN", getEnvironmentVariable, readFile) is { } httpToken)
         {
             values["Discord:Http:Token"] = httpToken;
         }
-
-        Map(values, getEnvironmentVariable, "CHORDLY_HTTP_TOOLS_PAGE", "Discord:Http:ToolsPage");
-        Map(values, getEnvironmentVariable, "CHORDLY_HTTP_ALLOWED_ORIGINS", "Discord:Http:AllowedOrigins");
-        Map(values, getEnvironmentVariable, "CHORDLY_HTTP_ALLOWED_HOSTS", "Discord:Http:AllowedHosts");
 
         return values.Count == 0 ? configuration : configuration.AddInMemoryCollection(values);
     }

@@ -268,6 +268,36 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task An_empty_safety_option_does_not_turn_the_variable_off()
+    {
+        var (exit, _, error) = await RunAsync(["--readonly="], env => env["CHORDLY_READONLY"] = "true");
+
+        Assert.Equal(2, exit);
+        Assert.Contains("--readonly was given an empty value.", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
+    {
+        var (exit, output, error) = await RunAsync(["--contentRoot", "a-folder-that-is-not-there"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("ERROR: --contentRoot does not name a folder.", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("a-folder-that-is-not-there", output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_urls_option_is_listened_on_and_guarded_like_url()
+    {
+        var port = FreePort();
+
+        var (exit, _, error) = await RunAsync(["--transport", "http", "--urls", $"http://0.0.0.0:{port}", "--no-startup-check"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains($"Refusing to listen on http://0.0.0.0:{port} without CHORDLY_HTTP_TOKEN", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_http_server_open_to_the_network_without_a_token_refuses_to_start()
     {
         var (exit, _, error) = await RunAsync(["--transport", "http", "--url", $"http://0.0.0.0:{FreePort()}", "--no-startup-check"]);

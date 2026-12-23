@@ -47,10 +47,22 @@ internal sealed class HttpGuard
     /// <param name="token">The configured bearer token, or null.</param>
     /// <returns>A message saying why the server must not start, or null when it is safe to.</returns>
     public static string? StartupProblem(string urls, string? token)
-        => !IsLoopbackBind(urls) && string.IsNullOrEmpty(token)
-            ? $"Refusing to listen on {urls} without CHORDLY_HTTP_TOKEN: every tool, including ban and delete, would be open to the network. " +
-              $"Set CHORDLY_HTTP_TOKEN (at least {MinimumTokenLength} characters), or listen on http://127.0.0.1:<port>."
-            : null;
+    {
+        // The web server would end the process with a stack trace that repeats the text.
+        if (!urls.Contains("://", StringComparison.Ordinal))
+        {
+            return $"{SettingText.Quoted(urls)} is not a valid listen address.";
+        }
+
+        if (IsLoopbackBind(urls) || !string.IsNullOrEmpty(token))
+        {
+            return null;
+        }
+
+        var shown = SettingText.CanShowAddress(urls) ? urls : "that address (not shown, in case it holds a secret)";
+        return $"Refusing to listen on {shown} without CHORDLY_HTTP_TOKEN: every tool, including ban and delete, would be open to the network. " +
+            $"Set CHORDLY_HTTP_TOKEN (at least {MinimumTokenLength} characters), or listen on http://127.0.0.1:<port>.";
+    }
 
     /// <summary>The status code to answer with, or 0 when the request may go on.</summary>
     /// <param name="path">The request path.</param>

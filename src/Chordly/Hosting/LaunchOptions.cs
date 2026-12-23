@@ -26,7 +26,7 @@ internal sealed record LaunchOptions(TransportKind Transport, string HttpUrl, bo
     public static LaunchOptions Parse(CommandLineSettings commandLine, Func<string, string?> getEnvironmentVariable)
     {
         var transport = commandLine.Text(CommandLineSettings.TransportOption) ?? getEnvironmentVariable("CHORDLY_TRANSPORT");
-        var url = commandLine.Text(CommandLineSettings.UrlOption) ?? getEnvironmentVariable("CHORDLY_HTTP_URL");
+        var url = commandLine.Text(CommandLineSettings.UrlOption) ?? getEnvironmentVariable("CHORDLY_HTTP_URL") ?? commandLine.HostValue("urls");
 
         var kind = (transport?.Trim().ToLowerInvariant()) switch
         {

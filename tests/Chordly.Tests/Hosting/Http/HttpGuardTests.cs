@@ -39,6 +39,21 @@ public class HttpGuardTests
         Assert.Null(HttpGuard.StartupProblem(Loopback, null));
     }
 
+    [Theory]
+    [InlineData("a-short-one", "'a-short-one' is not a valid listen address.")]
+    [InlineData("a-secret-token-of-some-length", "(not shown, in case it is a token) is not a valid listen address.")]
+    public void An_address_without_a_scheme_is_refused_before_the_web_server_repeats_it(string urls, string problem)
+        => Assert.Equal(problem, HttpGuard.StartupProblem(urls, Token));
+
+    [Fact]
+    public void An_address_with_a_user_name_is_not_repeated()
+    {
+        var problem = HttpGuard.StartupProblem("http://user:a-secret-token@0.0.0.0:8085", null);
+
+        Assert.StartsWith("Refusing to listen on that address", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("a-secret-token", problem, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Loopback_without_a_token_accepts_local_hosts_only()
     {

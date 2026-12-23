@@ -25,6 +25,22 @@ public class LaunchOptionsTests
     }
 
     [Fact]
+    public void The_urls_option_comes_after_url_and_before_the_variable()
+    {
+        static string? Variable(string name) => name == "CHORDLY_HTTP_URL" ? "http://127.0.0.1:1" : null;
+        static LaunchOptions Parse(params string[] args)
+        {
+            var line = CommandLineSettings.Parse(args);
+            return LaunchOptions.Parse(line, line.Over(Variable));
+        }
+
+        Assert.Equal("http://127.0.0.1:1", Parse().HttpUrl);
+        Assert.Equal("http://127.0.0.1:2", Parse("--urls", "http://127.0.0.1:2").HttpUrl);
+        Assert.Equal("http://127.0.0.1:3", Parse("--urls=http://127.0.0.1:2", "--url=http://127.0.0.1:3").HttpUrl);
+        Assert.Equal("http://127.0.0.1:4", Parse("--urls=http://127.0.0.1:2", "--http-url=http://127.0.0.1:4").HttpUrl);
+    }
+
+    [Fact]
     public void Environment_selects_http()
     {
         string? Env(string name) => name == "CHORDLY_TRANSPORT" ? "HTTP" : null;

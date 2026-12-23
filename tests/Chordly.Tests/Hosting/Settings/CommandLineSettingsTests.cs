@@ -126,6 +126,8 @@ public partial class CommandLineSettingsTests
     [InlineData("--discord-token SECRET")]
     [InlineData("--discord-tokenSECRET.SECRET.SECRET")]
     [InlineData("--discord-tokenSECRETSECRETSECRETSECRETSECRET")]
+    [InlineData("--http-tokenSECRETSECRET1234")]
+    [InlineData("--discord-tokenSECRETSECRET1234")]
     public void An_unknown_option_that_may_hold_a_token_is_not_named(string arg)
     {
         var problem = CommandLineSettings.Parse([arg]).Problem;
@@ -178,7 +180,6 @@ public partial class CommandLineSettingsTests
     [InlineData("--readonly", "--read-only")]
     [InlineData("--persona-file", "--typo")]
     [InlineData("--tool-groups", "--raedonly=true")]
-    [InlineData("--persona-file=", "--typo")]
     public void A_wrong_option_is_not_taken_as_the_value_of_the_option_before_it(string option, string wrong)
     {
         var line = CommandLineSettings.Parse([option, wrong]);
@@ -209,10 +210,6 @@ public partial class CommandLineSettingsTests
     [InlineData("-abc")]
     [InlineData("/readonly")]
     [InlineData("--persona-file=a", "b")]
-    [InlineData("--persona-file=", "-x=1")]
-    [InlineData("--persona-file=", "stray")]
-    [InlineData("--url=", "-x=1")]
-    [InlineData("--persona-file", "", "stray")]
     [InlineData("--doctor", "-x=1")]
     [InlineData("--readonly=true", "-x=1")]
     public void An_argument_that_belongs_to_no_option_is_refused(params string[] args)
@@ -222,7 +219,6 @@ public partial class CommandLineSettingsTests
     [InlineData("@no-such-file")]
     [InlineData("-1")]
     [InlineData("-a=b")]
-    [InlineData("")]
     [InlineData("two words")]
     public void A_value_is_taken_as_written(string value)
     {
@@ -232,15 +228,77 @@ public partial class CommandLineSettingsTests
         Assert.Equal(value, line.Over(NoEnv)("CHORDLY_BOT_NICKNAME"));
     }
 
-    [Fact]
-    public void An_attached_empty_value_stays_empty()
+    [Theory]
+    [InlineData("--readonly", "--readonly=")]
+    [InlineData("--readonly", "--readonly", "")]
+    [InlineData("--preview", "--preview=")]
+    [InlineData("--confirm-destructive", "--confirm-destructive", "  ")]
+    [InlineData("--tool-groups", "--tool-groups=''")]
+    [InlineData("--transport", "--transport=")]
+    [InlineData("--url", "--url", "")]
+    [InlineData("--groups", "--print-invite", "--groups=")]
+    public void An_empty_value_is_refused_so_it_cannot_hide_the_variable(string option, params string[] args)
     {
-        var line = CommandLineSettings.Parse(["--bot-nickname=", "--url="]);
+        var line = CommandLineSettings.Parse(args);
 
-        Assert.Null(line.Problem);
-        Assert.Equal(string.Empty, line.Over(NoEnv)("CHORDLY_BOT_NICKNAME"));
-        Assert.Equal(string.Empty, line.Text("--url"));
+        Assert.Equal($"{option} was given an empty value.", line.Problem);
     }
+
+    [Theory]
+    [InlineData("--urls needs a value.", "--urls=")]
+    [InlineData("A --Section:Key setting needs a value.", "--Discord:Preview=")]
+    [InlineData("A --Section:Key setting needs a value.", "--Discord:Tools:ReadOnly", "")]
+    public void An_empty_host_value_is_refused_too(string problem, params string[] args)
+        => Assert.Equal(problem, CommandLineSettings.Parse(args).Problem);
+
+    [Theory]
+    [InlineData("CHORDLY_READONLY", "--Discord:Tools:ReadOnly=true")]
+    [InlineData("CHORDLY_READONLY", "--discord:tools:readonly=true")]
+    [InlineData("CHORDLY_TOOL_GROUPS", "--Discord:Tools:Groups:0=Messages")]
+    [InlineData("CHORDLY_DISCORD_TOKEN", "--Discord:Token=x")]
+    [InlineData("CHORDLY_DISCORD_TOKEN_FILE", "--Discord:Token=x")]
+    [InlineData("CHORDLY_HTTP_URL", "--urls=http://127.0.0.1:9000")]
+    public void A_setting_in_the_hosts_own_form_on_the_command_line_wins_over_the_variable(string variable, string arg)
+    {
+        static string? Env(string name) => "from-environment";
+
+        Assert.Null(CommandLineSettings.Parse([arg]).Over(Env)(variable));
+        Assert.Equal("from-environment", CommandLineSettings.Parse(["--Discord:Preview=true"]).Over(Env)("CHORDLY_PERSONA_FILE"));
+    }
+
+    [Theory]
+    [InlineData("--Discord:Tools:ReadOnlyNot=true")]
+    [InlineData("--Discord:Tools=true")]
+    public void Another_key_on_the_command_line_leaves_the_variable_alone(string arg)
+    {
+        static string? Env(string name) => "from-environment";
+
+        Assert.Equal("from-environment", CommandLineSettings.Parse([arg]).Over(Env)("CHORDLY_READONLY"));
+    }
+
+    [Fact]
+    public void Our_option_still_wins_over_the_same_setting_in_the_hosts_form()
+        => Assert.Equal("false", Lookup(["--readonly=false", "--Discord:Tools:ReadOnly=true"], "CHORDLY_READONLY"));
+
+    [Fact]
+    public void A_host_value_is_the_last_one_given_whatever_its_case()
+    {
+        var line = CommandLineSettings.Parse(["--urls=a", "--URLS", "b", "--environment=c"]);
+
+        Assert.Equal("b", line.HostValue("urls"));
+        Assert.Null(line.HostValue("url"));
+        Assert.Null(line.HostValue("contentRoot"));
+    }
+
+    [Fact]
+    public void Every_setting_but_the_transport_has_the_key_it_stands_for()
+        => Assert.Equal(
+            CommandLineSettings.Known.Keys.Where(static v => v != "CHORDLY_TRANSPORT").Order(StringComparer.Ordinal),
+            ConfigurationExtensions.Keys.Keys.Order(StringComparer.Ordinal));
+
+    [Fact]
+    public void A_mistyped_token_option_is_still_named()
+        => Assert.Contains("'--discord-tokens'", CommandLineSettings.Parse(["--discord-tokens"]).Problem, StringComparison.Ordinal);
 
     [Theory]
     [InlineData(true, "--version")]
