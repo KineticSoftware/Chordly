@@ -68,7 +68,9 @@ internal static class ServerPersona
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"The persona file cannot be read: {ex.Message}";
+            return persona.File is { } file && !SettingText.CanShowPath(file.Trim())
+                ? "The persona file cannot be read (its name is not shown, in case it is a token)."
+                : $"The persona file cannot be read: {ex.Message}";
         }
 
         return text switch

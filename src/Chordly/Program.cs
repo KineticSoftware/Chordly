@@ -50,6 +50,13 @@ if (commandLine.HostValue("contentRoot") is { } contentRoot && !Directory.Exists
 // What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
 var hostArgs = commandLine.HostArguments;
 
+// Before any command: a token in another setting would be repeated, printed or shown on Discord.
+if (MisplacedToken.Problem(settings, hostArgs, new ConfigurationBuilder().AddEnvironmentVariables().Build()) is { } misplaced)
+{
+    await Console.Error.WriteLineAsync($"ERROR: {misplaced}");
+    return 2;
+}
+
 if (commandLine.Has(CommandLineSettings.HealthCheckOption))
 {
     return await HealthCheck.RunAsync(commandLine, settings, Console.Error);

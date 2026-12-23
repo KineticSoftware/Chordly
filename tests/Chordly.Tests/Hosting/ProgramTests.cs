@@ -276,6 +276,38 @@ public class ProgramTests
         Assert.Contains("--readonly was given an empty value.", error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("--persona-file")]
+    [InlineData("--bot-nickname")]
+    [InlineData("--environment")]
+    [InlineData("--client-config", "codex", "--data-dir")]
+    [InlineData("--doctor", "--bot-bio")]
+    public async Task A_bot_token_in_another_setting_stops_everything_and_is_not_printed(params string[] before)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+
+        var (exit, output, error) = await RunAsync([.. before, token]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--persona-file")]
+    [InlineData("--doctor", "--persona-file")]
+    [InlineData("--client-config", "codex", "--persona-file")]
+    [InlineData("--client-config", "codex", "--bot-avatar-path")]
+    public async Task A_token_without_a_shape_given_as_a_path_is_not_printed(params string[] before)
+    {
+        const string token = "an-http-token-of-thirty-characters";
+
+        var (exit, output, error) = await RunAsync([.. before, token], env => env["CHORDLY_DISCORD_TOKEN"] = Chordly.Tests.Support.FakeDiscordHandler.Token);
+
+        Assert.NotEqual(0, exit);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
     {
