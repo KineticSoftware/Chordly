@@ -20,6 +20,9 @@ public sealed class AccessPolicy
         _directUsers = directUsers;
     }
 
+    /// <summary>The servers on the list; empty when there is no list.</summary>
+    internal IReadOnlyCollection<ulong> ListedServers => (IReadOnlyCollection<ulong>?)_servers ?? [];
+
     /// <summary>True when only some servers are allowed.</summary>
     public bool LimitsServers => _servers is not null;
 

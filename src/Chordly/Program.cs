@@ -4,10 +4,12 @@ using Chordly.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Logging;
 using Chordly.Hosting.Settings;
+using Chordly.Hosting.Setup;
 using Chordly.Hosting;
 using Chordly.Identity;
 using Chordly.Invites;
 using Microsoft.Extensions.Options;
+using System.Text;
 using NetCord.Rest;
 
 if (BuildInfo.IsRequested(args))
@@ -45,10 +47,27 @@ if (InviteCommand.IsRequested(args))
     return InviteCommand.Run(args, settings, Console.Out, Console.Error);
 }
 
+// The two commands below print names and values as they are, so they write UTF-8: a code page would turn an emoji into "??".
+if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
+{
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+}
+
+// Before the secret files are read: the settings are printed without ever seeing a token.
+if (ClientConfigCommand.IsRequested(args))
+{
+    return ClientConfigCommand.Run(args, settings, Console.Out, Console.Error, OperatingSystem.IsWindows());
+}
+
 if (SecretFiles.Problem(settings) is { } secretProblem)
 {
     await Console.Error.WriteLineAsync($"ERROR: {secretProblem}");
     return 2;
+}
+
+if (DoctorCommand.IsRequested(args))
+{
+    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 LaunchOptions launch;

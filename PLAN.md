@@ -72,7 +72,8 @@ chordly/
 │  ├─ Common/                     # small things several folders use: argument and ID parsing, the default server
 │  ├─ Configuration/              # the settings and how secrets are read; uses no other folder
 │  └─ Hosting/                    # puts the application together: Settings/ (mapping, checks, tool filter),
-│                                 # Filters/ (time limit, confirmation), Http/, Logging/, version and start-up summary
+│                                 # Filters/ (time limit, confirmation), Http/, Logging/, version and start-up summary,
+│                                 # Setup/ (--doctor, --client-config)
 └─ tests/Chordly.Tests/        # xUnit v3; fake Discord handler, in-memory MCP client
    ├─ (same folders as src)       # one test class per class (the tools run against the fake Discord handler);
    │                              # Hosting/ProgramTests runs the built server as a child process
