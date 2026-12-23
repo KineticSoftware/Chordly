@@ -1,13 +1,8 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Text.Json.Nodes;
-using System.Text;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
-using Chordly.Messages;
 using ModelContextProtocol.Server;
-using ModelContextProtocol;
 using NetCord.Rest;
 using NetCord;
 
@@ -18,11 +13,6 @@ namespace Chordly.Tools.Channels;
 [ToolGroup("Channels")]
 public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
 {
-    private const int MaxArchived = 100;
-    private const int MaxSearch = 25;
-    private const int MaxSearchWords = 100;
-    private const int MaxTitleLength = 100;
-
     /// <summary>
     /// Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement
     /// channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or
@@ -62,78 +52,10 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        ToolArguments.RequireText(name, nameof(name));
-        var title = name.Trim();
-        if (title.Length > MaxTitleLength)
-        {
-            throw new McpException($"name is {title.Length} characters; Discord allows at most {MaxTitleLength}.");
-        }
+        var request = NewThread.Read(name, content, messageId, slowmode, autoArchiveMinutes, tagIds, visibility, invitable);
 
-        var message = SnowflakeParser.Optional(messageId, nameof(messageId));
-        ToolArguments.OptionalRange(slowmode, 0, 21600, nameof(slowmode));
-        var archive = autoArchiveMinutes is { } minutes ? ParseArchive(minutes) : (ThreadArchiveDuration?)null;
-        var tags = tagIds is null ? null : ChannelTools.ParseTags(tagIds);
-        var kind = (visibility ?? "public").Trim().ToLowerInvariant() switch
-        {
-            "public" => ChannelType.PublicGuildThread,
-            "private" => ChannelType.PrivateGuildThread,
-            _ => throw new McpException("visibility must be 'public' or 'private'."),
-        };
-
-        if (content is not null)
-        {
-            ToolArguments.RequireMessageLength(content, nameof(content));
-        }
-
-        var thread = await DiscordErrors.RunAsync(async () =>
-        {
-            var parent = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
-            if (parent is ForumGuildChannel forum)
-            {
-                if (string.IsNullOrWhiteSpace(content))
-                {
-                    throw new McpException("content is required: a forum or media post starts with a message.");
-                }
-
-                if (message is not null)
-                {
-                    throw new McpException("messageId only applies to text and announcement channels.");
-                }
-
-                if (tags is { Count: > 0 })
-                {
-                    ChannelTools.RequireKnownTags(forum, tags);
-                }
-
-                return (GuildThread)await rest.CreateForumGuildThreadAsync(
-                    channel,
-                    new ForumGuildThreadProperties(title, new ForumGuildThreadMessageProperties { Content = content, AllowedMentions = Mentions.UsersOnly() })
-                    {
-                        AppliedTags = tags is { Count: > 0 } ? tags : null,
-                        AutoArchiveDuration = archive,
-                        Slowmode = slowmode,
-                    },
-                    ToolArguments.Reason(reason),
-                    cancellationToken);
-            }
-
-            if (parent is not TextGuildChannel or VoiceGuildChannel or GuildThread)
-            {
-                throw new McpException($"Channel {channel} ({ChannelDescriptions.TypeName(parent)}) cannot contain threads.");
-            }
-
-            if (content is not null || tags is not null)
-            {
-                throw new McpException("content and tagIds only apply to a forum or media channel.");
-            }
-
-            return message is { } from
-                ? await rest.CreateGuildThreadAsync(channel, from, new GuildThreadFromMessageProperties(title) { AutoArchiveDuration = archive, Slowmode = slowmode }, ToolArguments.Reason(reason), cancellationToken)
-                : await rest.CreateGuildThreadAsync(channel, new GuildThreadProperties(title) { ChannelType = kind, AutoArchiveDuration = archive, Slowmode = slowmode, Invitable = invitable }, ToolArguments.Reason(reason), cancellationToken);
-        });
-
-        return $"Created {(thread is ForumGuildThread ? "forum post" : "thread")}: **{thread.Name}** (ID: {thread.Id.ToString(CultureInfo.InvariantCulture)})\n"
-            + $"Jump URL: https://discord.com/channels/{guild.ToString(CultureInfo.InvariantCulture)}/{thread.Id.ToString(CultureInfo.InvariantCulture)}";
+        var thread = await DiscordErrors.RunAsync(() => request.CreateAsync(rest, guild, channel, reason, cancellationToken));
+        return ThreadText.Created(thread, guild);
     }
 
     /// <summary>
@@ -168,7 +90,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         [Description("Search a forum or media channel: words in the post title")] string? search = null,
         [Description("Search: comma-separated tag IDs the post must have")] string? tagIds = null,
         [Description("Search: relevance (default with search), creation_time, last_message_time or archive_time")] string? sortBy = null,
-        [Description("Search: how many posts to return (1-25, default 25)")] int limit = MaxSearch,
+        [Description("Search: how many posts to return (1-25, default 25)")] int limit = ThreadSearch.MaxLimit,
         [Description("Search: whether a post needs all of the tags (default) or any of them")] string? tagSetting = null,
         [Description("Search: asc (oldest first) or desc (newest first, the default)")] string? sortOrder = null,
         [Description("Search: only posts after this ID")] string? minId = null,
@@ -183,64 +105,9 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
             return await SearchAsync(guild, channel, status, new ThreadSearch(search, tagIds, sortBy, tagSetting, sortOrder, minId, maxId, offset, limit), cancellationToken);
         }
 
-        var which = (status ?? "active").Trim().ToLowerInvariant();
-        if (which is not ("active" or "archived" or "private"))
-        {
-            throw new McpException("status must be active, archived or private.");
-        }
-
-        if (which != "active" && channel is null)
-        {
-            throw new McpException($"channelId is required to list {which} threads.");
-        }
-
-        var (scope, threads, names) = await DiscordErrors.RunAsync(async () =>
-        {
-            IGuildChannel? parent = null;
-            if (channel is { } id)
-            {
-                parent = await ChannelDescriptions.GetInGuildAsync(rest, guild, id, cancellationToken);
-                if (parent is not (TextGuildChannel or ForumGuildChannel) || parent is VoiceGuildChannel or GuildThread)
-                {
-                    throw new McpException($"Channel {id} cannot contain threads.");
-                }
-            }
-
-            List<GuildThread> found;
-            if (which == "active")
-            {
-                var active = await rest.GetActiveGuildThreadsAsync(guild, cancellationToken: cancellationToken);
-                found = [.. active.Where(t => channel is null || t.ParentId == channel)];
-            }
-            else
-            {
-                IAsyncEnumerable<GuildThread> source = which switch
-                {
-                    "archived" => rest.GetPublicArchivedGuildThreadsAsync(channel!.Value),
-                    _ => rest.GetPrivateArchivedGuildThreadsAsync(channel!.Value),
-                };
-                found = await source.Take(MaxArchived).ToListAsync(cancellationToken);
-            }
-
-            Dictionary<ulong, string> parents = [];
-            if (channel is null && found.Count > 0)
-            {
-                foreach (var c in await rest.GetGuildChannelsAsync(guild, cancellationToken: cancellationToken))
-                {
-                    parents[c.Id] = c.Name;
-                }
-            }
-
-            return (parent is null ? "the server" : $"#{parent.Name}", found, parents);
-        });
-
-        if (threads.Count == 0)
-        {
-            return $"No {which} threads found in {scope}.";
-        }
-
-        return $"Retrieved {threads.Count.ToString(CultureInfo.InvariantCulture)} {which} threads in {scope}:\n"
-            + string.Join('\n', threads.Select(t => Block(t, guild) + (names.TryGetValue(t.ParentId, out var parentName) ? $"\n  • Channel: #{parentName}" : string.Empty)));
+        var which = ThreadListing.ParseStatus(status, channel);
+        var listing = await DiscordErrors.RunAsync(() => ThreadListing.ReadAsync(rest, guild, channel, which, cancellationToken));
+        return ThreadText.List(listing, which, guild);
     }
 
     /// <summary>Searches the posts of a forum or media channel by title words, tags and sort order.</summary>
@@ -252,100 +119,9 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <returns>The text for the model: the posts found, or when to try again while Discord builds its index.</returns>
     private async Task<string> SearchAsync(ulong guild, ulong? channel, string? status, ThreadSearch find, CancellationToken cancellationToken)
     {
-        var (search, tagIds, sortBy, tagSetting, sortOrder, minId, maxId, offset, limit) = find;
-        if (status is not null)
-        {
-            throw new McpException("status does not combine with the search options (search, tagIds, tagSetting, sortBy, sortOrder, minId, maxId, offset).");
-        }
-
-        if (channel is not { } forumId)
-        {
-            throw new McpException("channelId (a forum or media channel) is required to search its posts.");
-        }
-
-        ToolArguments.Range(limit, 1, MaxSearch, nameof(limit));
-        var tags = tagIds is null ? [] : ChannelTools.ParseTags(tagIds);
-        var sort = sortBy is null
-            ? null
-            : ToolArguments.Choice(sortBy, nameof(sortBy), ("relevance", "relevance"), ("creation_time", "creation_time"), ("last_message_time", "last_message_time"), ("archive_time", "archive_time"));
-        if (search is { Length: > MaxSearchWords })
-        {
-            throw new McpException($"search can be at most {MaxSearchWords} characters.");
-        }
-
-        var query = new StringBuilder("?limit=").Append(limit.ToString(CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            query.Append("&name=").Append(Uri.EscapeDataString(search.Trim()));
-        }
-
-        foreach (var tag in tags)
-        {
-            query.Append("&tag=").Append(tag.ToString(CultureInfo.InvariantCulture));
-        }
-
-        var setting = tagSetting is null
-            ? null
-            : ToolArguments.Choice(tagSetting, nameof(tagSetting), ("all", "match_all"), ("match_all", "match_all"), ("any", "match_some"), ("some", "match_some"), ("match_some", "match_some"));
-        if (setting is not null || tags.Count > 1)
-        {
-            query.Append("&tag_setting=").Append(setting ?? "match_all");
-        }
-
-        if (sort is not null)
-        {
-            query.Append("&sort_by=").Append(sort);
-        }
-
-        if (sortOrder is not null)
-        {
-            query.Append("&sort_order=").Append(ToolArguments.Choice(sortOrder, nameof(sortOrder), ("asc", "asc"), ("ascending", "asc"), ("oldest", "asc"), ("desc", "desc"), ("descending", "desc"), ("newest", "desc")));
-        }
-
-        if (SnowflakeParser.Optional(minId, nameof(minId)) is { } after)
-        {
-            query.Append("&min_id=").Append(after.ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (SnowflakeParser.Optional(maxId, nameof(maxId)) is { } before)
-        {
-            query.Append("&max_id=").Append(before.ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (ToolArguments.OptionalRange(offset, 0, 9975, nameof(offset)) is { } skip && skip > 0)
-        {
-            query.Append("&offset=").Append(skip.ToString(CultureInfo.InvariantCulture));
-        }
-
-        var answer = await DiscordErrors.RunAsync(async () =>
-        {
-            var parent = await ChannelDescriptions.GetInGuildAsync(rest, guild, forumId, cancellationToken);
-            if (parent is not ForumGuildChannel forum)
-            {
-                throw new McpException($"Channel {forumId} is not a forum or media channel, so it has no posts to search.");
-            }
-
-            ChannelTools.RequireKnownTags(forum, tags);
-            return await RawRest.GetAsync(rest, $"/channels/{forumId}/threads/search", cancellationToken, query.ToString());
-        });
-
-        if (answer?["threads"] is not JsonArray posts)
-        {
-            // Discord answers 202 while it is still indexing the forum.
-            var wait = answer?["retry_after"]?.ToString() ?? "a few";
-            return $"Discord is still indexing this forum ({answer?["documents_indexed"] ?? 0} posts so far). Try again in {wait} seconds.";
-        }
-
-        if (posts.Count == 0)
-        {
-            return "No posts matched the search. (Discord adds new posts to its search index after a short delay, so a post made in the last minute may not show yet.)";
-        }
-
-        var lines = posts.Select(post =>
-            $"- **{post?["name"]}** (ID: {post?["id"]})\n  • Messages: {post?["message_count"]}\n  • Archived: {post?["thread_metadata"]?["archived"]}\n  • Created: {post?["thread_metadata"]?["create_timestamp"]}"
-            + $"\n  • Tags: {string.Join(", ", (post?["applied_tags"] as JsonArray ?? []).Select(a => a?.ToString()))}"
-            + $"\n  • Jump URL: https://discord.com/channels/{guild.ToString(CultureInfo.InvariantCulture)}/{post?["id"]}");
-        return $"Found {posts.Count.ToString(CultureInfo.InvariantCulture)} posts{(answer["has_more"]?.GetValue<bool>() == true ? " (there are more: raise limit or narrow the search)" : string.Empty)}:\n" + string.Join('\n', lines);
+        var (forum, tags, query) = find.ToQuery(channel, status);
+        var answer = await DiscordErrors.RunAsync(() => ThreadSearch.SendAsync(rest, guild, forum, tags, query, cancellationToken));
+        return ThreadSearch.Describe(answer, guild);
     }
 
     /// <summary>
@@ -371,7 +147,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
 
         await DiscordErrors.RunAsync(async () =>
         {
-            await RequireThreadAsync(guild, thread, cancellationToken);
+            await ChannelOps.RequireThreadAsync(rest, guild, thread, cancellationToken);
             if (user is { } member)
             {
                 await rest.AddGuildThreadUserAsync(thread, member, cancellationToken: cancellationToken);
@@ -408,7 +184,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
 
         await DiscordErrors.RunAsync(async () =>
         {
-            await RequireThreadAsync(guild, thread, cancellationToken);
+            await ChannelOps.RequireThreadAsync(rest, guild, thread, cancellationToken);
             if (user is { } member)
             {
                 await rest.DeleteGuildThreadUserAsync(thread, member, cancellationToken: cancellationToken);
@@ -421,53 +197,4 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
 
         return string.IsNullOrWhiteSpace(userId) ? $"The bot left thread {threadId.Trim()}." : $"Removed user {userId.Trim()} from thread {threadId.Trim()}.";
     }
-
-    /// <summary>One thread as a multi-line list entry: name, ID, archive and lock state, creation time, message count and link.</summary>
-    /// <param name="thread">The thread.</param>
-    /// <param name="guild">ID of the server, for the link.</param>
-    /// <returns>The text.</returns>
-    internal static string Block(GuildThread thread, ulong guild)
-        => $"- **{thread.Name}** (ID: {thread.Id.ToString(CultureInfo.InvariantCulture)})\n"
-           + $"  • Archived: {thread.Metadata.Archived}\n"
-           + $"  • Locked: {thread.Metadata.Locked}\n"
-           + $"  • Created: {thread.Metadata.CreateTimestamp:u}\n"
-           + $"  • Messages: {thread.MessageCount.ToString(CultureInfo.InvariantCulture)}\n"
-           + (thread is PublicGuildThread { AppliedTags: { Count: > 0 } tags } ? $"  • Tags: {string.Join(", ", tags)}\n" : string.Empty)
-           + $"  • Jump URL: https://discord.com/channels/{guild.ToString(CultureInfo.InvariantCulture)}/{thread.Id.ToString(CultureInfo.InvariantCulture)}";
-
-    /// <summary>Refuses a channel that is not a thread of the server.</summary>
-    /// <param name="guild">ID of the server.</param>
-    /// <param name="thread">ID of the channel.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    private async Task RequireThreadAsync(ulong guild, ulong thread, CancellationToken cancellationToken)
-    {
-        if (await ChannelDescriptions.GetInGuildAsync(rest, guild, thread, cancellationToken) is not GuildThread)
-        {
-            throw new McpException($"Channel {thread} is not a thread.");
-        }
-    }
-
-    /// <summary>Checks the auto-archive time is one Discord allows.</summary>
-    /// <param name="minutes">60, 1440, 4320 or 10080.</param>
-    /// <returns>The matching duration.</returns>
-    private static ThreadArchiveDuration ParseArchive(int minutes) => minutes switch
-    {
-        60 => ThreadArchiveDuration.OneHour,
-        1440 => ThreadArchiveDuration.OneDay,
-        4320 => ThreadArchiveDuration.ThreeDays,
-        10080 => ThreadArchiveDuration.OneWeek,
-        _ => throw new McpException("autoArchiveMinutes must be 60, 1440, 4320 or 10080."),
-    };
 }
-
-/// <summary>The options of a forum post search, as the tool was given them.</summary>
-/// <param name="Search">Words in the title, or null.</param>
-/// <param name="TagIds">Comma-separated tag IDs, or null.</param>
-/// <param name="SortBy">The sort order, or null.</param>
-/// <param name="TagSetting">all or any, or null.</param>
-/// <param name="SortOrder">asc or desc, or null.</param>
-/// <param name="MinId">Only posts after this ID, or null.</param>
-/// <param name="MaxId">Only posts before this ID, or null.</param>
-/// <param name="Offset">How many posts to skip, or null.</param>
-/// <param name="Limit">How many posts to return, 1 to 25.</param>
-internal sealed record ThreadSearch(string? Search, string? TagIds, string? SortBy, string? TagSetting, string? SortOrder, string? MinId, string? MaxId, int? Offset, int Limit);

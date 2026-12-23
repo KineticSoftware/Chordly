@@ -64,6 +64,55 @@ internal static class ChannelDescriptions
     public static string List(IReadOnlyList<IGuildChannel> channels)
         => ListText.Build("channels", channels.Count, ListText.Ordered(channels, static c => c.Position ?? int.MinValue), AppendLine);
 
+    /// <summary>The text of <c>list_channels</c> once its filters are applied.</summary>
+    /// <param name="channels">All the server's channels.</param>
+    /// <param name="guildId">ID of the server.</param>
+    /// <param name="typeName">Only channels with this <see cref="TypeName"/>, or null.</param>
+    /// <param name="categoryId">Only channels in this category, or null. It must be one of the server's categories.</param>
+    /// <param name="nameContains">Only channels whose name contains this, or null.</param>
+    /// <returns>The list, or why it is empty.</returns>
+    public static string Filtered(IReadOnlyList<IGuildChannel> channels, ulong guildId, string? typeName, ulong? categoryId, string? nameContains)
+    {
+        if (categoryId is { } category && channels.OfType<CategoryGuildChannel>().All(c => c.Id != category))
+        {
+            throw new McpException($"Category {category} was not found in server {guildId}.");
+        }
+
+        List<IGuildChannel> matches = [.. channels.Where(c =>
+            (typeName is null || TypeName(c) == typeName)
+            && (categoryId is null || ParentIdOf(c) == categoryId)
+            && (nameContains is null || c.Name.Contains(nameContains, StringComparison.OrdinalIgnoreCase)))];
+
+        return matches.Count == 0
+            ? (channels.Count == 0 ? "The server has no channels." : "No channels match.")
+            : List(matches);
+    }
+
+    /// <summary>What <c>save_channel</c> says after creating.</summary>
+    /// <param name="channel">The channel that was created.</param>
+    /// <param name="kind">The kind that was asked for.</param>
+    /// <returns>The text.</returns>
+    public static string Created(IGuildChannel channel, ChannelType kind)
+        => kind == ChannelType.CategoryChannel
+            ? $"Created new category: {channel.Name} (ID: {channel.Id.ToString(CultureInfo.InvariantCulture)})"
+            : ChannelOps.CreatedLine(TypeName(channel).ToLowerInvariant() + " channel", channel);
+
+    /// <summary>What <c>save_channel</c> says after editing.</summary>
+    /// <param name="existing">The channel as it was.</param>
+    /// <param name="newName">Its name now.</param>
+    /// <param name="channelId">ID of the channel.</param>
+    /// <returns>The text.</returns>
+    public static string Updated(IGuildChannel existing, string newName, ulong channelId)
+        => $"Updated {TypeName(existing).ToLowerInvariant()} channel: {newName} (ID: {channelId.ToString(CultureInfo.InvariantCulture)})";
+
+    /// <summary>What <c>delete_channel</c> says.</summary>
+    /// <param name="deleted">The channel that was deleted.</param>
+    /// <returns>The text.</returns>
+    public static string Deleted(IGuildChannel deleted)
+        => deleted is CategoryGuildChannel
+            ? $"Deleted category: {deleted.Name}"
+            : $"Deleted {TypeName(deleted)} channel: {deleted.Name}";
+
     /// <summary>Fetches a channel and checks it belongs to <paramref name="guildId"/>.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="guildId">The server the channel must belong to.</param>
