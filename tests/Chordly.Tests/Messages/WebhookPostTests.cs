@@ -17,6 +17,8 @@ public class WebhookPostTests
         Assert.Null(post.AppliedTags);
         Assert.NotNull(post.AllowedMentions);
         Assert.False(post.AllowedMentions.Everyone);
+        Assert.Empty(post.AllowedMentions.AllowedRoles!);
+        Assert.Null(post.AllowedMentions.AllowedUsers);
     }
 
     [Fact]

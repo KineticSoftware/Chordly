@@ -1,6 +1,9 @@
+using Chordly.Images;
 using Chordly.Tests.Support;
 using Chordly.Webhooks;
 using ModelContextProtocol;
+using NetCord.Rest;
+using NetCord;
 
 namespace Chordly.Tests.Webhooks;
 
@@ -26,6 +29,21 @@ public class WebhookStoreTests
 
         Assert.Equal(FakeDiscordHandler.WebhookToken, created.Token);
         Assert.Contains("\"name\":\"alerts\"", Assert.Single(discord.Requests).Body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_webhook_gets_the_picture_given_and_none_for_an_empty_one(bool hasPicture)
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Post, "/channels/5/webhooks", FakeDiscordHandler.WebhookJson(3, 5, "alerts"));
+        var picture = new Picture(true, new ImageProperties(ImageFormat.Png, hasPicture ? new byte[] { 1, 2, 3 } : []));
+
+        await WebhookStore.CreateAsync(discord.CreateClient(), 5, "alerts", picture, null, TestContext.Current.CancellationToken);
+
+        var body = Assert.Single(discord.Requests).Body!;
+        Assert.Equal(hasPicture, body.Contains("\"avatar\":\"data:image/png;base64,AQID\"", StringComparison.Ordinal));
+        Assert.Equal(hasPicture, body.Contains("base64", StringComparison.Ordinal));
     }
 
     [Fact]
