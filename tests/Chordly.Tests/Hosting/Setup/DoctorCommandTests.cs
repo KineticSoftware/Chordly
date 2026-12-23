@@ -74,6 +74,18 @@ public class DoctorCommandTests
         Assert.Empty(discord.Requests);
     }
 
+    // The Discord library reads settings of its own from the same section, which SettingKinds does not know. No fake client here,
+    // because a fake one would not read them; the token is malformed, so nothing can be sent to Discord.
+    [Fact]
+    public async Task A_bad_setting_of_the_discord_library_is_reported_not_a_crash()
+    {
+        var (exit, report) = await RunAsync(["--doctor", "--Discord:Version=abc"], settings: ("CHORDLY_DISCORD_TOKEN", "not-a-real-token"));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("PROBLEM  Settings: ", report, StringComparison.Ordinal);
+        Assert.Contains("Discord:Version", report, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_option_written_after_the_flag_is_still_read()
     {

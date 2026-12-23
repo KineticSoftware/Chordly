@@ -97,6 +97,12 @@ internal static class DoctorCommand
             await output.WriteLineAsync($"  PROBLEM  Settings: {string.Join(' ', ex.Failures)}");
             return 1;
         }
+        catch (InvalidOperationException ex)
+        {
+            // A setting of the Discord library's own that it cannot read, such as Discord:Version. SettingKinds covers Chordly's.
+            await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
+            return 1;
+        }
         catch (ArgumentException ex) when (ex.ParamName != "token")
         {
             await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
