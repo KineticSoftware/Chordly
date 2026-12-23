@@ -24,7 +24,9 @@ public class EmojiParserTests
     [InlineData(":smile:")]
     [InlineData("")]
     [InlineData("  ")]
-    public void Emoji_parser_rejects_shortcodes_and_empty_input(string input)
+    [InlineData(".")]
+    [InlineData(" .. ")]
+    public void Emoji_parser_rejects_shortcodes_dots_and_empty_input(string input)
     {
         Assert.Throws<McpException>(() => EmojiParser.Parse(input));
     }

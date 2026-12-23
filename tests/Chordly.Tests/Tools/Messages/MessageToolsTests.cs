@@ -290,6 +290,22 @@ public class MessageToolsTests
         Assert.Empty(discord.Requests);
     }
 
+    [Theory]
+    [InlineData(".", "emoji")]
+    [InlineData("..", "emoji")]
+    [InlineData("..", "own")]
+    public async Task An_emoji_that_would_change_the_address_is_refused_and_nothing_is_sent(string dots, string scope)
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord);
+
+        var (isError, text) = await CallAsync(server, "remove_reaction", ("channelId", ChannelId.ToString()), ("messageId", Msg.ToString()), ("emoji", dots), ("scope", scope));
+
+        Assert.True(isError);
+        Assert.Contains("is not an emoji", text, StringComparison.Ordinal);
+        Assert.Empty(discord.Requests);
+    }
+
     [Fact]
     public async Task Get_reactions_lists_the_users()
     {
