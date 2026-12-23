@@ -74,3 +74,8 @@ Then pass `--version 0.1.3-dev1`. Or stop the server and delete `%USERPROFILE%\.
 - `--version` prints the version and the commit it was built from. The server logs both when it starts.
 
 At start-up the server checks the token with Discord and explains any failure on stderr.
+
+Two options help with setup and then exit:
+
+- `--doctor` checks the token, the intents, the servers and the bot's permissions, and changes nothing. See [DISCORD-SETUP.md](DISCORD-SETUP.md#check-your-setup).
+- `--client-config <client>` prints the settings for your MCP client without the token. See [CLIENTS.md](CLIENTS.md#print-your-settings).

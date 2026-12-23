@@ -119,10 +119,10 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
 
     public const string WebhookToken = "abcdefghijklmnopqrstuvwxyz0123456789";
 
-    public static string RoleJson(ulong id, string name, int color = 0, int position = 1, ulong permissions = 0, bool hoist = false, bool mentionable = false)
+    public static string RoleJson(ulong id, string name, int color = 0, int position = 1, ulong permissions = 0, bool hoist = false, bool mentionable = false, bool managed = false)
         => $$"""
         {"id":"{{id}}","name":"{{name}}","color":{{color}},"colors":{"primary_color":{{color}},"secondary_color":null,"tertiary_color":null},"hoist":{{(hoist ? "true" : "false")}},
-         "position":{{position}},"permissions":"{{permissions}}","managed":false,"mentionable":{{(mentionable ? "true" : "false")}},"flags":0}
+         "position":{{position}},"permissions":"{{permissions}}","managed":{{(managed ? "true" : "false")}},"mentionable":{{(mentionable ? "true" : "false")}},"flags":0}
         """;
 
     public static string EmojiJson(ulong id, string name, bool animated = false, string roles = "[]")

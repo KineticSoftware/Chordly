@@ -52,7 +52,9 @@ internal sealed class CommandLineSettings
     internal static readonly FrozenSet<string> Commands = new[]
     {
         "--application-id",
+        "--client-config",
         "--commands",
+        "--doctor",
         "--groups",
         "--guild",
         "--healthcheck",
@@ -135,6 +137,34 @@ internal sealed class CommandLineSettings
 
         return true;
     }
+
+    /// <summary>
+    /// The command line as .NET's own configuration reader may see it. That reader takes whatever follows an option as its value,
+    /// so one of ours that has no value is given <c>true</c>, and the option after it (such as <c>--Discord:Preview=true</c>) is
+    /// not lost.
+    /// </summary>
+    /// <param name="args">The command-line arguments.</param>
+    /// <returns>A copy with those values filled in.</returns>
+    public static string[] ForHost(string[] args)
+    {
+        var read = (string[])args.Clone();
+        for (var i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i + 1].StartsWith("--", StringComparison.Ordinal) && IsOurs(args[i]))
+            {
+                read[i] = args[i] + "=true";
+            }
+        }
+
+        return read;
+    }
+
+    /// <summary>Whether an argument is one of our own settings or commands, written without a value attached.</summary>
+    /// <param name="arg">The argument.</param>
+    /// <returns>True for a command or a setting's option.</returns>
+    private static bool IsOurs(string arg)
+        => Commands.Contains(arg)
+            || (arg.StartsWith("--", StringComparison.Ordinal) && IsOptionName(arg[2..]) && Known.Contains(Prefix + arg[2..].ToUpperInvariant().Replace('-', '_')));
 
     /// <summary>A lookup that answers from the command-line options first and from <paramref name="getEnvironmentVariable"/> otherwise.</summary>
     /// <param name="getEnvironmentVariable">Reads an environment variable.</param>

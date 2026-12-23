@@ -4,10 +4,12 @@ using Chordly.Configuration;
 using Chordly.Hosting.Http;
 using Chordly.Hosting.Logging;
 using Chordly.Hosting.Settings;
+using Chordly.Hosting.Setup;
 using Chordly.Hosting;
 using Chordly.Identity;
 using Chordly.Invites;
 using Microsoft.Extensions.Options;
+using System.Text;
 using NetCord.Rest;
 
 if (BuildInfo.IsRequested(args))
@@ -35,6 +37,9 @@ catch (ArgumentException ex)
 
 var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 
+// What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
+var hostArgs = CommandLineSettings.ForHost(args);
+
 if (HealthCheck.IsRequested(args))
 {
     return await HealthCheck.RunAsync(args, settings, Console.Error);
@@ -43,6 +48,35 @@ if (HealthCheck.IsRequested(args))
 if (InviteCommand.IsRequested(args))
 {
     return InviteCommand.Run(args, settings, Console.Out, Console.Error);
+}
+
+// The two commands below print names and values as they are, so they write UTF-8: a code page would turn an emoji into "??".
+if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
+{
+    Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+}
+
+// Before the secret files are read: the settings are printed without ever seeing a token.
+if (ClientConfigCommand.IsRequested(args))
+{
+    // Read the way the host reads them.
+    IConfiguration host;
+    try
+    {
+        host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
+    }
+    catch (FormatException ex)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+        return 2;
+    }
+
+    return ClientConfigCommand.Run(args, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
+}
+
+if (DoctorCommand.IsRequested(args))
+{
+    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
 }
 
 if (SecretFiles.Problem(settings) is { } secretProblem)
@@ -63,8 +97,8 @@ catch (ArgumentException ex)
 }
 
 return launch.Transport == TransportKind.Http
-    ? await RunHttpAsync(args, launch, settings)
-    : await RunStdioAsync(args, launch, settings);
+    ? await RunHttpAsync(hostArgs, launch, settings)
+    : await RunStdioAsync(hostArgs, launch, settings);
 
 static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<string, string?> settings)
 {

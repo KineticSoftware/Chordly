@@ -43,6 +43,14 @@ public partial class CommandLineSettingsTests
         Assert.Null(lookup("CHORDLY_TRANSPORT"));
     }
 
+    [Theory]
+    [InlineData(new[] { "--readonly", "--Discord:Preview=true" }, new[] { "--readonly=true", "--Discord:Preview=true" })]
+    [InlineData(new[] { "--no-startup-check", "--preview", "--urls", "x" }, new[] { "--no-startup-check=true", "--preview=true", "--urls", "x" })]
+    [InlineData(new[] { "--tool-groups", "Messages", "--readonly=false", "--preview" }, new[] { "--tool-groups", "Messages", "--readonly=false", "--preview" })]
+    [InlineData(new[] { "--Discord:Preview", "--readonly" }, new[] { "--Discord:Preview", "--readonly" })]
+    public void The_host_is_given_a_value_for_each_of_our_options_that_would_take_the_next_one(string[] args, string[] read)
+        => Assert.Equal(read, CommandLineSettings.ForHost(args));
+
     [Fact]
     public void The_last_of_a_repeated_option_wins()
         => Assert.Equal("2", Lookup(["--presence-hold-seconds", "1", "--presence-hold-seconds=2"], "CHORDLY_PRESENCE_HOLD_SECONDS"));
