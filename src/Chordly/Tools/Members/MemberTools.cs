@@ -185,7 +185,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
                 }
             }
 
-            if (voice is { } channel && await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not VoiceGuildChannel)
+            if (voice is { } channel && await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not IVoiceGuildChannel)
             {
                 throw new McpException($"Channel {channel} is not a voice or stage channel.");
             }

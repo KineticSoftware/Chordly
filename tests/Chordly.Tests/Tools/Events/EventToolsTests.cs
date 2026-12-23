@@ -632,4 +632,20 @@ public class EventToolsTests
         Assert.StartsWith("data:image/png;base64,", body.GetProperty("image").GetString(), StringComparison.Ordinal);
         Assert.True(body.TryGetProperty("recurrence_rule", out _));
     }
+
+    [Fact]
+    public async Task A_stage_event_can_be_held_in_a_stage_channel()
+    {
+        var stage = FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "Town hall");
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", stage)
+            .On(HttpMethod.Post, $"/guilds/{GuildId}/scheduled-events", FakeDiscordHandler.EventJson(EventId, "Talk", entityType: 1, channelId: ChannelId));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(
+            server, "save_event", ("name", "Talk"), ("scheduledStartTime", "2027-01-15T18:00:00Z"), ("entityType", "stage"), ("channelId", ChannelId.ToString()));
+
+        Assert.False(isError, text);
+        Assert.Equal(1, Body(discord, "POST").GetProperty("entity_type").GetInt32());
+    }
 }

@@ -45,7 +45,7 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
         if (channelId is { } id)
         {
             parent = await ChannelDescriptions.GetInGuildAsync(rest, guildId, id, cancellationToken);
-            if (parent is not (TextGuildChannel or ForumGuildChannel) || parent is VoiceGuildChannel or GuildThread)
+            if (parent is not (TextGuildChannel or ForumGuildChannel) || parent is IVoiceGuildChannel or GuildThread)
             {
                 throw new McpException($"Channel {id} cannot contain threads.");
             }

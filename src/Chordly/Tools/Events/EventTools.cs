@@ -250,7 +250,7 @@ public sealed partial class EventTools(RestClient rest, GuildResolver guilds)
     private async Task RequireVoiceAsync(ulong guild, ulong channel, CancellationToken cancellationToken)
     {
         var found = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
-        if (found is not VoiceGuildChannel)
+        if (found is not IVoiceGuildChannel)
         {
             throw new McpException($"Channel {channel} is not a voice or stage channel.");
         }

@@ -81,7 +81,7 @@ internal sealed record NewThread(
             return await CreatePostAsync(rest, forum, reason, cancellationToken);
         }
 
-        if (parent is not TextGuildChannel or VoiceGuildChannel or GuildThread)
+        if (parent is not TextGuildChannel or IVoiceGuildChannel or GuildThread)
         {
             throw new McpException($"Channel {channelId} ({ChannelDescriptions.TypeName(parent)}) cannot contain threads.");
         }

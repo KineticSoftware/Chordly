@@ -7,6 +7,11 @@ namespace Chordly.Channels;
 /// <summary>Which kind of channel each editable field belongs to.</summary>
 internal static class ChannelFieldRules
 {
+    /// <summary>The most members a stage channel can be limited to.</summary>
+    public const int MaxStageUserLimit = 10_000;
+
+    private const int MaxVoiceUserLimit = 99;
+
     /// <summary>Refuses a field that does not exist on this kind of channel instead of letting Discord ignore it silently.</summary>
     /// <param name="current">The channel being edited.</param>
     /// <param name="body">The edit body.</param>
@@ -25,10 +30,12 @@ internal static class ChannelFieldRules
             throw new McpException($"Channel {current.Id} is a thread; categoryId and position do not apply to it.");
         }
 
-        if (current is not VoiceGuildChannel && (body.ContainsKey("bitrate") || body.ContainsKey("user_limit") || body.ContainsKey("rtc_region")))
+        if (current is not IVoiceGuildChannel && (body.ContainsKey("bitrate") || body.ContainsKey("user_limit") || body.ContainsKey("rtc_region")))
         {
             throw new McpException($"Channel {current.Id} is a {ChannelDescriptions.TypeName(current)} channel; bitrate, userLimit and rtcRegion only apply to a voice or stage channel.");
         }
+
+        RequireUserLimit((int?)body["user_limit"], current is StageGuildChannel);
 
         if (current is not ForumGuildChannel && (body.ContainsKey("default_sort_order") || body.ContainsKey("default_forum_layout")))
         {
@@ -40,7 +47,7 @@ internal static class ChannelFieldRules
             throw new McpException($"Channel {current.Id} is not a forum; defaultReactionEmoji and defaultTagSetting only apply to forums.");
         }
 
-        if (current is not VoiceGuildChannel && body.ContainsKey("video_quality_mode"))
+        if (current is not IVoiceGuildChannel && body.ContainsKey("video_quality_mode"))
         {
             throw new McpException($"Channel {current.Id} is a {ChannelDescriptions.TypeName(current)} channel; videoQualityMode only applies to a voice or stage channel.");
         }
@@ -59,6 +66,17 @@ internal static class ChannelFieldRules
         if (body.ContainsKey("invitable") && current is not PrivateGuildThread)
         {
             throw new McpException($"Thread {current.Id} is a public thread; invitable only applies to a private thread.");
+        }
+    }
+
+    /// <summary>Refuses a user limit only a stage channel can have on any other channel.</summary>
+    /// <param name="userLimit">The limit, or null.</param>
+    /// <param name="stage">Whether the channel is a stage channel.</param>
+    public static void RequireUserLimit(int? userLimit, bool stage)
+    {
+        if (!stage && userLimit > MaxVoiceUserLimit)
+        {
+            throw new McpException($"userLimit must be between 0 and {MaxVoiceUserLimit} on a voice channel; only a stage channel takes up to {MaxStageUserLimit}.");
         }
     }
 }

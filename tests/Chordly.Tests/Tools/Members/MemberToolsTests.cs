@@ -737,4 +737,18 @@ public class MemberToolsTests
         Assert.False(isError, text);
         Assert.Contains("Member flags: none", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_member_can_be_moved_to_a_stage_channel()
+    {
+        var discord = WithMember(new FakeDiscordHandler())
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "Town hall"))
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/members/{UserId}", FakeDiscordHandler.MemberJson(UserId, "dana"));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "edit_member", ("userId", UserId.ToString()), ("voiceChannelId", ChannelId.ToString()));
+
+        Assert.False(isError, text);
+        Assert.Equal(ChannelId.ToString(), Body(discord, "PATCH").GetProperty("channel_id").ToString());
+    }
 }
