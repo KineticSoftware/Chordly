@@ -20,7 +20,7 @@ public class InviteCommandTests
         using StringWriter output = new(), error = new();
 
         var exit = InviteCommand.Run(
-            ["--print-invite", "--groups", "Messages"], name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
+            new(null, null, ["Messages"], false, false), name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
 
         Assert.Equal(0, exit);
         var firstLine = output.ToString().Split('\n')[0];
@@ -38,22 +38,22 @@ public class InviteCommandTests
     {
         using StringWriter output = new(), error = new();
 
-        InviteCommand.Run(["--print-invite", "--groups", "Messages", "--include-optional"], name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
+        InviteCommand.Run(new(null, null, ["Messages"], true, false), name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
 
         Assert.Contains("Manage Messages", output.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("--groups", "Nonsense")]
-    [InlineData("--guild", "abc")]
-    public void Print_invite_rejects_bad_input(string flag, string value)
+    [InlineData(null, "Nonsense", "unknown group")]
+    [InlineData("abc", null, "--guild")]
+    public void Print_invite_rejects_bad_input(string? guild, string? group, string message)
     {
         using StringWriter output = new(), error = new();
 
-        var exit = InviteCommand.Run(["--print-invite", flag, value], name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
+        var exit = InviteCommand.Run(new(null, guild, group is null ? [] : [group], false, false), name => name == "CHORDLY_DISCORD_TOKEN" ? FakeDiscordHandler.Token : null, output, error);
 
         Assert.Equal(2, exit);
-        Assert.NotEqual(string.Empty, error.ToString());
+        Assert.Contains(message, error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -61,20 +61,21 @@ public class InviteCommandTests
     {
         using StringWriter output = new(), error = new();
 
-        Assert.Equal(2, InviteCommand.Run(["--print-invite"], _ => null, output, error));
+        Assert.Equal(2, InviteCommand.Run(new(null, null, [], false, false), _ => null, output, error));
         Assert.Contains("--application-id", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void The_invite_command_reads_the_application_id_groups_and_flags_from_its_arguments()
+    public void The_link_is_built_from_the_application_id_groups_and_flags_of_the_request()
     {
         using StringWriter output = new(), error = new();
 
-        var exit = InviteCommand.Run(["--application-id", "123456789012345678", "--groups", "messages, roles", "--include-optional", "--commands"], _ => null, output, error);
+        var exit = InviteCommand.Run(new("123456789012345678", null, ["messages, roles", "Channels"], true, true), _ => null, output, error);
 
         Assert.Equal(0, exit);
         Assert.Contains("client_id=123456789012345678", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("applications.commands", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Tool groups: messages, roles, Channels;", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

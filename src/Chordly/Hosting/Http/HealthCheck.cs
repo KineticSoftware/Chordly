@@ -1,3 +1,5 @@
+using Chordly.Hosting.Settings;
+
 namespace Chordly.Hosting.Http;
 
 /// <summary>
@@ -10,11 +12,6 @@ internal static class HealthCheck
     public const string Flag = "--healthcheck";
 
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(5);
-
-    /// <summary>Whether the command line asks for the health check instead of starting the server.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args) => args.Contains(Flag, StringComparer.Ordinal);
 
     /// <summary>The <c>/healthz</c> address to ask: the first listen address, with a wildcard host replaced by the loopback address.</summary>
     /// <param name="urls">The <c>;</c>-separated listen addresses.</param>
@@ -33,17 +30,17 @@ internal static class HealthCheck
     }
 
     /// <summary>Returns 0 when the server answers healthy, 1 when it does not, and 2 for bad arguments.</summary>
-    /// <param name="args">The command-line arguments.</param>
+    /// <param name="commandLine">The command line.</param>
     /// <param name="getEnvironmentVariable">Reads an environment variable, so tests can supply their own.</param>
     /// <param name="error">Where problems are written.</param>
     /// <param name="handler">The HTTP handler to use (tests give their own), or null.</param>
     /// <returns>The process exit code.</returns>
-    public static async Task<int> RunAsync(string[] args, Func<string, string?> getEnvironmentVariable, TextWriter error, HttpMessageHandler? handler = null)
+    public static async Task<int> RunAsync(CommandLineSettings commandLine, Func<string, string?> getEnvironmentVariable, TextWriter error, HttpMessageHandler? handler = null)
     {
         Uri target;
         try
         {
-            target = Target(LaunchOptions.Parse(args, getEnvironmentVariable).HttpUrl);
+            target = Target(LaunchOptions.Parse(commandLine, getEnvironmentVariable).HttpUrl);
         }
         catch (ArgumentException ex)
         {

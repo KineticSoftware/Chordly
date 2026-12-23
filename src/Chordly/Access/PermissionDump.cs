@@ -12,11 +12,6 @@ internal static class PermissionDump
 
     private static readonly JsonSerializerOptions s_json = new() { WriteIndented = true };
 
-    /// <summary>Whether the command line asks for the permission table instead of starting the server.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args) => args.Contains(Flag, StringComparer.Ordinal);
-
     /// <summary>Writes every tool with the permissions it needs as JSON.</summary>
     /// <param name="output">Where the JSON is written.</param>
     /// <returns>The process exit code, always 0.</returns>

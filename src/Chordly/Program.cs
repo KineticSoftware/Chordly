@@ -12,71 +12,64 @@ using Microsoft.Extensions.Options;
 using System.Text;
 using NetCord.Rest;
 
-if (BuildInfo.IsRequested(args))
+// Every CHORDLY_ setting may also be given as an option (--discord-token-file for CHORDLY_DISCORD_TOKEN_FILE); an option wins.
+var commandLine = CommandLineSettings.Parse(args);
+if (commandLine.HelpRequested)
+{
+    commandLine.WriteHelp(Console.Out);
+    return 0;
+}
+
+// These two answer even next to an option that is wrong.
+if (commandLine.Has(BuildInfo.Flag))
 {
     Console.Out.WriteLine(BuildInfo.Text);
     return 0;
 }
 
-if (PermissionDump.IsRequested(args))
+if (commandLine.Has(PermissionDump.Flag))
 {
     return PermissionDump.Run(Console.Out);
 }
 
-// Every CHORDLY_ setting may also be given as an option (--discord-token-file for CHORDLY_DISCORD_TOKEN_FILE); an option wins.
-CommandLineSettings commandLine;
-try
+if (commandLine.Problem is { } badArguments)
 {
-    commandLine = CommandLineSettings.Parse(args);
-}
-catch (ArgumentException ex)
-{
-    await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
+    await Console.Error.WriteLineAsync($"ERROR: {badArguments}");
     return 2;
 }
 
 var settings = commandLine.Over(Environment.GetEnvironmentVariable);
 
 // What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
-var hostArgs = CommandLineSettings.ForHost(args);
+var hostArgs = commandLine.HostArguments;
 
-if (HealthCheck.IsRequested(args))
+if (commandLine.Has(HealthCheck.Flag))
 {
-    return await HealthCheck.RunAsync(args, settings, Console.Error);
+    return await HealthCheck.RunAsync(commandLine, settings, Console.Error);
 }
 
-if (InviteCommand.IsRequested(args))
+if (commandLine.Has(InviteCommand.Flag))
 {
-    return InviteCommand.Run(args, settings, Console.Out, Console.Error);
+    return InviteCommand.Run(commandLine.InviteRequest(), settings, Console.Out, Console.Error);
 }
 
 // The two commands below print names and values as they are, so they write UTF-8: a code page would turn an emoji into "??".
-if (ClientConfigCommand.IsRequested(args) || DoctorCommand.IsRequested(args))
+if (commandLine.Has(ClientConfigCommand.Flag) || commandLine.Has(DoctorCommand.Flag))
 {
     Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 }
 
 // Before the secret files are read: the settings are printed without ever seeing a token.
-if (ClientConfigCommand.IsRequested(args))
+if (commandLine.Has(ClientConfigCommand.Flag))
 {
     // Read the way the host reads them.
-    IConfiguration host;
-    try
-    {
-        host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
-    }
-    catch (FormatException ex)
-    {
-        await Console.Error.WriteLineAsync($"ERROR: {ex.Message}");
-        return 2;
-    }
-
-    return ClientConfigCommand.Run(args, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
+    var host = new ConfigurationBuilder().AddEnvironmentVariables().AddCommandLine(hostArgs).Build();
+    return ClientConfigCommand.Run(commandLine, settings, host, Console.Out, Console.Error, OperatingSystem.IsWindows());
 }
 
-if (DoctorCommand.IsRequested(args))
+if (commandLine.Has(DoctorCommand.Flag))
 {
-    return await DoctorCommand.RunAsync(args, settings, Console.Out, CancellationToken.None);
+    return await DoctorCommand.RunAsync(commandLine, settings, Console.Out, CancellationToken.None);
 }
 
 if (SecretFiles.Problem(settings) is { } secretProblem)
@@ -88,7 +81,7 @@ if (SecretFiles.Problem(settings) is { } secretProblem)
 LaunchOptions launch;
 try
 {
-    launch = LaunchOptions.Parse(args, settings);
+    launch = LaunchOptions.Parse(commandLine, settings);
 }
 catch (ArgumentException ex)
 {

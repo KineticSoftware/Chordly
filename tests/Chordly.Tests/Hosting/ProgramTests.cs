@@ -115,14 +115,50 @@ public class ProgramTests
     }
 
     [Theory]
-    [InlineData(new[] { "--client-config", "codex", "-v=1" }, 2, "ERROR: ")]
-    [InlineData(new[] { "--doctor", "-v=1" }, 1, "PROBLEM  Settings: ")]
-    public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args, int expected, string marker)
+    [InlineData(new object[] { new[] { "-v=1" } })]
+    [InlineData(new object[] { new[] { "--transport", "http", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--doctor", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--persona-file=", "-v=1" } })]
+    public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args)
     {
-        var (exit, output, error) = await RunAsync(args);
+        var (exit, _, error) = await RunAsync(args);
 
-        Assert.Equal(expected, exit);
-        Assert.Contains(marker, output + error, StringComparison.Ordinal);
+        Assert.Equal(2, exit);
+        Assert.Contains("ERROR: An argument belongs to no option", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_help_flag_lists_the_options_and_exits_without_printing_a_token()
+    {
+        var (exit, output, error) = await RunAsync(["--help", "--discord-token", FakeDiscordHandler.Token]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("--discord-token-file", output, StringComparison.Ordinal);
+        Assert.Contains("--client-config", output, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_version_flag_prints_the_version_even_next_to_a_wrong_option()
+    {
+        var (exit, output, _) = await RunAsync(["--version", "--read-only"]);
+
+        Assert.Equal(0, exit);
+        Assert.StartsWith("Chordly ", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_misspelled_option_never_has_its_value_printed()
+    {
+        var (exit, output, error) = await RunAsync(["--discord-tokn", FakeDiscordHandler.Token]);
+        var (attachedExit, attachedOutput, attachedError) = await RunAsync([$"--discord-tokn={FakeDiscordHandler.Token}"]);
+
+        Assert.Equal(2, exit);
+        Assert.Equal(2, attachedExit);
+        Assert.Contains("Unknown option '--discord-tokn'", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error + attachedOutput + attachedError, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -152,10 +188,13 @@ public class ProgramTests
     [Fact]
     public async Task The_invite_flag_prints_an_invite_link_for_the_token_and_exits()
     {
-        var (exit, output, _) = await RunAsync(["--print-invite"]);
+        var (exit, output, _) = await RunAsync(["--print-invite", "--groups", "Messages", "--guild=123456789012345678", "--commands"]);
 
         Assert.Equal(0, exit);
         Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+        Assert.Contains("guild_id=123456789012345678", output, StringComparison.Ordinal);
+        Assert.Contains("applications.commands", output, StringComparison.Ordinal);
+        Assert.Contains("Tool groups: Messages;", output, StringComparison.Ordinal);
     }
 
     [Fact]

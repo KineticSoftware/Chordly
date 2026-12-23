@@ -1,4 +1,5 @@
 using System.Net;
+using Chordly.Hosting.Settings;
 using Chordly.Hosting.Setup;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +16,7 @@ public class DoctorCommandTests
         using StringWriter output = new();
 
         var exit = await DoctorCommand.RunAsync(
-            args,
+            CommandLineSettings.Parse(args),
             name => values.GetValueOrDefault(name),
             output,
             TestContext.Current.CancellationToken,
@@ -23,12 +24,6 @@ public class DoctorCommandTests
 
         return (exit, output.ToString());
     }
-
-    [Theory]
-    [InlineData(new[] { "--doctor" }, true)]
-    [InlineData(new[] { "--doctor=true" }, true)]
-    [InlineData(new[] { "--client-config", "codex" }, false)]
-    public void The_flag_is_recognised(string[] args, bool requested) => Assert.Equal(requested, DoctorCommand.IsRequested(args));
 
     [Fact]
     public async Task The_settings_in_force_are_the_ones_checked()

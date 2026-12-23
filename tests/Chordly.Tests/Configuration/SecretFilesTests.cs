@@ -118,7 +118,7 @@ public class SecretFilesTests
         File.WriteAllText(path, FakeDiscordHandler.Token + "\n");
         try
         {
-            var exit = InviteCommand.Run(["--print-invite", "--groups", "Messages"], name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? path : null, output, error);
+            var exit = InviteCommand.Run(new(null, null, ["Messages"], false, false), name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? path : null, output, error);
 
             Assert.Equal(0, exit);
             Assert.Contains("discord.com/oauth2/authorize", output.ToString(), StringComparison.Ordinal);
@@ -134,7 +134,7 @@ public class SecretFilesTests
     {
         using StringWriter output = new(), error = new();
 
-        var exit = InviteCommand.Run(["--print-invite"], name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? "/nope/missing" : null, output, error);
+        var exit = InviteCommand.Run(new(null, null, [], false, false), name => name == "CHORDLY_DISCORD_TOKEN_FILE" ? "/nope/missing" : null, output, error);
 
         Assert.Equal(2, exit);
         Assert.Contains("CHORDLY_DISCORD_TOKEN_FILE", error.ToString(), StringComparison.Ordinal);

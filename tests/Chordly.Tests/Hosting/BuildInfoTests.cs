@@ -19,12 +19,4 @@ public class BuildInfoTests
         Assert.NotEmpty(BuildInfo.Commit);
         Assert.Equal($"Chordly {BuildInfo.Version} (commit {BuildInfo.Commit})", BuildInfo.Text);
     }
-
-    [Theory]
-    [InlineData(true, "--version")]
-    [InlineData(true, "--transport", "http", "--version")]
-    [InlineData(false, "--transport", "http")]
-    [InlineData(false)]
-    public void Only_the_version_flag_asks_for_the_version(bool requested, params string[] args)
-        => Assert.Equal(requested, BuildInfo.IsRequested(args));
 }

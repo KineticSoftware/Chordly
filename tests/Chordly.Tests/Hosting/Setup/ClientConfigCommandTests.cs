@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chordly.Hosting.Settings;
 using Chordly.Hosting.Setup;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
@@ -22,18 +23,10 @@ public class ClientConfigCommandTests
         using StringWriter output = new(), error = new();
         var values = settings.ToDictionary(s => s.Name, s => s.Value, StringComparer.Ordinal);
 
-        var exit = ClientConfigCommand.Run(args, name => values.GetValueOrDefault(name), host, output, error, windows);
+        var exit = ClientConfigCommand.Run(CommandLineSettings.Parse(args), name => values.GetValueOrDefault(name), host, output, error, windows);
 
         return (exit, output.ToString().ReplaceLineEndings("\n"), error.ToString());
     }
-
-    [Theory]
-    [InlineData(new[] { "--client-config", "codex" }, true)]
-    [InlineData(new[] { "--client-config=codex" }, true)]
-    [InlineData(new[] { "--doctor" }, false)]
-    [InlineData(new[] { "--client-configuration" }, false)]
-    public void The_flag_is_recognised_with_and_without_an_equals_sign(string[] args, bool requested)
-        => Assert.Equal(requested, ClientConfigCommand.IsRequested(args));
 
     [Theory]
     [InlineData("claude-code")]

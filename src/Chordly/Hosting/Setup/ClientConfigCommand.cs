@@ -32,36 +32,20 @@ internal static class ClientConfigCommand
     /// <summary>What a shell takes as it is, without quotes.</summary>
     private static readonly SearchValues<char> s_plain = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.,:/=");
 
-    /// <summary>Whether the command line asks for client settings instead of starting the server.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>True when the flag is present.</returns>
-    public static bool IsRequested(string[] args)
-    {
-        foreach (var arg in args)
-        {
-            if (arg == Flag || arg.StartsWith(Flag + "=", StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Prints the settings for one client.</summary>
-    /// <param name="args">The command-line arguments.</param>
+    /// <param name="commandLine">The command line.</param>
     /// <param name="settings">Reads a setting by its variable name, from the command line or the environment.</param>
     /// <param name="host">Settings written in the host's own form, such as <c>Discord__Tools__ReadOnly</c>.</param>
     /// <param name="output">Where the settings are written, ready to paste.</param>
     /// <param name="error">Where the notes and problems are written.</param>
     /// <param name="windows">Whether the Claude Code command is quoted for PowerShell rather than for a Unix shell.</param>
     /// <returns>The process exit code: 0 on success, 2 for bad arguments or a setting with a value of the wrong kind.</returns>
-    public static int Run(string[] args, Func<string, string?> settings, IConfiguration host, TextWriter output, TextWriter error, bool windows)
+    public static int Run(CommandLineSettings commandLine, Func<string, string?> settings, IConfiguration host, TextWriter output, TextWriter error, bool windows)
     {
         LaunchOptions launch;
         try
         {
-            launch = LaunchOptions.Parse(args, settings);
+            launch = LaunchOptions.Parse(commandLine, settings);
         }
         catch (ArgumentException ex)
         {
@@ -69,7 +53,7 @@ internal static class ClientConfigCommand
             return 2;
         }
 
-        var client = ClientIn(args);
+        var client = commandLine.Values(Flag) is [.., var named] ? named : null;
         if (client is not ("claude-code" or "claude-desktop" or "cursor" or "codex"))
         {
             error.WriteLine($"ERROR: {Flag} needs a client: {Clients}.");
@@ -125,27 +109,6 @@ internal static class ClientConfigCommand
         return 0;
     }
 
-    /// <summary>The client named after the flag.</summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>The name, or null when none was given.</returns>
-    private static string? ClientIn(string[] args)
-    {
-        for (var i = 0; i < args.Length; i++)
-        {
-            if (args[i] == Flag)
-            {
-                return i + 1 < args.Length ? args[i + 1] : null;
-            }
-
-            if (args[i].StartsWith(Flag + "=", StringComparison.Ordinal))
-            {
-                return args[i][(Flag.Length + 1)..];
-            }
-        }
-
-        return null;
-    }
-
     /// <summary>The variables a client has to give a stdio server: every setting in force, with the token replaced.</summary>
     /// <param name="settings">Reads a setting by its variable name.</param>
     /// <returns>Name and value pairs, the bot token or its file first and the rest by name.</returns>
@@ -161,7 +124,7 @@ internal static class ClientConfigCommand
             environment.Add(("CHORDLY_DISCORD_TOKEN", BotTokenPlaceholder));
         }
 
-        foreach (var name in CommandLineSettings.Known.Order(StringComparer.Ordinal))
+        foreach (var name in CommandLineSettings.Known.Keys.Order(StringComparer.Ordinal))
         {
             // The token is placed above; the transport and the HTTP settings mean nothing to a server started over stdio.
             if (name is "CHORDLY_DISCORD_TOKEN" or "CHORDLY_DISCORD_TOKEN_FILE" or "CHORDLY_TRANSPORT" || name.AsSpan("CHORDLY_".Length).StartsWith("HTTP_", StringComparison.Ordinal))

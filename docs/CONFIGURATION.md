@@ -25,11 +25,13 @@ The value follows the option or is attached with `=`, as in `--persona-file=pers
 claude mcp add discord -- dnx Chordly --yes --discord-token-file C:\secrets\bot-token --persona-file C:\voices\persona.md
 ```
 
-An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off.
+An option that isn't a setting is refused at start-up with a message such as `Unknown option '--read-only'`. A typo can't silently leave a setting off. An argument that belongs to no option is refused too. The message never repeats a value, in case it is a secret.
+
+`--help` lists every option.
 
 Put the token in a file (`--discord-token-file`) rather than passing it as `--discord-token`. Command lines are visible in process listings.
 
-The options that run commands (`--print-invite`, `--doctor`, `--client-config`, `--healthcheck`, `--version` and the rest) work as before. So do the host's own `--Section:Key=value` settings.
+The options that run commands (`--print-invite`, `--doctor`, `--client-config`, `--healthcheck`, `--version` and the rest) take a value the same two ways. The host's own `--Section:Key=value` settings work too, as do `--urls`, `--environment`, `--contentRoot` and `--applicationName`.
 
 ## Tokens from files
 

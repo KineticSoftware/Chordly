@@ -1,5 +1,6 @@
 using System.Net;
 using Chordly.Hosting.Http;
+using Chordly.Hosting.Settings;
 
 namespace Chordly.Tests.Hosting.Http;
 
@@ -30,21 +31,12 @@ public class HealthCheckTests
         => Assert.Equal(expected, HealthCheck.Target(urls).ToString());
 
     [Fact]
-    public void Only_the_exact_flag_requests_a_health_check()
-    {
-        Assert.True(HealthCheck.IsRequested(["--healthcheck"]));
-        Assert.True(HealthCheck.IsRequested(["--transport", "http", "--healthcheck"]));
-        Assert.False(HealthCheck.IsRequested(["--transport", "http"]));
-        Assert.False(HealthCheck.IsRequested(["--healthcheck-later"]));
-    }
-
-    [Fact]
     public async Task A_healthy_server_gives_exit_code_0_and_is_asked_at_its_environment_address()
     {
         var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK));
         using var error = new StringWriter();
 
-        var code = await HealthCheck.RunAsync([], name => name == "CHORDLY_HTTP_URL" ? "http://0.0.0.0:8085" : null, error, handler);
+        var code = await HealthCheck.RunAsync(CommandLineSettings.Parse([]), name => name == "CHORDLY_HTTP_URL" ? "http://0.0.0.0:8085" : null, error, handler);
 
         Assert.Equal(0, code);
         Assert.Equal("http://127.0.0.1:8085/healthz", Assert.Single(handler.Requests).ToString());
@@ -57,7 +49,7 @@ public class HealthCheckTests
         var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         using var error = new StringWriter();
 
-        Assert.Equal(1, await HealthCheck.RunAsync([], NoEnv, error, handler));
+        Assert.Equal(1, await HealthCheck.RunAsync(CommandLineSettings.Parse([]), NoEnv, error, handler));
         Assert.Contains("503", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -67,7 +59,7 @@ public class HealthCheckTests
         var handler = new Handler(_ => throw new HttpRequestException("connection refused"));
         using var error = new StringWriter();
 
-        Assert.Equal(1, await HealthCheck.RunAsync([], NoEnv, error, handler));
+        Assert.Equal(1, await HealthCheck.RunAsync(CommandLineSettings.Parse([]), NoEnv, error, handler));
         Assert.Contains("connection refused", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -75,7 +67,7 @@ public class HealthCheckTests
     public async Task Bad_arguments_give_exit_code_2()
     {
         using var error = new StringWriter();
-        Assert.Equal(2, await HealthCheck.RunAsync(["--transport", "carrier-pigeon"], NoEnv, error));
+        Assert.Equal(2, await HealthCheck.RunAsync(CommandLineSettings.Parse(["--transport", "carrier-pigeon"]), NoEnv, error));
         Assert.Contains("Unknown transport", error.ToString(), StringComparison.Ordinal);
     }
 }
