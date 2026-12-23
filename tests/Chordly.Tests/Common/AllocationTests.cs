@@ -77,9 +77,9 @@ public class AllocationTests
         var json = "[" + string.Join(',', Enumerable.Range(1, 250).Select(i => FakeDiscordHandler.RoleJson((ulong)(700000000000000000 + i), $"role {i}", color: 255, position: i, permissions: 1024))) + "]";
         var rest = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", json).CreateClient();
         var roles = await rest.GetGuildRolesAsync(GuildId, cancellationToken: TestContext.Current.CancellationToken);
-        var text = Chordly.Tools.Roles.RoleTools.Describe(roles);
+        var text = Chordly.Roles.RoleText.List(roles);
 
-        var bytes = PerCall(() => Chordly.Tools.Roles.RoleTools.Describe(roles), 50);
+        var bytes = PerCall(() => Chordly.Roles.RoleText.List(roles), 50);
 
         // Was about 133,800 bytes.
         Assert.True(bytes <= (text.Length * 2) + 8_000, $"Describe(250 roles) allocated {bytes} bytes for {text.Length * 2} bytes of text");

@@ -62,7 +62,7 @@ chordly/
 │  ├─ Tools/                      # the MCP tools and their argument records, one folder per tool group:
 │  │                              # Access/ Channels/ Emojis/ Events/ Identity/ Invites/ Members/ Messages/
 │  │                              # Monetization/ Roles/ Server/ Webhooks/
-│  ├─ Channels/ Emojis/ Invites/ Members/ Messages/ Server/ Webhooks/
+│  ├─ Channels/ Emojis/ Invites/ Members/ Messages/ Roles/ Server/ Webhooks/
 │  │                              # what those tools are built from: formatting, parsing, look-ups
 │  ├─ Identity/                   # bot name, avatar, banner, bio and /botname
 │  ├─ Presence/                   # online status, moods, server persona and the server instructions
