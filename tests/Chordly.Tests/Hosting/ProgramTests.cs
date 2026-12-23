@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Net.Sockets;
 using System.Net;
 using Chordly.Tests.Support;
@@ -349,7 +352,120 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task A_listen_address_added_to_the_settings_file_while_running_is_not_opened()
+    {
+        var folder = Directory.CreateTempSubdirectory("chordly-reload-");
+        var settings = Path.Combine(folder.FullName, "appsettings.json");
+        await File.WriteAllTextAsync(settings, "{}", TestContext.Current.CancellationToken);
+        var (port, added) = (FreePort(), FreePort());
+        using var process = Process.Start(Start(["--transport", "http", "--url", $"http://127.0.0.1:{port}", "--no-startup-check", "--contentRoot", folder.FullName]))!;
+        using HttpClient http = new() { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(10) };
+        try
+        {
+            _ = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            Assert.True(await WaitUntilUpAsync(http, process), "The server did not start listening.");
+
+            // Loopback here too: what matters is that nothing is opened that the guard never saw.
+            var json = $$"""{ "AllowedHosts": "localhost", "Kestrel": { "Endpoints": { "added": { "Url": "http://127.0.0.1:{{added}}" } } } }""";
+            await File.WriteAllTextAsync(settings, json, TestContext.Current.CancellationToken);
+
+            // AllowedHosts still reloads, so a refusal of this Host shows the server has read the new file. The endpoints of a
+            // reloading server would be opened at about the same moment.
+            await WaitForAsync(async () => (await http.GetAsync("/healthz", TestContext.Current.CancellationToken)).StatusCode == HttpStatusCode.BadRequest);
+            await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+            using TcpClient client = new();
+            await Assert.ThrowsAnyAsync<SocketException>(async () => await client.ConnectAsync(IPAddress.Loopback, added, TestContext.Current.CancellationToken));
+            using HttpRequestMessage named = new(HttpMethod.Get, "/healthz");
+            named.Headers.Host = "localhost";
+            Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(named, TestContext.Current.CancellationToken)).StatusCode);
+        }
+        finally
+        {
+            await StopAsync(process);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_renewed_certificate_file_is_served_without_a_restart()
+    {
+        var folder = Directory.CreateTempSubdirectory("chordly-certificate-");
+        var file = Path.Combine(folder.FullName, "server.pfx");
+        var password = Guid.NewGuid().ToString("N");
+        var first = WriteCertificate(file, password);
+        var port = FreePort();
+        using var process = Process.Start(Start([
+            "--transport", "http", "--no-startup-check",
+            $"--Kestrel:Endpoints:tls:Url=https://127.0.0.1:{port}",
+            $"--Kestrel:Endpoints:tls:Certificate:Path={file}",
+            $"--Kestrel:Endpoints:tls:Certificate:Password={password}"]))!;
+        try
+        {
+            _ = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            _ = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            await WaitForAsync(() => ServesAsync(port, first));
+
+            var renewed = WriteCertificate(file, password);
+
+            await WaitForAsync(() => ServesAsync(port, renewed));
+        }
+        finally
+        {
+            await StopAsync(process);
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Writes a new self-signed certificate for this test alone and returns its thumbprint.</summary>
+    private static string WriteCertificate(string file, string password)
+    {
+        using var key = RSA.Create(2048);
+        CertificateRequest request = new("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(1));
+        File.WriteAllBytes(file, certificate.Export(X509ContentType.Pfx, password));
+        return certificate.Thumbprint;
+    }
+
+    /// <summary>Whether a loopback port serves the certificate with this thumbprint. No other certificate is accepted.</summary>
+    private static async Task<bool> ServesAsync(int port, string thumbprint)
+    {
+        using TcpClient client = new();
+        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
+        await using SslStream stream = new(
+            client.GetStream(),
+            leaveInnerStreamOpen: false,
+            (_, certificate, _, _) => certificate is X509Certificate2 served && served.Thumbprint == thumbprint);
+        await stream.AuthenticateAsClientAsync("localhost");
+        return true;
+    }
+
+    /// <summary>Tries until something holds, for up to a minute. A connection that is not there yet counts as not holding.</summary>
+    private static async Task WaitForAsync(Func<Task<bool>> holds)
+    {
+        var watch = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                if (await holds())
+                {
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is SocketException or IOException or HttpRequestException or System.Security.Authentication.AuthenticationException)
+            {
+                // Not yet.
+            }
+
+            Assert.True(watch.Elapsed < TimeSpan.FromMinutes(1), "What was waited for did not happen.");
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task A_content_root_that_is_not_there_is_a_message_not_a_crash()
+
     {
         var (exit, output, error) = await RunAsync(["--contentRoot", "a-folder-that-is-not-there"]);
 

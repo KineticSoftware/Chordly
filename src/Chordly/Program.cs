@@ -161,6 +161,11 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
     builder.Logging.AddDiscordConsole(toStandardError: false);
     builder.WebHost.UseUrls(launch.HttpUrl);
 
+    // The guard judges the listen addresses once, so it and the web server read one copy that a later edit to a settings file
+    // cannot change. Reload stays on, which is what picks up a renewed certificate file.
+    var kestrelSettings = new ConfigurationBuilder().AddInMemoryCollection(builder.Configuration.GetSection("Kestrel").AsEnumerable()).Build();
+    builder.WebHost.ConfigureKestrel(kestrel => kestrel.Configure(kestrelSettings.GetSection("Kestrel"), reloadOnChange: true));
+
     builder.Services.AddChordlyCore();
     builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Http, Console.Error);
     builder.Services
@@ -182,7 +187,7 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
         return 1;
     }
 
-    var listen = HttpGuard.ListenAddresses(launch.HttpUrl, builder.Configuration);
+    var listen = HttpGuard.ListenAddresses(launch.HttpUrl, kestrelSettings);
     if (HttpGuard.StartupProblem(listen, access.Token) is { } problem)
     {
         await Console.Error.WriteLineAsync($"ERROR: {problem}");
