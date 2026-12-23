@@ -14,7 +14,7 @@ public class ProgramTests
 {
     private static ProcessStartInfo Start(string[] args, Action<IDictionary<string, string?>>? environment = null, bool stdin = false)
     {
-        ProcessStartInfo start = new("dotnet") { RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = stdin, UseShellExecute = false };
+        ProcessStartInfo start = new("dotnet") { RedirectStandardError = true, RedirectStandardOutput = true, RedirectStandardInput = stdin, UseShellExecute = false, StandardOutputEncoding = System.Text.Encoding.UTF8 };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Chordly.dll"));
         foreach (var arg in args)
         {
@@ -68,6 +68,38 @@ public class ProgramTests
         Assert.Equal(0, exit);
         using var json = System.Text.Json.JsonDocument.Parse(output);
         Assert.Equal(ExpectedTools.Count, json.RootElement.GetArrayLength());
+    }
+
+    [Fact]
+    public async Task The_client_config_flag_prints_settings_without_the_token_and_exits()
+    {
+        var (exit, output, error) = await RunAsync(["--client-config", "claude-desktop", "--tool-groups", "Messages"]);
+
+        Assert.Equal(0, exit);
+        using var json = System.Text.Json.JsonDocument.Parse(output);
+        var environment = json.RootElement.GetProperty("mcpServers").GetProperty("chordly").GetProperty("env");
+        Assert.Equal("Messages", environment.GetProperty("CHORDLY_TOOL_GROUPS").GetString());
+        Assert.DoesNotContain(FakeDiscordHandler.Token, output + error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Printed_settings_keep_characters_outside_ascii()
+    {
+        const string Activity = "Watching the caf\u00E9 \U0001F389";
+
+        var (exit, output, _) = await RunAsync(["--client-config", "codex"], env => env["CHORDLY_PRESENCE_ACTIVITY"] = Activity);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"CHORDLY_PRESENCE_ACTIVITY = \"{Activity}\"", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_doctor_flag_reports_a_bad_setting_and_exits_with_code_1()
+    {
+        var (exit, output, _) = await RunAsync(["--doctor", "--discord-guild-id", "my server"]);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("PROBLEM  Settings: CHORDLY_DISCORD_GUILD_ID", output, StringComparison.Ordinal);
     }
 
     [Fact]

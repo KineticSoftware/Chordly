@@ -7,6 +7,24 @@ Every client needs the same two things.
 
 Keep tokens out of files you commit.
 
+## Print your settings
+
+`--client-config` writes the settings for one client, ready to paste. It takes `claude-code`, `claude-desktop`, `cursor` or `codex`. It never prints a token: you get `YOUR_BOT_TOKEN` to replace, or the path of your token file if you use one. It makes no call to Discord.
+
+```powershell
+dnx Chordly --yes -- --client-config claude-desktop
+```
+
+The settings you have in force come along, from `CHORDLY_` variables and from options on the same command line. For example, this prints a Codex entry that offers only the message tools and reads the token from a file:
+
+```powershell
+dnx Chordly --yes -- --client-config codex --tool-groups Messages --discord-token-file C:\secrets\bot-token
+```
+
+File and folder settings are written as full paths. The settings print to standard output and the notes about them to standard error, so you can redirect the settings to a file. With `--transport http`, only `claude-code` is covered, and the command shows the server's address.
+
+The rest of this page shows the same settings by hand.
+
 ## Claude Code
 
 ```powershell

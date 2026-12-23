@@ -29,7 +29,7 @@ An option that isn't a setting is refused at start-up with a message such as `Un
 
 Put the token in a file (`--discord-token-file`) rather than passing it as `--discord-token`. Command lines are visible in process listings.
 
-The options that run commands (`--print-invite`, `--healthcheck`, `--version` and the rest) work as before. So do the host's own `--Section:Key=value` settings.
+The options that run commands (`--print-invite`, `--doctor`, `--client-config`, `--healthcheck`, `--version` and the rest) work as before. So do the host's own `--Section:Key=value` settings.
 
 ## Tokens from files
 

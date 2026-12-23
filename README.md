@@ -50,6 +50,8 @@ Claude Desktop, Cursor, Codex and n8n are covered in [CLIENTS.md](https://github
 
 **4. Try it.** Restart the client and ask it something harmless, such as "list the channels in my Discord server". `dnx Chordly --yes -- --version` prints the installed version. The server also logs a start-up summary to stderr, including whether Discord accepted the token.
 
+If something does not work, `dnx Chordly --yes -- --doctor` says what is wrong with the setup and changes nothing. `dnx Chordly --yes -- --client-config claude-desktop` prints a client's settings without the token.
+
 The first start downloads the package, so it takes a few seconds. If a client can't find `dnx`, use `dotnet dnx` instead.
 
 ## Guides

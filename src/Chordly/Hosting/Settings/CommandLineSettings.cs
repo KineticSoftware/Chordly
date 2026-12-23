@@ -52,7 +52,9 @@ internal sealed class CommandLineSettings
     internal static readonly FrozenSet<string> Commands = new[]
     {
         "--application-id",
+        "--client-config",
         "--commands",
+        "--doctor",
         "--groups",
         "--guild",
         "--healthcheck",

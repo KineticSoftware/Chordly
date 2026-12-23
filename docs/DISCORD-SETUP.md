@@ -36,6 +36,24 @@ On macOS or Linux, set the variable with `export CHORDLY_DISCORD_TOKEN="YOUR_DIS
 
 Adding `--include-optional` also asks for the permissions some tools use only in special cases. One example is Manage Messages, which lets the bot delete other people's messages. You can open the link again with a different set at any time to widen or shrink the bot's rights.
 
+## Check your setup
+
+`--doctor` looks over the whole setup and says what is wrong with it. It only reads from Discord and changes nothing.
+
+```powershell
+dnx Chordly --yes -- --doctor
+```
+
+It checks:
+
+- the settings, and that Discord accepts the token
+- the Message Content and Server Members intents, when a tool you offer needs them
+- which servers the bot is in, including the default server and the allowed list
+- the bot's permissions against the tools you offer, naming each missing one and the tools that need it
+- which roles stand above the bot's, because it cannot manage them or moderate their members
+
+Give it the same settings as your server, such as `--tool-groups` or `--readonly`, so it checks the same tools. A `PROBLEM` line means something will not work, and the command then ends with exit code 1. A `warning` line means part of the server works less well. It checks permissions across the whole server, so a channel can still take one away. The `get_permissions` tool answers for one channel. With many servers, it looks into the first 10.
+
 ## Rate limits
 
 The library waits out Discord's rate limits and retries. Each tool call has a time limit, `Discord__ToolCallTimeoutSeconds`, which is 120 seconds by default. `0` turns the limit off. A call that reaches it returns a retryable error instead of hanging.
