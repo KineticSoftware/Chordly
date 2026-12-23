@@ -42,8 +42,8 @@ public class DoctorCommandTests
     [InlineData("CHORDLY_DISCORD_GUILD_ID", "my server", "Settings: CHORDLY_DISCORD_GUILD_ID must be")]
     [InlineData("CHORDLY_TOOL_GROUPS", "Nothing", "Settings: CHORDLY_TOOL_GROUPS has an unknown group")]
     [InlineData("CHORDLY_TRANSPORT", "carrier-pigeon", "Settings: Unknown transport")]
-    [InlineData("CHORDLY_READONLY", "yes", "Settings: Failed to convert configuration value")]
-    [InlineData("CHORDLY_PRESENCE_HOLD_SECONDS", "soon", "Settings: Failed to convert configuration value")]
+    [InlineData("CHORDLY_READONLY", "yes", "Settings: CHORDLY_READONLY (Discord:Tools:ReadOnly) must be true or false.")]
+    [InlineData("CHORDLY_PRESENCE_HOLD_SECONDS", "soon", "Settings: CHORDLY_PRESENCE_HOLD_SECONDS (Discord:Presence:HoldSeconds) must be a whole number.")]
     [InlineData("CHORDLY_DISCORD_TOKEN_FILE", "no-such-token-file", "Settings: ")]
     public async Task A_bad_setting_is_reported_before_discord_is_asked(string name, string value, string message)
     {
@@ -67,6 +67,18 @@ public class DoctorCommandTests
         Assert.Equal(1, exit);
         Assert.Contains("PROBLEM  Settings: Refusing to listen", report, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
+    }
+
+    // The Discord library reads settings of its own from the same section, which SettingKinds does not know. No fake client here,
+    // because a fake one would not read them; the token is malformed, so nothing can be sent to Discord.
+    [Fact]
+    public async Task A_bad_setting_of_the_discord_library_is_reported_not_a_crash()
+    {
+        var (exit, report) = await RunAsync(["--doctor", "--Discord:Version=abc"], settings: ("CHORDLY_DISCORD_TOKEN", "not-a-real-token"));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("PROBLEM  Settings: ", report, StringComparison.Ordinal);
+        Assert.Contains("Discord:Version", report, StringComparison.Ordinal);
     }
 
     [Fact]

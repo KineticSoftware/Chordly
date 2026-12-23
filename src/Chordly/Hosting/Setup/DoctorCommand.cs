@@ -35,6 +35,11 @@ internal static class DoctorCommand
 
         var builder = Host.CreateApplicationBuilder(commandLine.HostArguments);
         builder.Configuration.AddDiscordEnvironmentAliases(settings).AddDiscordLogDefaults();
+        if (SettingKinds.Problem(builder.Configuration) is { } kindProblem)
+        {
+            await output.WriteLineAsync($"  PROBLEM  Settings: {kindProblem}");
+            return 1;
+        }
 
         // The report is the only thing to read: what the libraries would log is left out.
         builder.Logging.ClearProviders();
@@ -72,7 +77,7 @@ internal static class DoctorCommand
         }
         catch (InvalidOperationException ex)
         {
-            // A value that is not the number or the true or false its setting takes.
+            // A setting of the Discord library's own that it cannot read, such as Discord:Version. SettingKinds covers Chordly's.
             await output.WriteLineAsync($"  PROBLEM  Settings: {ex.Message}");
             return 1;
         }
