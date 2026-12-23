@@ -40,6 +40,6 @@ public class InviteTargetsTests
 
         await InviteTargets.ApplyAsync(discord.CreateClient(), "abc123", [], [], [7, 8], TestContext.Current.CancellationToken);
 
-        Assert.Contains("7", Assert.Single(discord.Requests).Body, StringComparison.Ordinal);
+        Assert.Contains("7\r\n8\r\n", Assert.Single(discord.Requests).Body, StringComparison.Ordinal);
     }
 }

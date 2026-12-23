@@ -15,6 +15,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
 {
     private const int DefaultMaxAgeSeconds = 86400;
     private const int MaxMaxAgeSeconds = 604800;
+
     /// <summary>
     /// Creates an invite link that leads to one channel
     /// </summary>
