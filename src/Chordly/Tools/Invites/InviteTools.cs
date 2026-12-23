@@ -1,10 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
-using System.Text.RegularExpressions;
-using System.Text;
 using Chordly.Access;
-using Chordly.Channels;
 using Chordly.Common;
+using Chordly.Invites;
 using ModelContextProtocol.Server;
 using ModelContextProtocol;
 using NetCord.Rest;
@@ -14,16 +11,10 @@ namespace Chordly.Tools.Invites;
 
 [McpServerToolType]
 [ToolGroup("Invites")]
-public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
+public sealed class InviteTools(RestClient rest, GuildResolver guilds)
 {
     private const int DefaultMaxAgeSeconds = 86400;
     private const int MaxMaxAgeSeconds = 604800;
-    private const int MaxListedTargets = 50;
-
-    /// <summary>Matches a valid invite code.</summary>
-    /// <returns>The compiled pattern.</returns>
-    [GeneratedRegex("^[A-Za-z0-9-]{2,64}$", RegexOptions.CultureInvariant)]
-    private static partial Regex CodePattern();
 
     /// <summary>
     /// Creates an invite link that leads to one channel
@@ -65,27 +56,18 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
             throw new McpException("The @everyone role cannot be given by an invite.");
         }
 
-        var invite = await DiscordErrors.RunAsync(async () =>
+        var properties = new InviteProperties
         {
-            var target = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
-            if (target is CategoryGuildChannel)
-            {
-                throw new McpException("This channel type does not support invites.");
-            }
+            MaxAge = age,
+            MaxUses = uses,
+            Temporary = temporary,
+            Unique = unique,
+            TargetUsers = targets.Count == 0 ? null : InviteTargetUsersProperties.FromEnumerable(targets),
+            RoleIds = roles.Length == 0 ? null : roles,
+        };
+        var invite = await DiscordErrors.RunAsync(() => InviteCreation.CreateAsync(rest, guild, channel, properties, reason, cancellationToken));
 
-            return await rest.CreateGuildChannelInviteAsync(
-                channel,
-                new InviteProperties { MaxAge = age, MaxUses = uses, Temporary = temporary, Unique = unique, TargetUsers = targets.Count == 0 ? null : InviteTargetUsersProperties.FromEnumerable(targets), RoleIds = roles.Length == 0 ? null : roles },
-                ToolArguments.Reason(reason),
-                cancellationToken);
-        });
-
-        return $"Created invite: https://discord.gg/{invite.Code}"
-            + $"\n  • Max Age: {(age == 0 ? "Never expires" : age.ToString(CultureInfo.InvariantCulture) + "s")}"
-            + $"\n  • Max Uses: {(uses == 0 ? "Unlimited" : uses.ToString(CultureInfo.InvariantCulture))}"
-            + $"\n  • Temporary membership: {temporary == true}"
-            + (targets.Count == 0 ? string.Empty : $"\n  • Only usable by: {string.Join(", ", targets)}")
-            + (roles.Length == 0 ? string.Empty : $"\n  • Gives roles: {string.Join(", ", roles)}");
+        return InviteText.Created(invite.Code, age, uses, temporary == true, targets, roles);
     }
 
     /// <summary>
@@ -132,20 +114,7 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
 
-        var invites = await DiscordErrors.RunAsync<IReadOnlyList<RestInvite>>(async () =>
-        {
-            if (channel is { } only)
-            {
-                await ChannelDescriptions.GetInGuildAsync(rest, guild, only, cancellationToken);
-                return await rest.GetGuildChannelInvitesAsync(only, cancellationToken: cancellationToken);
-            }
-
-            return [.. await rest.GetGuildInvitesAsync(guild, cancellationToken: cancellationToken)];
-        });
-
-        return invites.Count == 0
-            ? "No active invites found on this server."
-            : $"Retrieved {invites.Count.ToString(CultureInfo.InvariantCulture)} active invites:\n" + string.Join('\n', invites.Select(Line));
+        return InviteText.List(await DiscordErrors.RunAsync(() => InviteLookup.ListAsync(rest, guild, channel, cancellationToken)));
     }
 
     /// <summary>
@@ -171,64 +140,19 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var code = ParseCode(inviteCode);
+        var code = InviteCodes.Parse(inviteCode);
         var add = SnowflakeParser.List(addUserIds, nameof(addUserIds));
         var remove = SnowflakeParser.List(removeUserIds, nameof(removeUserIds));
         var replace = SnowflakeParser.List(replaceUserIds, nameof(replaceUserIds));
-        if (replace.Count > 0 && (add.Count > 0 || remove.Count > 0))
-        {
-            throw new McpException("replaceUserIds cannot be combined with addUserIds or removeUserIds.");
-        }
-
-        if (replace.Count == 0 && add.Count == 0 && remove.Count == 0)
-        {
-            throw new McpException("Give at least one of addUserIds, removeUserIds or replaceUserIds.");
-        }
-
-        if (add.Intersect(remove).Any())
-        {
-            throw new McpException("The same user is in both addUserIds and removeUserIds.");
-        }
+        InviteTargets.Check(add, remove, replace);
 
         await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetInviteAsync(code, cancellationToken: cancellationToken);
-            if (found.Guild?.Id is { } owner && owner != guild)
-            {
-                throw new McpException($"Invite {code} does not belong to server {guild}.");
-            }
-
-            if (replace.Count > 0)
-            {
-                await rest.UpdateInviteTargetUsersAsync(code, InviteTargetUsersProperties.FromEnumerable(replace), cancellationToken: cancellationToken);
-            }
-
-            await ChangeAsync(code, add, "add", cancellationToken);
-            await ChangeAsync(code, remove, "delete", cancellationToken);
+            await InviteLookup.RequireInServerAsync(rest, guild, code, cancellationToken);
+            await InviteTargets.ApplyAsync(rest, code, add, remove, replace, cancellationToken);
         });
 
-        return replace.Count > 0
-            ? $"Invite {code} is now restricted to {replace.Count.ToString(CultureInfo.InvariantCulture)} users."
-            : $"Invite {code}: added {add.Count.ToString(CultureInfo.InvariantCulture)} and removed {remove.Count.ToString(CultureInfo.InvariantCulture)} users. Large lists finish in the background (see get_invites with withTargetUsers).";
-    }
-
-    /// <summary>Adds users to, or removes users from, an invite's list: one user by its own route, several in bulk.</summary>
-    /// <param name="code">The invite code.</param>
-    /// <param name="users">The users to change; nothing happens for an empty list.</param>
-    /// <param name="verb">add or delete.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>A task that finishes when Discord has answered.</returns>
-    private async Task ChangeAsync(string code, List<ulong> users, string verb, CancellationToken cancellationToken)
-    {
-        if (users.Count == 1)
-        {
-            await RawRest.SendEmptyAsync(rest, verb == "add" ? HttpMethod.Put : HttpMethod.Delete, $"/invites/{code}/target-users/{users[0]}", null, cancellationToken);
-        }
-        else if (users.Count > 1)
-        {
-            var body = new System.Text.Json.Nodes.JsonObject { ["user_ids"] = new System.Text.Json.Nodes.JsonArray([.. users.Select(u => System.Text.Json.Nodes.JsonValue.Create(u.ToString(CultureInfo.InvariantCulture)))]) };
-            await RawRest.SendAsync(rest, HttpMethod.Post, $"/invites/{code}/target-users/bulk-{verb}", body, null, cancellationToken);
-        }
+        return InviteText.Retargeted(code, add.Count, remove.Count, replace.Count);
     }
 
     /// <summary>
@@ -249,16 +173,11 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var code = ParseCode(inviteCode);
+        var code = InviteCodes.Parse(inviteCode);
 
         await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetInviteAsync(code, cancellationToken: cancellationToken);
-            if (found.Guild?.Id is { } owner && owner != guild)
-            {
-                throw new McpException($"Invite {code} does not belong to server {guild}.");
-            }
-
+            await InviteLookup.RequireInServerAsync(rest, guild, code, cancellationToken);
             await rest.DeleteInviteAsync(code, ToolArguments.Reason(reason), cancellationToken);
         });
 
@@ -274,48 +193,10 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
     /// <returns>The text.</returns>
     private async Task<string> DescribeInviteAsync(string inviteCode, bool? withCounts, bool withTargetUsers, ulong? scheduledEvent, CancellationToken cancellationToken)
     {
-        var code = ParseCode(inviteCode);
+        var code = InviteCodes.Parse(inviteCode);
         var invite = await DiscordErrors.RunAsync(() => rest.GetInviteAsync(code, withCounts ?? true, withExpiration: true, guildScheduledEventId: scheduledEvent, cancellationToken: cancellationToken), nameof(GetInvites));
-
-        StringBuilder sb = new();
-        sb.Append(CultureInfo.InvariantCulture, $"Invite: **{invite.Code}** (https://discord.gg/{invite.Code})\n");
-        if (invite.Guild is { } guild)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Server: {guild.Name} (ID: {guild.Id})\n");
-        }
-
-        if (invite.Channel is IGuildChannel channel)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Channel: {channel.Name} (ID: {channel.Id})\n");
-        }
-
-        if (invite.Inviter is { } inviter)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Created by: {inviter.Username}\n");
-        }
-
-        if (invite.ApproximateUserCount is { } members)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Approximate members: {members}\n");
-        }
-
-        if (invite.ApproximatePresenceCount is { } online)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Approximate online: {online}\n");
-        }
-
-        if (invite.GuildScheduledEvent is { } scheduled)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $"Event: {scheduled.Name} (ID: {scheduled.Id}) starts {scheduled.ScheduledStartTime:u}\n");
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $"Expires: {(invite.ExpiresAt is { } at ? at.ToString("u", CultureInfo.InvariantCulture) : "never")}");
-        if (withTargetUsers)
-        {
-            sb.Append("\nOnly usable by: ").Append(await TargetUsersTextAsync(code, cancellationToken));
-        }
-
-        return sb.ToString();
+        var targets = withTargetUsers ? await TargetUsersTextAsync(code, cancellationToken) : null;
+        return InviteText.Details(invite, targets);
     }
 
     /// <summary>Describes who an invite is restricted to and how the last change to that list went.</summary>
@@ -327,64 +208,13 @@ public sealed partial class InviteTools(RestClient rest, GuildResolver guilds)
         try
         {
             var users = await DiscordErrors.RunAsync(
-                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
+                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
             var job = await DiscordErrors.RunAsync(() => rest.GetInviteTargetUsersJobStatusAsync(code, cancellationToken: cancellationToken), nameof(GetInvites));
-            var list = users.Count == 0
-                ? "everyone (no restriction)"
-                : string.Join(", ", users.Take(MaxListedTargets)) + (users.Count > MaxListedTargets ? $" and more (first {MaxListedTargets} shown)" : string.Empty);
-            return $"{list}\nLast change to the list: {job.Status} ({job.ProcessedUsers} of {job.TotalUsers} users){(job.ErrorMessage is { Length: > 0 } error ? ", error: " + error : string.Empty)}";
+            return InviteText.Targets(users, job);
         }
         catch (McpException ex)
         {
             return $"not available ({ex.Message})";
         }
-    }
-
-    /// <summary>Takes the code out of an invite link, or accepts a bare code.</summary>
-    /// <param name="input">A code or an invite link.</param>
-    /// <returns>The invite code.</returns>
-    internal static string ParseCode(string? input)
-    {
-        if (string.IsNullOrWhiteSpace(input))
-        {
-            throw new McpException("inviteCode is required.");
-        }
-
-        var text = input.Trim();
-        if (text.Contains('/', StringComparison.Ordinal))
-        {
-            // https://discord.gg/<code>, https://discord.com/invite/<code>, discord.gg/<code>
-            var withScheme = text.Contains("://", StringComparison.Ordinal) ? text : "https://" + text;
-            if (Uri.TryCreate(withScheme, UriKind.Absolute, out var uri))
-            {
-                var path = uri.AbsolutePath.AsSpan().Trim('/');
-                text = path[(path.LastIndexOf('/') + 1)..].ToString();
-            }
-        }
-
-        return CodePattern().IsMatch(text) ? text : throw new McpException($"'{input}' is not a valid invite code or discord.gg link.");
-    }
-
-    /// <summary>One list line for an invite: link, channel, creator, uses and expiry.</summary>
-    /// <param name="invite">The invite.</param>
-    /// <returns>The line.</returns>
-    private static string Line(RestInvite invite)
-    {
-        StringBuilder sb = new();
-        sb.Append(CultureInfo.InvariantCulture, $"- https://discord.gg/{invite.Code}");
-        if (invite.Channel is IGuildChannel channel)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $" | Channel: {channel.Name}");
-        }
-
-        if (invite.Inviter is { } inviter)
-        {
-            sb.Append(CultureInfo.InvariantCulture, $" | By: {inviter.Username}");
-        }
-
-        sb.Append(CultureInfo.InvariantCulture, $" | Uses: {invite.Uses?.ToString(CultureInfo.InvariantCulture) ?? "?"}");
-        sb.Append(" | Max Uses: ").Append(invite.MaxUses is null or 0 ? "Unlimited" : invite.MaxUses.Value.ToString(CultureInfo.InvariantCulture));
-        sb.Append(" | Max Age: ").Append(invite.MaxAge is null or 0 ? "Never" : invite.MaxAge.Value.ToString(CultureInfo.InvariantCulture) + "s");
-        return sb.ToString();
     }
 }
