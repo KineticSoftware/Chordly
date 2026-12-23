@@ -27,16 +27,25 @@ public class AllocationTests
         return await MessageReader.ScanRecentAsync(discord.CreateClient(), ChannelId, count, "test", TestContext.Current.CancellationToken);
     }
 
+    // The lowest of several rounds, because the counter can read high: when a background GC finishes marking, the runtime takes
+    // back this thread's allocation buffer and still counts the unused part, up to about 8 KB, as allocated by the thread. That
+    // lands in one round; what the code allocates lands in every round.
     private static long PerCall(Action action, int iterations = 200)
     {
         action();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < iterations; i++)
+        var lowest = long.MaxValue;
+        for (var round = 0; round < 5; round++)
         {
-            action();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < iterations; i++)
+            {
+                action();
+            }
+
+            lowest = Math.Min(lowest, (GC.GetAllocatedBytesForCurrentThread() - before) / iterations);
         }
 
-        return (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
+        return lowest;
     }
 
     [Fact]
