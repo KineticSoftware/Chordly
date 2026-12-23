@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Globalization;
 using Chordly.Access;
 using Chordly.Channels;
 using Chordly.Common;
@@ -43,11 +42,11 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
             throw new McpException("Give channelId or webhookId, not both.");
         }
 
-        var webhooks = await DiscordErrors.RunAsync<IReadOnlyList<Webhook>>(async () =>
+        return WebhookText.List(await DiscordErrors.RunAsync<IReadOnlyList<Webhook>>(async () =>
         {
             if (one is { } id)
             {
-                return [await FindAsync(guild, id, cancellationToken)];
+                return [await WebhookLookup.FindAsync(rest, guild, id, cancellationToken)];
             }
 
             if (channel is { } only)
@@ -57,13 +56,7 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
             }
 
             return [.. await rest.GetGuildWebhooksAsync(guild, cancellationToken: cancellationToken)];
-        });
-
-        return webhooks.Count == 0
-            ? "No webhooks found"
-            : $"**Retrieved {webhooks.Count.ToString(CultureInfo.InvariantCulture)} webhooks:**\n"
-              + string.Join('\n', webhooks.Select(w => $"- (ID: {w.Id.ToString(CultureInfo.InvariantCulture)}) **[{w.Name}]** {WebhookUrl.Masked(w.Id)}"
-                  + (w.ChannelId is { } c ? $" | Channel: {c.ToString(CultureInfo.InvariantCulture)}" : string.Empty)));
+        }));
     }
 
     /// <summary>
@@ -95,14 +88,7 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
         var picture = await PictureInput.LoadAsync(avatar, nameof(avatar), "webhook avatars", cancellationToken);
-        if (name is not null)
-        {
-            ToolArguments.RequireText(name, nameof(name));
-            if (name.Trim().Length > 80)
-            {
-                throw new McpException("name must be at most 80 characters.");
-            }
-        }
+        WebhookStore.CheckName(name);
 
         if (string.IsNullOrWhiteSpace(webhookId))
         {
@@ -115,10 +101,10 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
             var created = await DiscordErrors.RunAsync(async () =>
             {
                 await ChannelDescriptions.GetInGuildAsync(rest, guild, target, cancellationToken);
-                return await rest.CreateWebhookAsync(target, new WebhookProperties(name.Trim()) { Avatar = picture.Given && !picture.Image.Data.IsEmpty ? picture.Image : null }, ToolArguments.Reason(reason), cancellationToken);
+                return await WebhookStore.CreateAsync(rest, target, name, picture, reason, cancellationToken);
             });
 
-            return $"Created {created.Name} webhook (ID: {created.Id.ToString(CultureInfo.InvariantCulture)}): https://discord.com/api/webhooks/{created.Id.ToString(CultureInfo.InvariantCulture)}/{created.Token}";
+            return WebhookText.Created(created);
         }
 
         var id = SnowflakeParser.Require(webhookId, nameof(webhookId));
@@ -129,25 +115,16 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
 
         var updated = await DiscordErrors.RunAsync(async () =>
         {
-            await FindAsync(guild, id, cancellationToken);
+            await WebhookLookup.FindAsync(rest, guild, id, cancellationToken);
             if (channel is { } destination)
             {
                 await ChannelDescriptions.GetInGuildAsync(rest, guild, destination, cancellationToken);
             }
 
-            return await rest.ModifyWebhookAsync(
-                id,
-                options =>
-                {
-                    options.Name = name?.Trim();
-                    options.ChannelId = channel;
-                    options.Avatar = picture.ForNetCord;
-                },
-                ToolArguments.Reason(reason),
-                cancellationToken);
+            return await WebhookStore.ModifyAsync(rest, id, name, channel, picture, reason, cancellationToken);
         });
 
-        return $"Updated {updated.Name} webhook (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)}): {WebhookUrl.Masked(updated.Id)}";
+        return WebhookText.Updated(updated);
     }
 
     /// <summary>
@@ -172,23 +149,12 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
 
         var webhook = await DiscordErrors.RunAsync(async () =>
         {
-            var found = await FindAsync(guild, id, cancellationToken);
+            var found = await WebhookLookup.FindAsync(rest, guild, id, cancellationToken);
             await rest.DeleteWebhookAsync(id, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 
         return $"Deleted {webhook.Name} webhook";
-    }
-
-    /// <summary>Fetches a webhook and checks it belongs to the server.</summary>
-    /// <param name="guild">ID of the server.</param>
-    /// <param name="id">ID of the webhook.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The webhook.</returns>
-    private async Task<Webhook> FindAsync(ulong guild, ulong id, CancellationToken cancellationToken)
-    {
-        var found = await rest.GetWebhookAsync(id, cancellationToken: cancellationToken);
-        return found.GuildId is { } owner && owner != guild ? throw new McpException($"Webhook {id} was not found in server {guild}.") : found;
     }
 
     /// <summary>
@@ -229,49 +195,11 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         var (id, token) = WebhookUrl.Parse(webhookUrl);
         var thread = SnowflakeParser.Optional(threadId, nameof(threadId));
         var tags = ToolArguments.Ids(appliedTagIds, nameof(appliedTagIds));
-        if (string.IsNullOrWhiteSpace(message) && embed is null && poll is null)
-        {
-            throw new McpException("Give message, an embed or a poll.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(message))
-        {
-            ToolArguments.RequireMessageLength(message, nameof(message));
-        }
-
-        if (username is { Length: > 80 })
-        {
-            throw new McpException($"username is {username.Length} characters; Discord allows at most 80.");
-        }
-
-        if (thread is not null && !string.IsNullOrWhiteSpace(threadName))
-        {
-            throw new McpException("Give threadId (post into a thread) or threadName (start a forum post), not both.");
-        }
-
-        if (tags.Length > 0 && string.IsNullOrWhiteSpace(threadName))
-        {
-            throw new McpException("appliedTagIds only goes with threadName, because tags belong to a new forum post.");
-        }
-
-        var properties = new WebhookMessageProperties
-        {
-            Content = string.IsNullOrWhiteSpace(message) ? null : message,
-            Username = string.IsNullOrWhiteSpace(username) ? null : username.Trim(),
-            AvatarUrl = EmbedInput.HttpsOrNull(avatarUrl, nameof(avatarUrl)),
-            Embeds = embed is null ? null : [embed.ToProperties()],
-            Poll = poll?.ToProperties(),
-            Flags = SendOptions.Flags(suppressEmbeds, silent),
-            ThreadName = string.IsNullOrWhiteSpace(threadName) ? null : threadName.Trim(),
-            AppliedTags = tags.Length == 0 ? null : tags,
-            AllowedMentions = Mentions.UsersOnly(),
-        };
+        var properties = WebhookPost.Read(message, embed, poll, username, avatarUrl, suppressEmbeds, silent, thread, threadName, tags);
 
         var sent = await DiscordErrors.RunAsync(
             () => rest.ExecuteWebhookAsync(id, token, properties, wait: true, threadId: thread, cancellationToken: cancellationToken));
 
-        return sent is null
-            ? "Message sent successfully."
-            : $"Message sent successfully. Message ID: {sent.Id.ToString(CultureInfo.InvariantCulture)} in channel {sent.ChannelId.ToString(CultureInfo.InvariantCulture)}";
+        return WebhookText.Sent(sent);
     }
 }

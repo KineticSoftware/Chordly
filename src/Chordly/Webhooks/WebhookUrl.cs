@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using ModelContextProtocol;
 
@@ -42,4 +43,9 @@ internal static partial class WebhookUrl
     /// <param name="id">The webhook ID.</param>
     /// <returns>The address with the token replaced by a marker.</returns>
     public static string Masked(ulong id) => $"https://discord.com/api/webhooks/{id}/<token hidden>";
+
+    /// <summary>Adds the same text as <see cref="Masked"/> to a builder, without making a string for it.</summary>
+    /// <param name="sb">The builder.</param>
+    /// <param name="id">ID of the webhook.</param>
+    public static void AppendMasked(StringBuilder sb, ulong id) => sb.Append("https://discord.com/api/webhooks/").Append(id).Append("/<token hidden>");
 }

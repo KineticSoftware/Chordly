@@ -154,6 +154,21 @@ public class AllocationTests
         Assert.True(bytes <= (text.Length * 2) + 1_000, $"InviteText.List(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
     }
 
+    [Fact]
+    public async Task A_list_of_webhooks_costs_little_more_than_the_text()
+    {
+        var json = "[" + string.Join(',', Enumerable.Range(1, 50).Select(i => FakeDiscordHandler.WebhookJson((ulong)i, 5, $"hook {i}"))) + "]";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{McpTestHelpers.GuildId}/webhooks", json);
+        var webhooks = await discord.CreateClient().GetGuildWebhooksAsync(McpTestHelpers.GuildId, cancellationToken: TestContext.Current.CancellationToken);
+        var list = webhooks.ToList();
+        var text = Chordly.Webhooks.WebhookText.List(list);
+
+        var bytes = PerCall(() => Chordly.Webhooks.WebhookText.List(list), 50);
+
+        // Nothing is built besides the final string.
+        Assert.True(bytes <= (text.Length * 2) + 1_000, $"WebhookText.List(50) allocated {bytes} bytes for {text.Length * 2} bytes of text");
+    }
+
     // These helpers run on every tool call. Budgets are measured on the calling thread after a warm-up pass, and are set a little
     // above what the code allocates today so an accidental regression (a Split, a LINQ chain, a per-call dictionary) fails here.
     // The figure is the lowest of several rounds: a regression allocates in every round, but a one-off cost that lands in a round
