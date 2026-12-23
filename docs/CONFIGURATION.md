@@ -95,6 +95,7 @@ These are explained in [USING-THE-TOOLS.md](USING-THE-TOOLS.md).
 | `CHORDLY_TOOL_GROUPS` | Offer only these groups, for example `Messages,Channels`. Names are as in [PERMISSIONS.md](PERMISSIONS.md). |
 | `CHORDLY_READONLY` | `true` offers only the tools that change nothing. |
 | `CHORDLY_CONFIRM_DESTRUCTIVE` | `true` makes the server ask you before it runs a destructive tool. |
+| `CHORDLY_PREVIEW` | `true` changes nothing: a tool reports the first change it would have made. |
 
 ### Showing the bot as online
 

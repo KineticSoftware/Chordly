@@ -30,6 +30,11 @@
           "isRequired": false
         },
         {
+          "name": "CHORDLY_PREVIEW",
+          "description": "Set to true to change nothing: a tool reports the first change it would have made.",
+          "isRequired": false
+        },
+        {
           "name": "CHORDLY_ALLOWED_GUILD_IDS",
           "description": "Optional comma-separated server IDs. The bot acts only in these, and direct messages are off unless turned on.",
           "isRequired": false

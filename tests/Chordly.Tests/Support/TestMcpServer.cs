@@ -49,7 +49,7 @@ internal sealed class TestMcpServer : IAsyncDisposable
         discordOptions.DataDirectory = dataDirectory;
         configure?.Invoke(discordOptions);
         builder.Services.AddSingleton<IOptions<ChordlyOptions>>(Options.Create(discordOptions));
-        builder.Services.AddSingleton(discord.CreateClient(Policies.From(discordOptions)));
+        builder.Services.AddSingleton(discord.CreateClient(Policies.From(discordOptions), discordOptions.Preview));
         builder.Services.AddDiscordToolServices();
         builder.Services
             .AddMcpServer(options => options.ServerInstructions = ServerPersona.Instructions(discordOptions.Persona))

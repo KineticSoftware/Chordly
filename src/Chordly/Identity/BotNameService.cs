@@ -3,6 +3,7 @@ using Chordly.Common;
 using Chordly.Configuration;
 using Chordly.Presence;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol;
 using NetCord.Gateway;
 using NetCord.Rest;
 using NetCord;
@@ -41,7 +42,17 @@ internal sealed class BotNameService(
             }
 
             var application = await rest.GetCurrentApplicationAsync(cancellationToken: cancellationToken);
-            await rest.BulkOverwriteGlobalApplicationCommandsAsync(application.Id, [BotNameCommand.Definition()], cancellationToken: cancellationToken);
+            var registered = false;
+            try
+            {
+                await rest.BulkOverwriteGlobalApplicationCommandsAsync(application.Id, [BotNameCommand.Definition()], cancellationToken: cancellationToken);
+                registered = true;
+            }
+            catch (McpException) when (settings.Preview)
+            {
+                // The command's whole definition would be of no use in the log. A command registered earlier still answers.
+                await log.WriteLineAsync("WARNING: the /botname command was not registered, because preview mode (CHORDLY_PREVIEW) is on.");
+            }
 
             _gateway = gateways.Create(settings.RequireToken(), presence);
             _gateway.InteractionCreate += OnInteraction;
@@ -51,7 +62,9 @@ internal sealed class BotNameService(
                 link.Client = _gateway;
             }
 
-            await log.WriteLineAsync("The /botname command is registered and listening (gateway, no intents).");
+            await log.WriteLineAsync(registered
+                ? "The /botname command is registered and listening (gateway, no intents)."
+                : "Listening for the /botname command (gateway, no intents).");
 
             if (settings.Commands.EnforceIdentity)
             {

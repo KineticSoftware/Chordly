@@ -9,8 +9,8 @@ using NetCord.Rest;
 namespace Chordly.Tests.Access;
 
 /// <summary>
-/// What the guard allocates for a request it has already placed (R-421). Each case is measured twice, with and without the guard,
-/// so that only the guard's own share is left.
+/// What the request handlers allocate for a request they let through (R-421): the guard, for one it has already placed, and preview
+/// mode, for a read. Each case is measured with and without the handler, so that only its own share is left.
 /// </summary>
 public class GuardAllocationTests
 {
@@ -33,6 +33,18 @@ public class GuardAllocationTests
         var extra = Extra(() => Request(method, path, body: null));
 
         Assert.True(extra == 0, $"{method} {path}: the guard allocates {extra} bytes a request.");
+    }
+
+    [Fact]
+    public void A_read_costs_nothing_extra_in_preview_mode()
+    {
+        using var preview = new PreviewRequestHandler(new Transport());
+        using var plain = new Transport();
+        HttpRequestMessage Read() => Request("GET", "channels/5/messages?limit=50", body: null);
+
+        var extra = (Allocated(preview, Read) - Allocated(plain, Read)) / Calls;
+
+        Assert.True(extra == 0, $"Preview mode allocates {extra} bytes a read.");
     }
 
     [Theory]

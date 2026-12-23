@@ -47,6 +47,11 @@ internal static partial class StartupSummary
             Limits(logger, limits);
         }
 
+        if (options.Preview)
+        {
+            Previewing(logger);
+        }
+
         try
         {
             var guilds = await services.GetRequiredService<RestClient>()
@@ -113,6 +118,9 @@ internal static partial class StartupSummary
 
     [LoggerMessage(EventId = 21, Level = LogLevel.Information, Message = "Limits: {Limits}")]
     private static partial void Limits(ILogger logger, string limits);
+
+    [LoggerMessage(EventId = 22, Level = LogLevel.Warning, Message = "Preview mode (CHORDLY_PREVIEW) is on: nothing is changed; a tool reports what it would have sent.")]
+    private static partial void Previewing(ILogger logger);
 
     [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "Chordly {Version} (commit {Commit})")]
     private static partial void Version(ILogger logger, string version, string commit);

@@ -254,7 +254,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 ### Stage 2: preview mode (R-117)
 
-`CHORDLY_PREVIEW=true` lets every tool run its checks and reads, then stops at the first request that would change something and reports it: method, route and body, with tokens masked. It uses the same request handler as stage 1. It differs from read-only mode, which hides the tools that write. A tool that would write more than once reports only its first write, and the result says so.
+`CHORDLY_PREVIEW=true` lets every tool run its checks and reads, then stops at the first request that would change something and reports it: method, route and body, with tokens masked. It works at the same point as stage 1, in a request handler behind the guard, so a refused call is refused and not previewed. Two requests are still sent, because nobody else sees them: opening a direct message, which reading one by user ID needs, and the private reply to `/botname`. It differs from read-only mode, which hides the tools that write. A tool that would write more than once reports only its first write, and the result says so.
 
 ### Stage 3: file uploads (R-118) — dropped
 

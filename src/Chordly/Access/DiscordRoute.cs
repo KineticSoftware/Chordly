@@ -48,6 +48,24 @@ internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, i
 {
     private const int MaxSegments = 12;
 
+    /// <summary>Finds the path after the API version in an address, such as <c>channels/1</c>.</summary>
+    /// <param name="pathAndQuery">The address from its first slash, such as <c>/api/v10/channels/1?limit=5</c>.</param>
+    /// <returns>Where the path is; empty when there is no API version.</returns>
+    internal static Range PathIn(ReadOnlySpan<char> pathAndQuery)
+    {
+        var query = pathAndQuery.IndexOf('?');
+        var end = query < 0 ? pathAndQuery.Length : query;
+        var version = pathAndQuery[..end].IndexOf("/api/v", StringComparison.Ordinal);
+        if (version < 0)
+        {
+            return end..end;
+        }
+
+        var afterVersion = version + "/api/v".Length;
+        var slash = pathAndQuery[afterVersion..end].IndexOf('/');
+        return slash < 0 ? end..end : (afterVersion + slash + 1)..end;
+    }
+
     /// <summary>Sorts a request.</summary>
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The path after the API version, without the query, such as <c>channels/1/messages</c>.</param>

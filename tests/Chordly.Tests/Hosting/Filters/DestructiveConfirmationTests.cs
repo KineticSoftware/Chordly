@@ -48,6 +48,20 @@ public class DestructiveConfirmationTests
     }
 
     [Fact]
+    public async Task Nothing_is_asked_in_preview_mode_and_the_change_is_previewed()
+    {
+        var asked = new List<string>();
+        await using var server = await TestMcpServer.StartAsync(Discord(), GuildId.ToString(), configure: o => (o.ConfirmDestructive, o.Preview) = (true, true), clientOptions: Client(Decline, asked));
+
+        var (isError, text) = await CallAsync(server, "delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.True(isError);
+        Assert.Empty(asked);
+        Assert.Contains("DELETE guilds/", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(server.Discord.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [Fact]
     public async Task An_accepted_confirmation_runs_the_tool_and_the_question_names_the_tool_and_its_arguments()
     {
         var asked = new List<string>();
