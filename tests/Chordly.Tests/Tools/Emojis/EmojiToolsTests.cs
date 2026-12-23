@@ -443,4 +443,24 @@ public class EmojiToolsTests
         Assert.False(isError, text);
         Assert.Contains($"Deleted emoji **party** (ID: {EmojiId})", text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("emoji", "POST", "emojis", false)]
+    [InlineData("emoji", "PATCH", "emojis", true)]
+    [InlineData("sticker", "POST", "stickers", false)]
+    [InlineData("sticker", "PATCH", "stickers", true)]
+    public async Task A_refused_emoji_or_sticker_save_names_the_permissions(string kind, string method, string route, bool editing)
+    {
+        var path = $"/guilds/{GuildId}/{route}" + (editing ? $"/{EmojiId}" : string.Empty);
+        var discord = new FakeDiscordHandler().On(new HttpMethod(method), path, FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+        (string, object?)[] fields = editing ? [("id", EmojiId.ToString())]
+            : kind == "sticker" ? [("image", PngBase64), ("tags", "wave")]
+            : [("image", PngBase64)];
+
+        var (isError, text) = await CallAsync(server, "save_expression", [("kind", kind), ("name", "bolt"), .. fields]);
+
+        Assert.True(isError);
+        Assert.Contains("This tool needs: Create Expressions (also Manage Expressions in some cases)", text, StringComparison.Ordinal);
+    }
 }
