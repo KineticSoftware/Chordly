@@ -18,8 +18,9 @@ namespace Chordly.Hosting.Settings;
 /// as <c>--read-only</c> would otherwise be ignored without a word.
 /// </summary>
 /// <remarks>
-/// Two things are done before the library reads the arguments. It takes whatever follows an option as its value, so an option that
-/// has none is given one first. And the host's own arguments are kept from it.
+/// Each option is paired with its value here, and the library is given the two as one <c>name=value</c>. Left to itself it takes
+/// whatever follows an option as the value (another option too), reads a value such as <c>-h</c> as a request for help, and fails
+/// on a switch given twice. So switches are read here, and the host's own arguments are kept from it.
 /// </remarks>
 internal sealed class CommandLineSettings
 {
@@ -33,6 +34,9 @@ internal sealed class CommandLineSettings
     public const string CommandsOption = "--commands";
 
     private const string Prefix = "CHORDLY_";
+
+    private const string Stray = "An argument belongs to no option (it is not shown, in case it is a secret). A value goes right after its "
+        + "option, or is attached with '='. --help lists the options.";
 
     /// <summary>Every environment variable that is a setting, with what <c>--help</c> says about it (a test checks that this list matches the source).</summary>
     internal static readonly FrozenDictionary<string, string> Known = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -111,35 +115,42 @@ internal sealed class CommandLineSettings
     private static readonly (RootCommand Root, FrozenDictionary<string, Option> Options) s_parser = Build();
 
     private readonly ParseResult _result;
+    private readonly HashSet<string> _switchedOn;
     private readonly HashSet<string> _withoutValue;
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
     /// <summary>Takes what the settings and the problem are from a parsed command line.</summary>
-    /// <param name="result">The arguments as the library read them.</param>
+    /// <param name="result">The options and their values as the library read them.</param>
+    /// <param name="switchedOn">The switches that are on.</param>
     /// <param name="withoutValue">The command options that need a value and have none.</param>
-    /// <param name="hostArguments">The command line for .NET's own configuration reader.</param>
-    private CommandLineSettings(ParseResult result, HashSet<string> withoutValue, string[] hostArguments)
+    /// <param name="hostArguments">The arguments for .NET's own configuration reader.</param>
+    /// <param name="misused">What was wrong with how an argument was written, or null.</param>
+    private CommandLineSettings(ParseResult result, HashSet<string> switchedOn, HashSet<string> withoutValue, string[] hostArguments, string? misused)
     {
         _result = result;
+        _switchedOn = switchedOn;
         _withoutValue = withoutValue;
         HostArguments = hostArguments;
 
         foreach (var (name, variable) in s_settings)
         {
-            if (result.GetResult(s_parser.Options[name]) is OptionResult { Implicit: false } given)
+            // The last of a repeated option wins.
+            if (result.GetResult(s_parser.Options[name]) is OptionResult { Tokens: [.., var last] })
             {
-                // The last of a repeated option wins.
-                _values[variable] = given.Tokens is [.., var last] ? last.Value : "true";
+                _values[variable] = last.Value;
             }
         }
 
-        Problem = Unknown(result) ?? InviteValueMissing(withoutValue);
+        Problem = misused ?? Unknown(result) ?? InviteValueMissing(withoutValue);
     }
 
-    /// <summary>What .NET's configuration reader is given, for the settings written in its own form (<c>--Discord:...</c>).</summary>
+    /// <summary>
+    /// What .NET's configuration reader is given: only its own arguments, each as <c>name=value</c>, so that it cannot pair them
+    /// differently from how they were read here.
+    /// </summary>
     public string[] HostArguments { get; }
 
-    /// <summary>What is wrong with the command line, or null. It names an option but never repeats a value, which may be a secret.</summary>
+    /// <summary>What is wrong with the command line, or null. It does not repeat a value, which may be a secret.</summary>
     public string? Problem { get; }
 
     /// <summary>Whether the command line asks for the list of options.</summary>
@@ -151,7 +162,10 @@ internal sealed class CommandLineSettings
     public static CommandLineSettings Parse(string[] args)
     {
         List<string> own = new(args.Length);
+        List<string> host = [];
+        HashSet<string> switchedOn = new(StringComparer.Ordinal);
         HashSet<string> withoutValue = new(StringComparer.Ordinal);
+        string? misused = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -163,32 +177,74 @@ internal sealed class CommandLineSettings
 
             var equals = arg.IndexOf('=', StringComparison.Ordinal);
             var name = equals < 0 ? arg : arg[..equals];
-            var valueFollows = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal);
+            var value = equals < 0 ? null : arg[(equals + 1)..];
+            var next = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
 
-            if (IsForHost(name))
+            if (OwnOptionBeforeColon(name) is { } option)
             {
-                if (equals < 0 && valueFollows)
+                misused ??= $"{option} takes its value after a space or '=', not ':'.";
+            }
+            else if (IsForHost(name))
+            {
+                if (value is null && next is not null)
                 {
-                    i++;
+                    value = args[++i];
+                }
+
+                if (value is null)
+                {
+                    // A --Section:Key name is not repeated: a mistyped option can hold a secret after its colon.
+                    misused ??= s_hostOptions.Contains(name) ? NeedsValue(name) : "A --Section:Key setting needs a value.";
+                }
+                else
+                {
+                    host.Add($"{name}={value}");
                 }
             }
-            else if (equals == arg.Length - 1 && TakesValue(name))
+            else if (IsSwitch(name))
             {
-                // After "--name=" the library would take the next argument too, so the empty value is written on its own.
-                own.Add(name);
-                own.Add(string.Empty);
-            }
-            else if (equals >= 0 || valueFollows)
-            {
-                own.Add(arg);
-            }
-            else if (s_settings.ContainsKey(name))
-            {
-                own.Add(name + "=true");
+                if (value is null && bool.TryParse(next, out _))
+                {
+                    value = args[++i];
+                }
+
+                if (!bool.TryParse(value ?? "true", out var on))
+                {
+                    misused ??= $"{name} takes true or false.";
+                }
+                else if (on)
+                {
+                    switchedOn.Add(name);
+                }
+                else
+                {
+                    switchedOn.Remove(name);
+                }
             }
             else if (TakesValue(name))
             {
-                withoutValue.Add(name);
+                if (value is null && next is not null)
+                {
+                    value = args[++i];
+                }
+
+                if (value is null && !s_settings.ContainsKey(name))
+                {
+                    withoutValue.Add(name);
+                    continue;
+                }
+
+                value ??= "true";
+                if (value.Length == 0)
+                {
+                    // After "name=" the library would take the next argument too, so an empty value is written on its own.
+                    own.Add(name);
+                    own.Add(value);
+                }
+                else
+                {
+                    own.Add($"{name}={value}");
+                }
             }
             else
             {
@@ -196,23 +252,20 @@ internal sealed class CommandLineSettings
             }
         }
 
-        return new CommandLineSettings(s_parser.Root.Parse(own, s_configuration), withoutValue, ForHost(args));
+        // The library drops a leading [word] without saying anything, whatever it is.
+        if (own is [['[', ..], ..])
+        {
+            misused ??= Stray;
+        }
+
+        return new CommandLineSettings(s_parser.Root.Parse(own, s_configuration), switchedOn, withoutValue, [.. host], misused);
     }
 
     /// <summary>Whether a command or launch option was given.</summary>
     /// <param name="option">The option's name, such as <c>--doctor</c>.</param>
-    /// <returns>True when it is there, and for a switch when it is not set to <c>false</c>.</returns>
+    /// <returns>True when it is there; for a switch, when it was not last set to <c>false</c>.</returns>
     public bool Has(string option)
-    {
-        if (_withoutValue.Contains(option))
-        {
-            return true;
-        }
-
-        var declared = s_parser.Options[option];
-        return _result.GetResult(declared) is OptionResult { Implicit: false }
-            && (declared is not Option<bool> flag || _result.GetValue(flag));
-    }
+        => _switchedOn.Contains(option) || _withoutValue.Contains(option) || _result.GetResult(s_parser.Options[option]) is OptionResult { Implicit: false };
 
     /// <summary>Every value given to a command option, in order.</summary>
     /// <param name="option">The option's name.</param>
@@ -256,31 +309,24 @@ internal sealed class CommandLineSettings
     /// <param name="output">Where it is written.</param>
     public void WriteHelp(TextWriter output) => _result.Invoke(new InvocationConfiguration { Output = output });
 
-    /// <summary>
-    /// The command line as .NET's own configuration reader may see it. That reader takes whatever follows an option as its value,
-    /// so one of ours that has no value is given <c>true</c>, and the option after it (such as <c>--Discord:Preview=true</c>) is
-    /// not lost.
-    /// </summary>
-    /// <param name="args">The command-line arguments.</param>
-    /// <returns>A copy with those values filled in.</returns>
-    public static string[] ForHost(string[] args)
-    {
-        var read = (string[])args.Clone();
-        for (var i = 0; i + 1 < args.Length; i++)
-        {
-            if (args[i + 1].StartsWith("--", StringComparison.Ordinal) && (Commands.Contains(args[i]) || s_settings.ContainsKey(args[i])))
-            {
-                read[i] = args[i] + "=true";
-            }
-        }
-
-        return read;
-    }
-
     /// <summary>Whether a name is one of our options that takes a value.</summary>
     /// <param name="name">The argument up to any <c>=</c>.</param>
     /// <returns>True for a setting or a command option that is not a switch.</returns>
     private static bool TakesValue(string name) => s_parser.Options.TryGetValue(name, out var option) && option is not Option<bool>;
+
+    /// <summary>Whether a name is one of our switches.</summary>
+    /// <param name="name">The argument up to any <c>=</c>.</param>
+    /// <returns>True for a command option that takes no value.</returns>
+    private static bool IsSwitch(string name) => s_parser.Options.TryGetValue(name, out var option) && option is Option<bool>;
+
+    /// <summary>One of our options written as <c>--name:value</c>, which the library would accept and .NET would otherwise be given.</summary>
+    /// <param name="name">The argument up to any <c>=</c>.</param>
+    /// <returns>The option's name without the colon and what follows it, or null.</returns>
+    private static string? OwnOptionBeforeColon(string name)
+    {
+        var colon = name.IndexOf(':', StringComparison.Ordinal);
+        return colon > 0 && s_parser.Options.ContainsKey(name[..colon]) ? name[..colon] : null;
+    }
 
     /// <summary>Whether an option is .NET's to read: one of the host options, or its <c>--Section:Key</c> configuration syntax.</summary>
     /// <param name="name">The argument up to any <c>=</c>.</param>
@@ -300,6 +346,11 @@ internal sealed class CommandLineSettings
         // The library's own version text is replaced by ours, and its [suggest] and [diagram] directives would echo arguments.
         root.Options.Remove(root.Options.OfType<VersionOption>().Single());
         root.Directives.Clear();
+
+        // /h and /? are paths on Linux, not requests for help.
+        var helpOption = root.Options.OfType<HelpOption>().Single();
+        helpOption.Aliases.Remove("/h");
+        helpOption.Aliases.Remove("/?");
 
         Dictionary<string, Option> options = new(StringComparer.Ordinal);
         foreach (var (name, value, help) in s_commandTable)
@@ -333,17 +384,44 @@ internal sealed class CommandLineSettings
         if (result.UnmatchedTokens.FirstOrDefault(static token => token.StartsWith("--", StringComparison.Ordinal)) is { } option)
         {
             var equals = option.IndexOf('=', StringComparison.Ordinal);
-            return $"Unknown option '{(equals < 0 ? option : option[..equals])}'. A setting is its CHORDLY_ variable without the prefix, in lower case with dashes "
-                + "(only that spelling works), for example --discord-token-file for CHORDLY_DISCORD_TOKEN_FILE (see the README). --help lists the options.";
+            var name = equals < 0 ? option : option[..equals];
+            var what = IsPrintableName(name)
+                ? $"Unknown option '{name}'."
+                : "An argument starts with -- but is not an option (it is not shown, in case it holds a secret).";
+            return what + " A setting is its CHORDLY_ variable without the prefix, in lower case with dashes (only that spelling works), "
+                + "for example --discord-token-file for CHORDLY_DISCORD_TOKEN_FILE (see the README). --help lists the options.";
         }
 
         if (result.UnmatchedTokens.Count > 0)
         {
-            return "An argument belongs to no option (it is not shown, in case it is a secret). A value goes right after its option, or is "
-                + "attached with '='. --help lists the options.";
+            return Stray;
         }
 
-        return result.Errors.Count == 0 ? null : "The command line could not be read. Give each option once. --help lists the options.";
+        return result.Errors.Count == 0 ? null : "The command line could not be read. --help lists the options.";
+    }
+
+    /// <summary>
+    /// Whether an unknown option looks enough like a mistyped name to be shown. A longer one, or one with other characters, may be
+    /// a token that was joined to its option (as in one argument <c>"--discord-token abc"</c>).
+    /// </summary>
+    /// <param name="name">The argument up to any <c>=</c>.</param>
+    /// <returns>True when it is short and only letters, digits, dashes and underscores.</returns>
+    private static bool IsPrintableName(string name)
+    {
+        if (name.Length > 40)
+        {
+            return false;
+        }
+
+        foreach (var c in name)
+        {
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The problem when an option of the invite link was written without its value.</summary>

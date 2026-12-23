@@ -120,12 +120,15 @@ public class ProgramTests
     [InlineData(new object[] { new[] { "--client-config", "codex", "-v=1" } })]
     [InlineData(new object[] { new[] { "--doctor", "-v=1" } })]
     [InlineData(new object[] { new[] { "--persona-file=", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "--urls", "--bot-bio", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--doctor", "--Discord:Preview", "--bot-bio", "-v=1" } })]
+    [InlineData(new object[] { new[] { "--client-config", "codex", "--", "--Discord:Preview", "-v=1" } })]
     public async Task An_argument_dotnet_cannot_read_is_reported_not_thrown(string[] args)
     {
         var (exit, _, error) = await RunAsync(args);
 
         Assert.Equal(2, exit);
-        Assert.Contains("ERROR: An argument belongs to no option", error, StringComparison.Ordinal);
+        Assert.StartsWith("ERROR: ", error, StringComparison.Ordinal);
         Assert.DoesNotContain("Unhandled exception", error, StringComparison.Ordinal);
     }
 
@@ -147,6 +150,16 @@ public class ProgramTests
 
         Assert.Equal(0, exit);
         Assert.StartsWith("Chordly ", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_switch_given_twice_starts_the_server_as_usual_instead_of_crashing()
+    {
+        var (exit, output, error) = await RunAsync(["--version", "false", "--version", "false", "--print-invite"]);
+
+        Assert.Equal(0, exit);
+        Assert.Contains($"client_id={FakeDiscordHandler.BotId}", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unhandled exception", error, StringComparison.Ordinal);
     }
 
     [Fact]

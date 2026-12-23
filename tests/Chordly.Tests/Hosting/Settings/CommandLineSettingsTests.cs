@@ -44,12 +44,105 @@ public partial class CommandLineSettingsTests
     }
 
     [Theory]
-    [InlineData(new[] { "--readonly", "--Discord:Preview=true" }, new[] { "--readonly=true", "--Discord:Preview=true" })]
-    [InlineData(new[] { "--no-startup-check", "--preview", "--urls", "x" }, new[] { "--no-startup-check=true", "--preview=true", "--urls", "x" })]
-    [InlineData(new[] { "--tool-groups", "Messages", "--readonly=false", "--preview" }, new[] { "--tool-groups", "Messages", "--readonly=false", "--preview" })]
-    [InlineData(new[] { "--Discord:Preview", "--readonly" }, new[] { "--Discord:Preview", "--readonly" })]
-    public void The_host_is_given_a_value_for_each_of_our_options_that_would_take_the_next_one(string[] args, string[] read)
-        => Assert.Equal(read, CommandLineSettings.ForHost(args));
+    [InlineData(new[] { "--Discord:Preview=true" }, new[] { "--Discord:Preview=true" })]
+    [InlineData(new[] { "--Discord:Preview", "true" }, new[] { "--Discord:Preview=true" })]
+    [InlineData(new[] { "--urls", "http://127.0.0.1:9000" }, new[] { "--urls=http://127.0.0.1:9000" })]
+    [InlineData(new[] { "--URLS=http://127.0.0.1:9000" }, new[] { "--URLS=http://127.0.0.1:9000" })]
+    [InlineData(new[] { "--contentRoot", ".", "--applicationName=x" }, new[] { "--contentRoot=.", "--applicationName=x" })]
+    [InlineData(new[] { "--readonly", "--transport", "http", "--Discord:Preview=true", "--doctor" }, new[] { "--Discord:Preview=true" })]
+    [InlineData(new[] { "--", "--Discord:Tools:ReadOnly=true" }, new[] { "--Discord:Tools:ReadOnly=true" })]
+    public void The_host_is_given_only_its_own_arguments_each_with_its_value(string[] args, string[] host)
+    {
+        var line = CommandLineSettings.Parse(args);
+
+        Assert.Null(line.Problem);
+        Assert.Equal(host, line.HostArguments);
+    }
+
+    [Theory]
+    [InlineData("A --Section:Key setting needs a value.", "--Discord:Preview")]
+    [InlineData("A --Section:Key setting needs a value.", "--Discord:Preview", "--readonly")]
+    [InlineData("A --Section:Key setting needs a value.", "--discord-tokn:SECRET")]
+    [InlineData("--urls needs a value.", "--urls", "--readonly")]
+    public void A_host_argument_without_a_value_is_refused_not_dropped(string problem, params string[] args)
+        => Assert.Equal(problem, CommandLineSettings.Parse(args).Problem);
+
+    [Theory]
+    [InlineData("--preview", "--preview:true")]
+    [InlineData("--client-config", "--client-config:codex")]
+    [InlineData("--discord-token", "--discord-token:SECRET")]
+    [InlineData("--doctor", "--doctor:true")]
+    public void A_colon_after_one_of_our_options_is_refused(string option, string arg)
+        => Assert.Equal($"{option} takes its value after a space or '=', not ':'.", CommandLineSettings.Parse([arg]).Problem);
+
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("-?")]
+    [InlineData("/h")]
+    [InlineData("/?")]
+    [InlineData("\"quoted\"")]
+    [InlineData("[x]")]
+    [InlineData(":x")]
+    public void A_value_that_looks_like_something_else_is_still_the_value(string value)
+    {
+        foreach (var args in new string[][] { ["--data-dir", value], [$"--data-dir={value}"] })
+        {
+            var line = CommandLineSettings.Parse(args);
+
+            Assert.Null(line.Problem);
+            Assert.False(line.HelpRequested);
+            Assert.Equal(value, line.Over(NoEnv)("CHORDLY_DATA_DIR"));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "--version", "false", "--version", "false")]
+    [InlineData(false, "--version=true", "--version=false")]
+    [InlineData(true, "--version=false", "--version")]
+    [InlineData(true, "--version", "false", "--version", "true")]
+    public void The_last_of_a_repeated_switch_wins(bool given, params string[] args)
+    {
+        var line = CommandLineSettings.Parse(args);
+
+        Assert.Null(line.Problem);
+        Assert.Equal(given, line.Has("--version"));
+    }
+
+    [Theory]
+    [InlineData("--doctor", "--doctor=abc")]
+    [InlineData("--version", "--version=")]
+    [InlineData("--print-tool-permissions", "--print-tool-permissions=1")]
+    [InlineData("--no-startup-check", "--no-startup-check=SECRET")]
+    public void A_switch_with_a_value_that_is_not_true_or_false_is_refused_and_off(string option, string arg)
+    {
+        var line = CommandLineSettings.Parse([arg]);
+
+        Assert.Equal($"{option} takes true or false.", line.Problem);
+        Assert.False(line.Has(option));
+    }
+
+    [Theory]
+    [InlineData("--discord-token SECRET")]
+    [InlineData("--discord-tokenSECRET.SECRET.SECRET")]
+    [InlineData("--discord-tokenSECRETSECRETSECRETSECRETSECRET")]
+    public void An_unknown_option_that_may_hold_a_token_is_not_named(string arg)
+    {
+        var problem = CommandLineSettings.Parse([arg]).Problem;
+
+        Assert.StartsWith("An argument starts with -- but is not an option", problem, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET", problem, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[--preview]")]
+    [InlineData("[readonly]")]
+    [InlineData("[diagram]")]
+    [InlineData("[suggest]")]
+    public void A_word_in_brackets_is_not_ignored(string word)
+    {
+        Assert.StartsWith("An argument belongs to no option", CommandLineSettings.Parse([word, "--print-invite"]).Problem, StringComparison.Ordinal);
+        Assert.StartsWith("An argument belongs to no option", CommandLineSettings.Parse(["--Discord:Preview=true", word]).Problem, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void The_last_of_a_repeated_option_wins()
@@ -124,10 +217,6 @@ public partial class CommandLineSettingsTests
     public void An_argument_that_belongs_to_no_option_is_refused(params string[] args)
         => Assert.StartsWith("An argument belongs to no option", CommandLineSettings.Parse(args).Problem, StringComparison.Ordinal);
 
-    [Fact]
-    public void A_switch_given_twice_with_different_values_is_refused()
-        => Assert.StartsWith("The command line could not be read.", CommandLineSettings.Parse(["--doctor", "true", "--doctor", "false"]).Problem, StringComparison.Ordinal);
-
     [Theory]
     [InlineData("@no-such-file")]
     [InlineData("-1")]
@@ -150,43 +239,6 @@ public partial class CommandLineSettingsTests
         Assert.Null(line.Problem);
         Assert.Equal(string.Empty, line.Over(NoEnv)("CHORDLY_BOT_NICKNAME"));
         Assert.Equal(string.Empty, line.Text("--url"));
-    }
-
-    // No directive is registered, so [diagram] and [suggest] do nothing: the library's own would print the arguments back.
-    [Theory]
-    [InlineData("[diagram]")]
-    [InlineData("[suggest]")]
-    public void A_directive_of_the_library_does_nothing(string directive)
-    {
-        var line = CommandLineSettings.Parse([directive, "--discord-token", "SECRET"]);
-
-        Assert.Null(line.Problem);
-        Assert.False(line.HelpRequested);
-        Assert.Equal("SECRET", line.Over(NoEnv)("CHORDLY_DISCORD_TOKEN"));
-    }
-
-    [Fact]
-    public void A_double_dash_on_its_own_is_ignored()
-    {
-        var line = CommandLineSettings.Parse(["--", "--readonly"]);
-
-        Assert.Null(line.Problem);
-        Assert.Equal("true", line.Over(NoEnv)("CHORDLY_READONLY"));
-    }
-
-    [Theory]
-    [InlineData("--Discord:Preview=true")]
-    [InlineData("--Discord:Preview", "true")]
-    [InlineData("--urls", "http://127.0.0.1:9000")]
-    [InlineData("--URLS=http://127.0.0.1:9000")]
-    [InlineData("--contentRoot", ".")]
-    [InlineData("--applicationName=x")]
-    public void The_hosts_own_arguments_are_accepted_and_passed_on(params string[] args)
-    {
-        var line = CommandLineSettings.Parse(args);
-
-        Assert.Null(line.Problem);
-        Assert.Equal(args, line.HostArguments);
     }
 
     [Theory]
@@ -266,7 +318,6 @@ public partial class CommandLineSettingsTests
     [InlineData("--help")]
     [InlineData("-h")]
     [InlineData("-?")]
-    [InlineData("/?")]
     public void Help_can_be_asked_for(string arg)
     {
         Assert.True(CommandLineSettings.Parse(["--read-only", arg]).HelpRequested);
