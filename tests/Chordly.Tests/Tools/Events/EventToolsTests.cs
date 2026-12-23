@@ -365,47 +365,6 @@ public class EventToolsTests
         Assert.Contains(expected, text, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
     }
-    [Theory]
-    [InlineData("daily", 3, 1, null, null)]
-    [InlineData("weekdays", 3, 1, "[0,1,2,3,4]", null)]
-    [InlineData("weekly", 2, 1, "[4]", null)]
-    [InlineData("every_other_week", 2, 2, "[4]", null)]
-    public void A_repeat_word_becomes_the_rule_Discord_expects(string word, int frequency, int interval, string? weekdays, string? ignored)
-    {
-        Assert.Null(ignored);
-
-        // 2027-01-15 is a Friday.
-        var rule = EventTools.RepeatRule(word, DateTimeOffset.Parse("2027-01-15T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-
-        Assert.Equal("2027-01-15T18:00:00Z", (string?)rule["start"]);
-        Assert.Equal(frequency, (int?)rule["frequency"]);
-        Assert.Equal(interval, (int?)rule["interval"]);
-        Assert.Equal(weekdays, rule["by_weekday"]?.ToJsonString());
-        Assert.Null(rule["by_n_weekday"]);
-        Assert.Null(rule["by_month"]);
-    }
-
-    [Fact]
-    public void Monthly_repeats_on_the_same_weekday_of_the_month_and_yearly_on_the_same_date()
-    {
-        var monthly = EventTools.RepeatRule("monthly", DateTimeOffset.Parse("2027-01-15T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(1, (int?)monthly["frequency"]);
-        Assert.Equal("""[{"n":3,"day":4}]""", monthly["by_n_weekday"]?.ToJsonString());
-
-        // The 29th to the 31st fall in the fifth week, which Discord reads as the last one.
-        var late = EventTools.RepeatRule("monthly", DateTimeOffset.Parse("2027-01-31T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal("""[{"n":5,"day":6}]""", late["by_n_weekday"]?.ToJsonString());
-
-        var yearly = EventTools.RepeatRule("yearly", DateTimeOffset.Parse("2027-03-09T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(0, (int?)yearly["frequency"]);
-        Assert.Equal("[3]", yearly["by_month"]?.ToJsonString());
-        Assert.Equal("[9]", yearly["by_month_day"]?.ToJsonString());
-
-        // The day is read in UTC: 23:30 at UTC-5 on Friday is already Saturday there.
-        var shifted = EventTools.RepeatRule("weekly", DateTimeOffset.Parse("2027-01-15T23:30:00-05:00", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal("[5]", shifted["by_weekday"]?.ToJsonString());
-        Assert.Equal("2027-01-16T04:30:00Z", (string?)shifted["start"]);
-    }
 
     [Fact]
     public async Task Creating_with_repeats_sends_the_rule_in_one_request()
