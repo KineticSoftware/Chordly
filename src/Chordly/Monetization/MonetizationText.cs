@@ -15,7 +15,7 @@ internal static class MonetizationText
     public static string Skus(IReadOnlyList<Sku> skus)
         => skus.Count == 0
             ? "No SKUs found for this application."
-            : ListText.Build("SKUs", skus.Count, skus, static (sb, s) => sb.Append("- ").Append(s.Name).Append(" (ID: ").Append(s.Id).Append(") | ").Append(s.Type).Append(" | slug ").Append(s.Slug));
+            : ListText.Build("SKUs", skus.Count, skus, static (sb, s) => sb.Append("- ").Append(s.Name).Append(" (ID: ").Append(s.Id).Append(CultureInfo.InvariantCulture, $") | {s.Type} | slug ").Append(s.Slug));
 
     /// <summary>Lists entitlements, one line each, or says there are none.</summary>
     /// <param name="entitlements">The entitlements.</param>
