@@ -273,6 +273,20 @@ public class GuardedRequestHandlerTests
         Assert.Contains(discord.Requests, r => r.PathAndQuery.Contains($"guild_id={Mine}", StringComparison.Ordinal));
     }
 
+    // This route is not in Discord's published spec, so the tests that walk the covered operations do not reach it.
+    [Fact]
+    public async Task The_products_can_be_listed_with_a_server_list()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/users/@me", """{"id":"111111111111111111","username":"bot","discriminator":"0","avatar":null}""")
+            .On(HttpMethod.Get, "/applications/111111111111111111/skus", "[]");
+        await using var server = await TestMcpServer.StartAsync(discord, Mine, configure: o => o.AllowedGuildIds = Mine);
+
+        var (isError, text) = await McpTestHelpers.CallAsync(server, "get_monetization", ("what", "skus"));
+
+        Assert.False(isError, text);
+    }
+
     [Fact]
     public async Task Without_limits_nothing_is_looked_up()
     {
