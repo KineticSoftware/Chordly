@@ -436,13 +436,16 @@ public class ProgramTests
     /// <summary>Whether a loopback port serves the certificate with this thumbprint. No other certificate is accepted.</summary>
     private static async Task<bool> ServesAsync(int port, string thumbprint)
     {
+        // A handshake can stall while the server swaps the certificate, and nothing else would ever end the wait.
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        attempt.CancelAfter(TimeSpan.FromSeconds(10));
         using TcpClient client = new();
-        await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
+        await client.ConnectAsync(IPAddress.Loopback, port, attempt.Token);
         await using SslStream stream = new(
             client.GetStream(),
             leaveInnerStreamOpen: false,
             (_, certificate, _, _) => certificate is X509Certificate2 served && served.Thumbprint == thumbprint);
-        await stream.AuthenticateAsClientAsync("localhost");
+        await stream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost" }, attempt.Token);
         return true;
     }
 
@@ -462,6 +465,10 @@ public class ProgramTests
             catch (Exception ex) when (ex is SocketException or IOException or HttpRequestException or System.Security.Authentication.AuthenticationException)
             {
                 // Not yet.
+            }
+            catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+                // One attempt took too long. Try again.
             }
 
             Assert.True(watch.Elapsed < TimeSpan.FromMinutes(1), "What was waited for did not happen.");
