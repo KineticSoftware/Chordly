@@ -15,6 +15,26 @@ internal static class ToolArguments
     public static string RequireText([NotNull] string? value, string name)
         => string.IsNullOrWhiteSpace(value) ? throw new McpException($"{name} is required.") : value;
 
+    /// <summary>
+    /// Refuses a list with a <c>null</c> entry. A client can send one whatever the item type says, and reading it would fail with
+    /// an error the caller never sees.
+    /// </summary>
+    /// <typeparam name="T">The entry type.</typeparam>
+    /// <param name="items">The list.</param>
+    /// <param name="name">The tool parameter name for the error message.</param>
+    /// <param name="what">What belongs in an entry, for the error message.</param>
+    public static void RequireEntries<T>(IReadOnlyList<T> items, string name, string what)
+        where T : class
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is null)
+            {
+                throw new McpException($"{name}[{i}] is null. Put {what} there or remove the entry, and call the tool again.");
+            }
+        }
+    }
+
     /// <summary>Checks that a number that may be absent is within a range.</summary>
     /// <param name="value">The argument.</param>
     /// <param name="min">The smallest allowed value.</param>
