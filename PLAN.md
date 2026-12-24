@@ -291,7 +291,7 @@ Smaller items that were already open. Each is its own change.
 - Done: an opt-in live test against a scratch server that calls every tool (R-103).
 - Keep Discord calls behind small helpers so the library can be swapped (R-030).
 - Typed ID wrappers in place of bare `ulong` values.
-- Remove the remaining `!` operators.
+- Done: no `!` operators are left in the server's code. The tests still use them.
 - A live check of `review_join_request`.
 - A gitleaks allow-list for the two placeholder tokens in tests.
 

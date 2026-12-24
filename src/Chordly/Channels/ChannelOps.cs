@@ -209,7 +209,13 @@ internal static class ChannelOps
             }
 
             ForumTagInput.RequireKnown(forum, tags);
-            body["applied_tags"] = new JsonArray([.. tags.Select(t => (JsonNode)JsonValue.Create(t.ToString(CultureInfo.InvariantCulture))!)]);
+            var applied = new JsonArray();
+            foreach (var tag in tags)
+            {
+                applied.Add((JsonNode)tag.ToString(CultureInfo.InvariantCulture));
+            }
+
+            body["applied_tags"] = applied;
         }
     }
 }

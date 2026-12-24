@@ -189,7 +189,12 @@ internal sealed class ChannelSettings
             VideoQualityMode = _quality,
             DefaultAutoArchiveDuration = _archiveMinutes is { } minutes ? (ThreadArchiveDuration)minutes : null,
             DefaultThreadSlowmode = DefaultThreadSlowmode,
-            DefaultReactionEmoji = _reactionEmoji is { Clear: false } emoji ? (emoji.Id is { } emojiId ? EmojiProperties.Custom(emojiId) : EmojiProperties.Standard(emoji.Name!)) : null,
+            DefaultReactionEmoji = _reactionEmoji switch
+            {
+                { Clear: false, Id: { } emojiId } => EmojiProperties.Custom(emojiId),
+                { Clear: false, Name: { } character } => EmojiProperties.Standard(character),
+                _ => null,
+            },
             AvailableTags = AvailableTags is null ? null : ForumTagInput.ForCreate(AvailableTags),
         };
     }

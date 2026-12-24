@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using Chordly.Common;
 using Chordly.Configuration;
 
@@ -58,7 +59,7 @@ public sealed class AccessPolicy
     /// <param name="policy">The limits, when the settings are valid.</param>
     /// <param name="problem">What is wrong, when they are not.</param>
     /// <returns>True when the settings are valid.</returns>
-    public static bool TryCreate(ChordlyOptions options, out AccessPolicy? policy, out string? problem)
+    public static bool TryCreate(ChordlyOptions options, out AccessPolicy? policy, [NotNullWhen(false)] out string? problem)
     {
         policy = null;
         problem = null;

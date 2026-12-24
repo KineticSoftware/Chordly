@@ -30,7 +30,7 @@ internal sealed class ChordlyOptionsValidator : IValidateOptions<ChordlyOptions>
 
         if (!AccessPolicy.TryCreate(options, out _, out var accessProblem))
         {
-            return ValidateOptionsResult.Fail(accessProblem!);
+            return ValidateOptionsResult.Fail(accessProblem);
         }
 
         if (options.ToolCallTimeoutSeconds is < 0 or > 3600)

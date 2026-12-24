@@ -54,5 +54,5 @@ internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The channel ID, opening the direct-message channel with the user first when needed.</returns>
     public async Task<ulong> ChannelAsync(RestClient rest, CancellationToken cancellationToken)
-        => Channel ?? (await rest.GetDMChannelAsync(User!.Value, cancellationToken: cancellationToken)).Id;
+        => Channel ?? (await rest.GetDMChannelAsync(User ?? throw new InvalidOperationException("A webhook destination has no channel."), cancellationToken: cancellationToken)).Id;
 }

@@ -154,7 +154,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
             }
             catch (McpException ex) when (ex.InnerException is RestException { StatusCode: System.Net.HttpStatusCode.NotFound })
             {
-                return $"User {userId!.Trim()} is not banned.";
+                return $"User {id} is not banned.";
             }
         }
 
