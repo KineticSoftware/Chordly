@@ -110,7 +110,8 @@ internal static class ServiceCollectionExtensions
             .WithDiscordToolFilter()
             .WithDiscordConfirmation()
             .WithDiscordProgress()
-            .WithDiscordCallLimits();
+            .WithDiscordCallLimits()
+            .WithDiscordBindingMessages();
 
     /// <summary>The services the tools take in their constructors. Tests register these too, so a new one cannot be forgotten there.</summary>
     /// <param name="services">The service collection.</param>

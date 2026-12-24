@@ -50,6 +50,11 @@ public sealed record WelcomeScreenSettings(
             throw new McpException("welcomeScreen.channels can list at most 5 channels.");
         }
 
+        if (Channels is not null)
+        {
+            ToolArguments.RequireEntries(Channels, "welcomeScreen.channels", "a channel with channelId and description");
+        }
+
         var channels = Channels?.Select(c =>
         {
             ToolArguments.RequireText(c.Description, "welcomeScreen.channels.description");

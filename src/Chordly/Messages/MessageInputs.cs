@@ -29,6 +29,11 @@ public sealed record EmbedInput
     /// <returns>The embed to send.</returns>
     internal EmbedProperties ToProperties()
     {
+        if (Fields is not null)
+        {
+            ToolArguments.RequireEntries(Fields, "embed.fields", "a field with name and value");
+        }
+
         if (string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Description) && (Fields is null || Fields.Count == 0))
         {
             throw new McpException("embed needs at least a title, a description or a field.");

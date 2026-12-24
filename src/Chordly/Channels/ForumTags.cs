@@ -63,6 +63,7 @@ public sealed record ForumTagInput(
             throw new McpException("availableTags is empty: give the tags to add or change, or leave it out.");
         }
 
+        ToolArguments.RequireEntries(tags, "availableTags", "a tag");
         foreach (var tag in tags)
         {
             if (tag.Name is not null && (tag.Name.Trim().Length == 0 || tag.Name.Trim().Length > MaxNameLength))

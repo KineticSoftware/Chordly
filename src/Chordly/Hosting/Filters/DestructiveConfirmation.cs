@@ -12,7 +12,8 @@ namespace Chordly.Hosting.Filters;
 /// prompt, driven by the tools' annotations. With <see cref="ChordlyOptions.ConfirmDestructive"/> on, the server also asks the
 /// person through MCP elicitation, naming the tool and its arguments; nothing is changed unless they accept. When the person cannot
 /// be asked, because the client does not support elicitation or speaks a protocol version that has no way to ask over stateless
-/// HTTP, the call is refused: an operator who asked for confirmation gets no unconfirmed destructive calls.
+/// HTTP, the call is refused: an operator who asked for confirmation gets no unconfirmed destructive calls. A call with a
+/// missing or wrongly typed argument is refused before anything is asked (see <see cref="ArgumentBinding"/>).
 /// </summary>
 internal static class DestructiveConfirmation
 {
@@ -39,6 +40,12 @@ internal static class DestructiveConfirmation
             if (!TakesAQuestion(context.Server.ClientCapabilities?.Elicitation))
             {
                 return Stopped(CannotAsk(tool));
+            }
+
+            // A call whose arguments cannot be read would be refused after the person had agreed to it, so refuse it now.
+            if (ArgumentBinding.Explain((McpServerTool)context.MatchedPrimitive!, context.Params?.Arguments) is { } problem)
+            {
+                throw new McpException(problem);
             }
 
             var question = new ElicitRequestParams { Message = Question(tool, context.Params?.Arguments), RequestedSchema = new() };
