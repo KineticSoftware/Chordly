@@ -5,4 +5,4 @@ useDefault = true
 
 [[allowlists]]
 description = "Made-up tokens and server ID used by the tests"
-regexes = ['''^0123456789abcdef(0123|0123456789abcdef|-secret)?$''', '''^123456789012345678$''']
+regexes = ['''^0123456789abcdef(0123|-secret)$''', '''^123456789012345678$''']
