@@ -185,6 +185,22 @@ public class InviteToolsTests
     }
 
     [Fact]
+    public async Task Get_invites_with_target_users_shows_the_list_when_no_job_was_ever_started()
+    {
+        var discord = WithInvite()
+            .On(HttpMethod.Get, "/invites/abc123/target-users", $"user_id\n{Alice}\n")
+            .On(HttpMethod.Get, "/invites/abc123/target-users/job-status", FakeDiscordHandler.Error(10124, "Unknown invite target users job"), System.Net.HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_invites", ("inviteCode", "abc123"), ("withTargetUsers", true));
+
+        Assert.False(isError, text);
+        Assert.Contains($"Only usable by: {Alice}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Last change to the list", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("not available", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Get_invites_with_target_users_says_so_when_discord_refuses_the_list()
     {
         var discord = WithInvite().On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(50013, "Missing Permissions"), System.Net.HttpStatusCode.Forbidden);
