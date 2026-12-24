@@ -47,6 +47,22 @@ public class DestructiveConfirmationTests
         Assert.Contains(server.Discord.Requests, r => r.Method == HttpMethod.Delete);
     }
 
+    [Theory]
+    [InlineData(null, "The argument 'roleId' is required but was not sent")]
+    [InlineData(5, "The argument 'roleId' must be a string, but a number was sent")]
+    public async Task A_call_with_a_bad_argument_is_refused_without_asking(int? roleId, string expected)
+    {
+        var asked = new List<string>();
+        await using var server = await TestMcpServer.StartAsync(Discord(), GuildId.ToString(), configure: o => o.ConfirmDestructive = true, clientOptions: Client(Accept, asked));
+
+        var (isError, text) = await CallAsync(server, "delete_role", roleId is null ? [] : [("roleId", roleId)]);
+
+        Assert.True(isError);
+        Assert.Contains(expected, text, StringComparison.Ordinal);
+        Assert.Empty(asked);
+        Assert.Empty(server.Discord.Requests);
+    }
+
     [Fact]
     public async Task Nothing_is_asked_in_preview_mode_and_the_change_is_previewed()
     {
