@@ -65,7 +65,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         var (isError, text) = await RawAsync(_live, tool, arguments);
         if (!isError)
         {
-            Record(tool, step, Outcome.Passed, string.Empty);
+            RecordAnswer(tool, step, text);
             return text;
         }
 
@@ -77,8 +77,27 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task<string?> TryAsync(string tool, string step, params (string Name, object? Value)[] arguments)
     {
         var (isError, text) = await RawAsync(_live, tool, arguments);
-        Record(tool, step, isError ? Judge(text) : Outcome.Passed, isError ? text : string.Empty);
-        return isError ? null : text;
+        if (isError)
+        {
+            Record(tool, step, Judge(text), text);
+            return null;
+        }
+
+        RecordAnswer(tool, step, text);
+        return text;
+    }
+
+    /// <summary>
+    /// The line of a successful answer that says Discord would not give one part of it, or null. Some tools report a refusal there
+    /// instead of failing the whole call.
+    /// </summary>
+    internal static string? RefusedPart(string answer)
+        => PartRefused().Match(answer) is { Success: true } part ? part.Value : null;
+
+    private void RecordAnswer(string tool, string step, string answer)
+    {
+        var part = RefusedPart(answer);
+        Record(tool, step, part is null ? Outcome.Passed : Judge(part), part ?? string.Empty);
     }
 
     /// <summary>Calls a tool in preview mode: its checks and reads run against Discord and the change is not sent.</summary>
@@ -194,6 +213,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]
     private static partial Regex PermissionError();
+
+    [GeneratedRegex(@"^.*(?:: not available\. |not available \().*$", RegexOptions.Multiline)]
+    private static partial Regex PartRefused();
 
     [GeneratedRegex(@"https://\S*/api/webhooks/\S+")]
     private static partial Regex WebhookUrl();

@@ -211,6 +211,7 @@ public partial class LiveSmokeTests
         {
             await run.CallAsync("get_invites", "one", ("inviteCode", code), ("withCounts", true));
             await run.TryAsync("edit_invite_targets", "name the bot", ("inviteCode", code), ("addUserIds", bot));
+            await run.TryAsync("get_invites", "one, with who it is for", ("inviteCode", code), ("withTargetUsers", true));
             await run.RemoveAsync("delete_invite", "the test invite", ("inviteCode", code));
         }
         else
@@ -320,7 +321,7 @@ public partial class LiveSmokeTests
         await run.CallAsync("get_events", "its users", ("eventId", id), ("users", true));
         await run.CallAsync("save_event", "edit", ("eventId", id), ("description", "Made by the live test"));
         await run.TryAsync("save_event", "repeat weekly", ("eventId", id), ("repeats", "weekly"));
-        var exception = IdIn(await run.TryAsync("save_event_exception", "cancel the second", ("eventId", id), ("originalStartTime", start.AddDays(7).ToString("o", CultureInfo.InvariantCulture)), ("canceled", true)));
+        var exception = IdIn(await run.TryAsync("save_event_exception", "cancel the second", ("eventId", id), ("originalStartTime", start.AddDays(7).ToString("o", CultureInfo.InvariantCulture)), ("canceled", true)), ExceptionId());
         if (exception is not null)
         {
             await run.CallAsync("delete_event_exception", "undo it", ("eventId", id), ("exceptionId", exception));
@@ -435,6 +436,10 @@ public partial class LiveSmokeTests
 
     [GeneratedRegex(@"ID:?\s*(\d{15,21})")]
     private static partial Regex AnyId();
+
+    /// <summary>The ID of a changed occurrence, which the answer names without the word ID.</summary>
+    [GeneratedRegex(@"changed occurrence (\d{15,21})")]
+    internal static partial Regex ExceptionId();
 
     [GeneratedRegex(@"(?:Bot|User)?\s*ID:?\s*(\d{15,21})")]
     private static partial Regex BotId();
