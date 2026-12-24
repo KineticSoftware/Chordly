@@ -46,7 +46,7 @@ public sealed class PermissionTools(RestClient rest, GuildResolver guilds)
         }
 
         var subject = SnowflakeParser.Require(hasMember ? memberId : roleId, hasMember ? nameof(memberId) : nameof(roleId));
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
         if (channel is null && includeImplicit is not null)
         {
             throw new McpException("includeImplicit applies to a channel; give channelId too.");

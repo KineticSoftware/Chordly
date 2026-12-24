@@ -125,7 +125,7 @@ internal static class MessageFormatter
     /// <param name="guildId">The server, or null for a direct message.</param>
     /// <param name="message">The message.</param>
     /// <returns>The link that opens the message in Discord.</returns>
-    public static string JumpUrl(ulong? guildId, RestMessage message)
+    public static string JumpUrl(GuildId? guildId, RestMessage message)
         => $"https://discord.com/channels/{(guildId is { } id ? id.ToString(CultureInfo.InvariantCulture) : "@me")}/{message.ChannelId}/{message.Id}";
 
     /// <summary>A name that is safe to place inside bold or code markup: no line breaks, no backticks.</summary>

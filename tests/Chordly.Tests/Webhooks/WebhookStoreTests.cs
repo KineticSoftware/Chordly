@@ -25,7 +25,7 @@ public class WebhookStoreTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Post, "/channels/5/webhooks", FakeDiscordHandler.WebhookJson(3, 5, "alerts"));
 
-        var created = await WebhookStore.CreateAsync(discord.CreateClient(), 5, " alerts ", default, null, TestContext.Current.CancellationToken);
+        var created = await WebhookStore.CreateAsync(discord.CreateClient(), new(5), " alerts ", default, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(FakeDiscordHandler.WebhookToken, created.Token);
         Assert.Contains("\"name\":\"alerts\"", Assert.Single(discord.Requests).Body, StringComparison.Ordinal);
@@ -39,7 +39,7 @@ public class WebhookStoreTests
         var discord = new FakeDiscordHandler().On(HttpMethod.Post, "/channels/5/webhooks", FakeDiscordHandler.WebhookJson(3, 5, "alerts"));
         var picture = new Picture(true, new ImageProperties(ImageFormat.Png, hasPicture ? new byte[] { 1, 2, 3 } : []));
 
-        await WebhookStore.CreateAsync(discord.CreateClient(), 5, "alerts", picture, null, TestContext.Current.CancellationToken);
+        await WebhookStore.CreateAsync(discord.CreateClient(), new(5), "alerts", picture, null, TestContext.Current.CancellationToken);
 
         var body = Assert.Single(discord.Requests).Body!;
         Assert.Equal(hasPicture, body.Contains("\"avatar\":\"data:image/png;base64,AQID\"", StringComparison.Ordinal));
@@ -51,7 +51,7 @@ public class WebhookStoreTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Patch, "/webhooks/3", FakeDiscordHandler.WebhookJson(3, 6, "renamed"));
 
-        var updated = await WebhookStore.ModifyAsync(discord.CreateClient(), 3, " renamed ", 6, default, null, TestContext.Current.CancellationToken);
+        var updated = await WebhookStore.ModifyAsync(discord.CreateClient(), new(3), " renamed ", new(6), default, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("renamed", updated.Name);
         Assert.Equal("""{"name":"renamed","channel_id":6}""", Assert.Single(discord.Requests).Body);

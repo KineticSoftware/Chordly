@@ -19,7 +19,7 @@ public class MemberLookupTests
             .On(HttpMethod.Get, Member, FakeDiscordHandler.MemberJson(UserId, "dana"))
             .On(HttpMethod.Get, $"/guilds/{GuildId}/voice-states/{UserId}", FakeDiscordHandler.Error(10065, "Unknown Voice State"), HttpStatusCode.NotFound);
 
-        var text = await MemberLookup.DescribeAsync(discord.CreateClient(), GuildId, UserId, includeVoiceState: true, TestContext.Current.CancellationToken);
+        var text = await MemberLookup.DescribeAsync(discord.CreateClient(), new(GuildId), new(UserId), includeVoiceState: true, TestContext.Current.CancellationToken);
 
         Assert.StartsWith("Username: dana\n", text, StringComparison.Ordinal);
         Assert.EndsWith("\nVoice: not in a voice channel", text, StringComparison.Ordinal);
@@ -30,7 +30,7 @@ public class MemberLookupTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, Member, FakeDiscordHandler.MemberJson(UserId, "dana"));
 
-        var text = await MemberLookup.DescribeAsync(discord.CreateClient(), GuildId, UserId, includeVoiceState: false, TestContext.Current.CancellationToken);
+        var text = await MemberLookup.DescribeAsync(discord.CreateClient(), new(GuildId), new(UserId), includeVoiceState: false, TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("Voice:", text, StringComparison.Ordinal);
         Assert.Single(discord.Requests);
@@ -41,7 +41,7 @@ public class MemberLookupTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/members", "[]");
 
-        var text = await MemberLookup.PageAsync(discord.CreateClient(), GuildId, 7, after: 5, TestContext.Current.CancellationToken);
+        var text = await MemberLookup.PageAsync(discord.CreateClient(), new(GuildId), 7, after: new(5), TestContext.Current.CancellationToken);
 
         Assert.Equal("No members found.", text);
         Assert.Contains("limit=7", discord.Requests[0].PathAndQuery, StringComparison.Ordinal);
@@ -53,7 +53,7 @@ public class MemberLookupTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/members/search", "[]");
 
-        var text = await MemberLookup.SearchAsync(discord.CreateClient(), GuildId, "zed", 10, TestContext.Current.CancellationToken);
+        var text = await MemberLookup.SearchAsync(discord.CreateClient(), new(GuildId), "zed", 10, TestContext.Current.CancellationToken);
 
         Assert.Equal("No members found matching 'zed'. Search matches the start of a username or nickname.", text);
     }

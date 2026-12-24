@@ -37,12 +37,12 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var user = SnowflakeParser.Require(userId, nameof(userId));
+        var user = UserId.Require(userId, nameof(userId));
 
         var member = await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetGuildUserAsync(guild, user, cancellationToken: cancellationToken);
-            await rest.KickGuildUserAsync(guild, user, ToolArguments.Reason(reason), cancellationToken);
+            var found = await rest.GetGuildUserAsync(guild.Value, user.Value, cancellationToken: cancellationToken);
+            await rest.KickGuildUserAsync(guild.Value, user.Value, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 
@@ -89,12 +89,12 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
                 throw new McpException($"userIds must name 2 to {MaxBulkBan} different users; use userId for one.");
             }
 
-            var result = await DiscordErrors.RunAsync(() => rest.BanGuildUsersAsync(guild, users, seconds, ToolArguments.Reason(reason), cancellationToken));
+            var result = await DiscordErrors.RunAsync(() => rest.BanGuildUsersAsync(guild.Value, users, seconds, ToolArguments.Reason(reason), cancellationToken));
             return BanText.Bulk(result.BannedUsers.Count, users.Count, result.FailedUsers, suffix);
         }
 
-        var user = SnowflakeParser.Require(userId, nameof(userId));
-        await DiscordErrors.RunAsync(() => rest.BanGuildUserAsync(guild, user, seconds, ToolArguments.Reason(reason), cancellationToken));
+        var user = UserId.Require(userId, nameof(userId));
+        await DiscordErrors.RunAsync(() => rest.BanGuildUserAsync(guild.Value, user.Value, seconds, ToolArguments.Reason(reason), cancellationToken));
 
         return $"Banned user {userId.Trim()} from the server{suffix}";
     }
@@ -117,9 +117,9 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var user = SnowflakeParser.Require(userId, nameof(userId));
+        var user = UserId.Require(userId, nameof(userId));
 
-        await DiscordErrors.RunAsync(() => rest.UnbanGuildUserAsync(guild, user, ToolArguments.Reason(reason), cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.UnbanGuildUserAsync(guild.Value, user.Value, ToolArguments.Reason(reason), cancellationToken));
 
         return $"Unbanned user {userId.Trim()}";
     }
@@ -142,14 +142,14 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var user = UserId.Optional(userId, nameof(userId));
         var count = ToolArguments.OptionalRange(limit, 1, MaxBanListSize, nameof(limit)) ?? 50;
 
         if (user is { } id)
         {
             try
             {
-                var ban = await DiscordErrors.RunAsync(() => rest.GetGuildBanAsync(guild, id, cancellationToken: cancellationToken));
+                var ban = await DiscordErrors.RunAsync(() => rest.GetGuildBanAsync(guild.Value, id.Value, cancellationToken: cancellationToken));
                 return BanText.One(ban);
             }
             catch (McpException ex) when (ex.InnerException is RestException { StatusCode: System.Net.HttpStatusCode.NotFound })
@@ -159,7 +159,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
         }
 
         var bans = await DiscordErrors.RunAsync(async () =>
-            await rest.GetGuildBansAsync(guild, new PaginationProperties<ulong> { BatchSize = Math.Min(count, 1000) }).Take(count).ToListAsync(cancellationToken));
+            await rest.GetGuildBansAsync(guild.Value, new PaginationProperties<ulong> { BatchSize = Math.Min(count, 1000) }).Take(count).ToListAsync(cancellationToken));
 
         return BanText.List(bans);
     }

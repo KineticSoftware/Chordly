@@ -57,7 +57,7 @@ Living list of what the server must do and be. Each row has a stable ID (`R-xxx`
 
 | ID | Requirement | Source | Milestone | Verification | Status | Notes |
 |---|---|---|---|---|---|---|
-| R-027 | All IDs are `string` in tool signatures, parsed to `ulong` internally | Design | M1 | Unit tests (`SnowflakeParser`) | Done | JSON number precision |
+| R-027 | All IDs are `string` in tool signatures, parsed to typed IDs internally (`ulong` for lists and for IDs of more than one kind) | Design | M1 | Unit tests (`SnowflakeParser`) | Done | JSON number precision |
 | R-028 | Numeric/boolean params are real types with documented and enforced ranges (e.g. `count` 1–100, `maxMessages` 1–1000, `deleteMessageSeconds` 0–604800) | Design | M2 | Validation tests | Done | `ToolArguments.Range` is used wherever a number has a limit; tests assert the "between 1 and 100" and "between 1 and 1000" messages. Audit 2026-12-17 |
 | R-029 | No gateway connection or cache in phase 1 (REST-only) | Design | M1 | Code review; startup time | Done | Revisit if F-040/F-041 refute REST-only |
 | R-030 | Discord calls isolated in small helpers so the library can be swapped | Design | M1 | Code review | In progress | Helpers (resolvers, error mapping, formatting, image and URL guards) live beside the tools that use them or in `Common/`, but the tool classes take NetCord's `RestClient` directly, so swapping the library would touch them. The exact version pin and `CoverageTests` are the mitigation. Audit 2026-12-17 |

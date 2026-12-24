@@ -40,9 +40,9 @@ internal sealed record MessageSearch
 
     public bool? MentionEveryone { get; init; }
 
-    public ulong? MinId { get; init; }
+    public MessageId? MinId { get; init; }
 
-    public ulong? MaxId { get; init; }
+    public MessageId? MaxId { get; init; }
 
     public string[] Has { get; init; } = [];
 
@@ -154,8 +154,8 @@ internal sealed record MessageSearch
         RepliedToUserIds = ToolArguments.Ids(args.RepliedToUserId, "repliedToUserId"),
         RepliedToMessageIds = ToolArguments.Ids(args.RepliedToMessageId, "repliedToMessageId"),
         MentionEveryone = args.MentionEveryone,
-        MinId = SnowflakeParser.Optional(args.MinId, "minId"),
-        MaxId = SnowflakeParser.Optional(args.MaxId, "maxId"),
+        MinId = MessageId.Optional(args.MinId, "minId"),
+        MaxId = MessageId.Optional(args.MaxId, "maxId"),
         Has = Terms(args.Has, "has", s_has, negatable: true),
         LinkHostnames = Strings(args.LinkHostname),
         EmbedProviders = Strings(args.EmbedProvider),
@@ -210,7 +210,7 @@ internal sealed record MessageSearch
     /// <param name="wanted">How many hits to return at most.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The hits, how many Discord says match in all, and whether Discord is still building its index.</returns>
-    internal async Task<SearchPage> RunAsync(RestClient rest, ulong guild, int wanted, CancellationToken cancellationToken)
+    internal async Task<SearchPage> RunAsync(RestClient rest, GuildId guild, int wanted, CancellationToken cancellationToken)
     {
         List<JsonNode> hits = [];
         int? total = null;

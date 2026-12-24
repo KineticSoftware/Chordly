@@ -168,7 +168,7 @@ internal sealed class ChannelSettings
 
         var kind = ChannelTypes.Parse(Type);
         ChannelFieldRules.RequireUserLimit(UserLimit, kind == ChannelType.StageGuildChannel);
-        var parent = SnowflakeParser.Optional(CategoryId, "categoryId");
+        var parent = ChannelId.Optional(CategoryId, "categoryId");
         if (kind == ChannelType.CategoryChannel && parent is not null)
         {
             throw new McpException("A category cannot be put inside another category.");
@@ -176,7 +176,7 @@ internal sealed class ChannelSettings
 
         return new GuildChannelProperties(name.Trim(), kind)
         {
-            ParentId = parent,
+            ParentId = parent?.Value,
             Topic = Topic,
             Nsfw = Nsfw,
             Slowmode = Slowmode,
@@ -191,7 +191,7 @@ internal sealed class ChannelSettings
             DefaultThreadSlowmode = DefaultThreadSlowmode,
             DefaultReactionEmoji = _reactionEmoji switch
             {
-                { Clear: false, Id: { } emojiId } => EmojiProperties.Custom(emojiId),
+                { Clear: false, Id: { } emojiId } => EmojiProperties.Custom(emojiId.Value),
                 { Clear: false, Name: { } character } => EmojiProperties.Standard(character),
                 _ => null,
             },
@@ -203,7 +203,7 @@ internal sealed class ChannelSettings
     /// The body of an edit, built from the settings that need no look-up. Refuses a new type, and a call that changes nothing.
     /// </summary>
     /// <returns>The body, and the category to move into, which the caller checks exists.</returns>
-    public (JsonObject Body, ulong? Category) ToPatch()
+    public (JsonObject Body, ChannelId? Category) ToPatch()
     {
         JsonObject body = ChannelOps.Patch(Name, Topic, Nsfw, Slowmode, Position);
         body.Set("bitrate", Bitrate);
@@ -306,7 +306,7 @@ internal sealed class ChannelSettings
         }
 
         var parsed = EmojiParser.Parse(value, "defaultReactionEmoji");
-        return parsed.Id is { } id ? new DefaultEmoji(false, id, null) : new DefaultEmoji(false, null, parsed.Name);
+        return parsed.Id is { } id ? new DefaultEmoji(false, new EmojiId(id), null) : new DefaultEmoji(false, null, parsed.Name);
     }
 
     /// <summary>Turns a forum sort word into the sort order.</summary>
@@ -326,4 +326,4 @@ internal sealed class ChannelSettings
 /// <param name="Clear">True when the emoji is to be removed.</param>
 /// <param name="Id">The custom emoji ID, if it is one.</param>
 /// <param name="Name">The Unicode character, if it is one.</param>
-internal readonly record struct DefaultEmoji(bool Clear, ulong? Id, string? Name);
+internal readonly record struct DefaultEmoji(bool Clear, EmojiId? Id, string? Name);

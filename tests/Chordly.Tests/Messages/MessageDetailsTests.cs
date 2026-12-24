@@ -22,7 +22,7 @@ public class MessageDetailsTests
         var (discord, rest, message) = await ReplyAsync();
         discord.On(HttpMethod.Get, $"/channels/{ChannelId}/messages/6", FakeDiscordHandler.MessageJson(6, ChannelId, "coming?"));
 
-        var text = await MessageDetails.DescribeAsync(rest, message, ChannelId, CancellationToken.None);
+        var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), CancellationToken.None);
 
         Assert.Contains("\n**Replying to:**\n", text, StringComparison.Ordinal);
         Assert.Contains("coming?", text, StringComparison.Ordinal);
@@ -35,7 +35,7 @@ public class MessageDetailsTests
     {
         var (discord, rest, message) = await ReplyAsync();
 
-        var text = await MessageDetails.DescribeAsync(rest, message, channel, CancellationToken.None);
+        var text = await MessageDetails.DescribeAsync(rest, message, new(channel), CancellationToken.None);
 
         Assert.EndsWith("\n**Replying to:** message 6 (deleted or not available)", text, StringComparison.Ordinal);
         Assert.Equal(channel == 0 ? 1 : 2, discord.Requests.Count);
@@ -47,11 +47,11 @@ public class MessageDetailsTests
         const string attachments = """[{"id":"8","filename":"a.png","size":2048,"url":"https://cdn/a","proxy_url":"https://proxy/a"}]""";
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", FakeDiscordHandler.MessageJson(7, ChannelId, "see", attachments: attachments));
         var rest = discord.CreateClient();
-        var (message, channel) = await MessageDetails.FetchAsync(rest, MessageRoute.Parse(ChannelId.ToString(), null), 7, null, CancellationToken.None);
+        var (message, channel) = await MessageDetails.FetchAsync(rest, MessageRoute.Parse(ChannelId.ToString(), null), new(7), null, CancellationToken.None);
 
         var text = await MessageDetails.DescribeAsync(rest, message, channel, CancellationToken.None);
 
-        Assert.Equal(ChannelId, channel);
+        Assert.Equal(ChannelId, channel.Value);
         Assert.Contains("\n**Attachments:**\n- (Attachment ID: 8) `a.png` (", text, StringComparison.Ordinal);
         Assert.Contains(", unknown)\n  URL: https://cdn/a\n  Proxy URL: https://proxy/a", text, StringComparison.Ordinal);
     }

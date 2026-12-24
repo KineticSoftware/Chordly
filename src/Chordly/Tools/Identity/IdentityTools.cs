@@ -70,13 +70,13 @@ public sealed class IdentityTools(RestClient rest, GuildResolver guilds, Identit
         if (!string.IsNullOrWhiteSpace(guildId) || guilds.TryResolve(out _))
         {
             var guild = guilds.Resolve(guildId);
-            var member = await DiscordErrors.RunAsync(() => rest.GetGuildUserAsync(guild, me.Id, cancellationToken: cancellationToken));
+            var member = await DiscordErrors.RunAsync(() => rest.GetGuildUserAsync(guild.Value, me.Id, cancellationToken: cancellationToken));
             sb.Append(CultureInfo.InvariantCulture, $"\nNickname in server {guild}: {member.Nickname ?? "none (shows the account name)"}");
         }
 
         if (includeServers)
         {
-            var servers = await DiscordErrors.RunAsync(async () => await rest.GetCurrentUserGuildsAsync(new GuildsPaginationProperties { BatchSize = 200 }).Where(server => access.AllowsServer(server.Id)).Take(MaxServers).ToListAsync(cancellationToken), nameof(GetBotIdentity));
+            var servers = await DiscordErrors.RunAsync(async () => await rest.GetCurrentUserGuildsAsync(new GuildsPaginationProperties { BatchSize = 200 }).Where(server => access.AllowsServer(new GuildId(server.Id))).Take(MaxServers).ToListAsync(cancellationToken), nameof(GetBotIdentity));
             sb.Append(CultureInfo.InvariantCulture, $"\n\nServers ({servers.Count}{(servers.Count >= MaxServers ? " or more" : string.Empty)}):");
             foreach (var server in servers)
             {
@@ -183,11 +183,11 @@ public sealed class IdentityTools(RestClient rest, GuildResolver guilds, Identit
         [Description("ID of the server to leave")] string guildId,
         CancellationToken cancellationToken = default)
     {
-        var guild = SnowflakeParser.Require(guildId, nameof(guildId));
+        var guild = GuildId.Require(guildId, nameof(guildId));
         var name = await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetGuildAsync(guild, cancellationToken: cancellationToken);
-            await rest.LeaveGuildAsync(guild, cancellationToken: cancellationToken);
+            var found = await rest.GetGuildAsync(guild.Value, cancellationToken: cancellationToken);
+            await rest.LeaveGuildAsync(guild.Value, cancellationToken: cancellationToken);
             return found.Name;
         });
 

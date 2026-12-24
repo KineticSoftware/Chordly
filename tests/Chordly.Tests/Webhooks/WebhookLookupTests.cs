@@ -15,8 +15,8 @@ public class WebhookLookupTests
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
-        Assert.Equal("theirs", (await WebhookLookup.FindAsync(rest, 7, 3, token)).Name);
-        var refused = await Assert.ThrowsAsync<McpException>(() => WebhookLookup.FindAsync(rest, GuildId, 3, token));
+        Assert.Equal("theirs", (await WebhookLookup.FindAsync(rest, new(7), new(3), token)).Name);
+        var refused = await Assert.ThrowsAsync<McpException>(() => WebhookLookup.FindAsync(rest, new(GuildId), new(3), token));
 
         Assert.Equal($"Webhook 3 was not found in server {GuildId}.", refused.Message);
     }

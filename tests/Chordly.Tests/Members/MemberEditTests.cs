@@ -18,7 +18,7 @@ public class MemberEditTests
 
     private static MemberEdit Read(
         string? nickname = null, string? add = null, string? remove = null, int? timeout = null, string? voice = null, bool? mute = null, bool? deafen = null, bool? bypass = null)
-        => MemberEdit.Read(GuildId, nickname, add, remove, timeout, voice, mute, deafen, bypass);
+        => MemberEdit.Read(new(GuildId), nickname, add, remove, timeout, voice, mute, deafen, bypass);
 
     [Fact]
     public void Nothing_to_change_is_refused()
@@ -40,7 +40,7 @@ public class MemberEditTests
         edit.Fill(body, changes, default, DateTimeOffset.UnixEpoch);
 
         Assert.True(edit.Moves);
-        Assert.Equal(channel, edit.VoiceChannel);
+        Assert.Equal(channel, edit.VoiceChannel?.Value);
         Assert.Equal(channel?.ToString(), (string?)body["channel_id"]);
         Assert.Equal([said], changes);
     }
@@ -67,7 +67,7 @@ public class MemberEditTests
         var rest = discord.CreateClient();
 
         var error = await Assert.ThrowsAsync<McpException>(
-            () => Read(nickname: "Dee", remove: Role.ToString()).SendAsync(rest, new BotUser(rest), GuildId, UserId, null, TestContext.Current.CancellationToken));
+            () => Read(nickname: "Dee", remove: Role.ToString()).SendAsync(rest, new BotUser(rest), new(GuildId), new(UserId), null, TestContext.Current.CancellationToken));
 
         Assert.Equal($"Role {Role} was not found in server {GuildId}.", error.Message);
         Assert.All(discord.Requests, request => Assert.Equal(HttpMethod.Get, request.Method));
@@ -82,7 +82,7 @@ public class MemberEditTests
             .On(HttpMethod.Put, $"/guilds/{GuildId}/members/{UserId}/roles/{Role}", string.Empty, HttpStatusCode.NoContent);
         var rest = discord.CreateClient();
 
-        var (member, changes) = await Read(add: Role.ToString()).SendAsync(rest, new BotUser(rest), GuildId, UserId, null, TestContext.Current.CancellationToken);
+        var (member, changes) = await Read(add: Role.ToString()).SendAsync(rest, new BotUser(rest), new(GuildId), new(UserId), null, TestContext.Current.CancellationToken);
 
         Assert.Equal("dana", member.Username);
         Assert.Equal(["gave roles Mods"], changes);

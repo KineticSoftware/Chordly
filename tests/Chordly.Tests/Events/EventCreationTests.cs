@@ -14,7 +14,7 @@ public class EventCreationTests
     [Fact]
     public void An_external_event_needs_a_place_and_an_end()
     {
-        var properties = EventCreation.Read(" Meet ", Start, Start.AddHours(1), "external", null, 5, " Park ", default);
+        var properties = EventCreation.Read(" Meet ", Start, Start.AddHours(1), "external", null, new(5), " Park ", default);
 
         Assert.Equal("Meet", properties.Name);
         Assert.Equal("Park", properties.Metadata!.Location);
@@ -30,12 +30,12 @@ public class EventCreationTests
     [InlineData("Meet", true, "party", 5ul)]
     [InlineData("Meet", true, "stage", null)]
     public void Missing_or_wrong_arguments_are_refused(string? name, bool started, string? type, ulong? channel)
-        => Assert.Throws<McpException>(() => EventCreation.Read(name, started ? Start : null, null, type, null, channel, null, default));
+        => Assert.Throws<McpException>(() => EventCreation.Read(name, started ? Start : null, null, type, null, channel is { } id ? new(id) : null, null, default));
 
     [Fact]
     public void The_body_of_a_repeating_event_carries_the_rule()
     {
-        var properties = EventCreation.Read("Meet", Start, Start.AddHours(1), "voice", "d", 5, null, default);
+        var properties = EventCreation.Read("Meet", Start, Start.AddHours(1), "voice", "d", new(5), null, default);
 
         var body = EventCreation.RepeatingBody(properties, null, "daily");
 
@@ -57,13 +57,13 @@ public class EventCreationTests
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, "/channels/5", FakeDiscordHandler.ChannelJson(5, 2, GuildId, "lounge"))
             .On(HttpMethod.Post, $"/guilds/{GuildId}/scheduled-events", FakeDiscordHandler.EventJson(9, "Meet", entityType: 2, channelId: 5));
-        var properties = EventCreation.Read("Meet", Start, null, "voice", null, 5, null, default);
+        var properties = EventCreation.Read("Meet", Start, null, "voice", null, new(5), null, default);
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
         var name = repeating
-            ? (string?)(await EventCreation.CreateRepeatingAsync(rest, GuildId, properties, EventCreation.RepeatingBody(properties, null, "daily"), null, token))!["name"]
-            : (await EventCreation.CreateAsync(rest, GuildId, properties, null, token)).Name;
+            ? (string?)(await EventCreation.CreateRepeatingAsync(rest, new(GuildId), properties, EventCreation.RepeatingBody(properties, null, "daily"), null, token))!["name"]
+            : (await EventCreation.CreateAsync(rest, new(GuildId), properties, null, token)).Name;
 
         Assert.Equal("Meet", name);
         Assert.Equal([HttpMethod.Get, HttpMethod.Post], discord.Requests.Select(r => r.Method));

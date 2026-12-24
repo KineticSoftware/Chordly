@@ -22,7 +22,7 @@ internal static class WebhookPost
     /// <param name="tags">Tags of the new forum post.</param>
     /// <returns>The message.</returns>
     public static WebhookMessageProperties Read(
-        string? message, EmbedInput? embed, PollInput? poll, string? username, string? avatarUrl, bool? suppressEmbeds, bool? silent, ulong? thread, string? threadName, ulong[] tags)
+        string? message, EmbedInput? embed, PollInput? poll, string? username, string? avatarUrl, bool? suppressEmbeds, bool? silent, ChannelId? thread, string? threadName, ulong[] tags)
     {
         if (string.IsNullOrWhiteSpace(message) && embed is null && poll is null)
         {

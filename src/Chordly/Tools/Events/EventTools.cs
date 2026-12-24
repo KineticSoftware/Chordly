@@ -71,7 +71,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
 
         var start = scheduledStartTime is null ? (DateTimeOffset?)null : IsoTime.Parse(scheduledStartTime, nameof(scheduledStartTime));
         var end = scheduledEndTime is null ? (DateTimeOffset?)null : IsoTime.Parse(scheduledEndTime, nameof(scheduledEndTime));
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
         if (start is { } from && end is { } to && to <= from)
         {
             throw new McpException("scheduledEndTime must be after scheduledStartTime.");
@@ -92,7 +92,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
             throw new McpException("An event's entityType cannot be changed; delete the event and create a new one.");
         }
 
-        var id = SnowflakeParser.Require(eventId, nameof(eventId));
+        var id = ScheduledEventId.Require(eventId, nameof(eventId));
         var edit = new EventEdit
         {
             Status = EventEdit.ReadStatus(status),
@@ -130,7 +130,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
     private async Task<string> CreateAsync(
-        ulong guild, GuildScheduledEventProperties properties, string? location, string? repeat, string? reason, CancellationToken cancellationToken)
+        GuildId guild, GuildScheduledEventProperties properties, string? location, string? repeat, string? reason, CancellationToken cancellationToken)
     {
         if (repeat is not (null or "none"))
         {
@@ -160,12 +160,12 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var id = SnowflakeParser.Require(eventId, nameof(eventId));
+        var id = ScheduledEventId.Require(eventId, nameof(eventId));
 
         var existing = await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetGuildScheduledEventAsync(guild, id, cancellationToken: cancellationToken);
-            await rest.DeleteGuildScheduledEventAsync(guild, id, cancellationToken: cancellationToken);
+            var found = await rest.GetGuildScheduledEventAsync(guild.Value, id.Value, cancellationToken: cancellationToken);
+            await rest.DeleteGuildScheduledEventAsync(guild.Value, id.Value, cancellationToken: cancellationToken);
             return found;
         });
 
@@ -199,13 +199,13 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var one = SnowflakeParser.Optional(eventId, nameof(eventId));
+        var one = ScheduledEventId.Optional(eventId, nameof(eventId));
         if (users && one is null)
         {
             throw new McpException("users needs an eventId.");
         }
 
-        var occurrence = SnowflakeParser.Optional(exceptionId, nameof(exceptionId));
+        var occurrence = EventExceptionId.Optional(exceptionId, nameof(exceptionId));
         var counted = SnowflakeParser.List(exceptionIds, nameof(exceptionIds));
         if ((occurrence is not null && !users) || ((occurrence is not null || counted.Count > 0) && one is null) || (users && counted.Count > 0))
         {
@@ -216,7 +216,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
         {
             if (!users)
             {
-                var found = await DiscordErrors.RunAsync(() => rest.GetGuildScheduledEventAsync(guild, id, withUserCount ?? true, cancellationToken: cancellationToken));
+                var found = await DiscordErrors.RunAsync(() => rest.GetGuildScheduledEventAsync(guild.Value, id.Value, withUserCount ?? true, cancellationToken: cancellationToken));
                 var line = EventText.One(found);
                 return counted.Count == 0 ? line : line + await OccurrenceCountsAsync(guild, id, counted, cancellationToken);
             }
@@ -228,10 +228,10 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
             }
 
             return EventText.Interested(await DiscordErrors.RunAsync(async () =>
-                await rest.GetGuildScheduledEventUsersAsync(guild, id, new OptionalGuildUsersPaginationProperties { BatchSize = count }).Take(count).ToListAsync(cancellationToken)));
+                await rest.GetGuildScheduledEventUsersAsync(guild.Value, id.Value, new OptionalGuildUsersPaginationProperties { BatchSize = count }).Take(count).ToListAsync(cancellationToken)));
         }
 
-        return EventText.List(await DiscordErrors.RunAsync(() => rest.GetGuildScheduledEventsAsync(guild, withUserCount ?? true, cancellationToken: cancellationToken)));
+        return EventText.List(await DiscordErrors.RunAsync(() => rest.GetGuildScheduledEventsAsync(guild.Value, withUserCount ?? true, cancellationToken: cancellationToken)));
     }
 
     /// <summary>
@@ -242,7 +242,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="exceptions">IDs of the changed occurrences.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The lines, starting with a line break.</returns>
-    private async Task<string> OccurrenceCountsAsync(ulong guild, ulong eventId, List<ulong> exceptions, CancellationToken cancellationToken)
+    private async Task<string> OccurrenceCountsAsync(GuildId guild, ScheduledEventId eventId, List<ulong> exceptions, CancellationToken cancellationToken)
     {
         var answer = await DiscordErrors.RunAsync(() => EventAttendees.CountsAsync(rest, guild, eventId, exceptions, cancellationToken), nameof(GetEvents));
         return EventText.Counts(answer, exceptions);
@@ -255,7 +255,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="limit">How many to ask for.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The list text.</returns>
-    private async Task<string> OccurrenceUsersAsync(ulong guild, ulong eventId, ulong exceptionId, int limit, CancellationToken cancellationToken)
+    private async Task<string> OccurrenceUsersAsync(GuildId guild, ScheduledEventId eventId, EventExceptionId exceptionId, int limit, CancellationToken cancellationToken)
     {
         var answer = await DiscordErrors.RunAsync(() => EventAttendees.OfOccurrenceAsync(rest, guild, eventId, exceptionId, limit, cancellationToken), nameof(GetEvents));
         return EventText.InterestedInOccurrence(answer as JsonArray ?? []);
@@ -290,8 +290,8 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var id = SnowflakeParser.Require(eventId, nameof(eventId));
-        var existing = SnowflakeParser.Optional(exceptionId, nameof(exceptionId));
+        var id = ScheduledEventId.Require(eventId, nameof(eventId));
+        var existing = EventExceptionId.Optional(exceptionId, nameof(exceptionId));
         var body = EventExceptions.Read(existing is null, originalStartTime, scheduledStartTime, scheduledEndTime, canceled);
 
         var answer = await DiscordErrors.RunAsync(() => EventExceptions.SendAsync(rest, guild, id, existing, body, cancellationToken));
@@ -315,8 +315,8 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var id = SnowflakeParser.Require(eventId, nameof(eventId));
-        var exception = SnowflakeParser.Require(exceptionId, nameof(exceptionId));
+        var id = ScheduledEventId.Require(eventId, nameof(eventId));
+        var exception = EventExceptionId.Require(exceptionId, nameof(exceptionId));
 
         await DiscordErrors.RunAsync(() => EventExceptions.DeleteAsync(rest, guild, id, exception, cancellationToken));
 

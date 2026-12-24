@@ -32,12 +32,12 @@ public sealed class PollTools(RestClient rest)
         [Description("Maximum voters to return (1-100, default 50)")] int count = 50,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
         ToolArguments.Range(answerId, 1, 10, nameof(answerId));
         ToolArguments.Range(count, 1, 100, nameof(count));
 
-        var users = await DiscordErrors.RunAsync(async () => await rest.GetMessagePollAnswerVotersAsync(channel, message, answerId).Take(count).ToListAsync(cancellationToken));
+        var users = await DiscordErrors.RunAsync(async () => await rest.GetMessagePollAnswerVotersAsync(channel.Value, message.Value, answerId).Take(count).ToListAsync(cancellationToken));
         return users.Count == 0
             ? "Nobody voted for that answer."
             : ListText.Build($"voters for answer {answerId.ToString(CultureInfo.InvariantCulture)}", users.Count, users, static (sb, u) => sb.Append("- ").Append(u.Username).Append(" (ID: ").Append(u.Id).Append(')'));
@@ -58,10 +58,10 @@ public sealed class PollTools(RestClient rest)
         [Description("ID of the message that holds the poll")] string messageId,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
 
-        await DiscordErrors.RunAsync(() => rest.EndMessagePollAsync(channel, message, cancellationToken: cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.EndMessagePollAsync(channel.Value, message.Value, cancellationToken: cancellationToken));
         return "Poll ended.";
     }
 }

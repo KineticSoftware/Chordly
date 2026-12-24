@@ -11,7 +11,7 @@ namespace Chordly.Messages;
 /// <param name="Content">The new text, or null to keep it.</param>
 /// <param name="Embeds">The embeds to replace the message's with, or null to keep them.</param>
 /// <param name="SuppressEmbeds">Whether link previews are hidden, or null to keep that.</param>
-internal sealed record MessageEdit(ulong Message, ulong? Thread, string? Content, EmbedProperties[]? Embeds, bool? SuppressEmbeds)
+internal sealed record MessageEdit(MessageId Message, ChannelId? Thread, string? Content, EmbedProperties[]? Embeds, bool? SuppressEmbeds)
 {
     /// <summary>Checks the arguments of an edit.</summary>
     /// <param name="route">Where the message is.</param>
@@ -23,7 +23,7 @@ internal sealed record MessageEdit(ulong Message, ulong? Thread, string? Content
     /// <returns>The edit.</returns>
     public static MessageEdit Read(MessageRoute route, string messageId, string? content, EmbedInput? embed, bool? suppressEmbeds, string? threadId)
     {
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var message = MessageId.Require(messageId, nameof(messageId));
         var thread = route.WebhookThread(threadId);
         if (content is null && embed is null && suppressEmbeds is null)
         {
@@ -51,16 +51,16 @@ internal sealed record MessageEdit(ulong Message, ulong? Thread, string? Content
         if (route.Webhook is { } hook)
         {
             var flags = SuppressEmbeds is { } hide
-                ? WithSuppressEmbeds((await rest.GetWebhookMessageAsync(hook.Id, hook.Token, Message, Thread, cancellationToken: cancellationToken)).Flags, hide)
+                ? WithSuppressEmbeds((await rest.GetWebhookMessageAsync(hook.Id.Value, hook.Token, Message.Value, Thread?.Value, cancellationToken: cancellationToken)).Flags, hide)
                 : (MessageFlags?)null;
-            return await rest.ModifyWebhookMessageAsync(hook.Id, hook.Token, Message, options => Apply(options, flags), Thread, cancellationToken: cancellationToken);
+            return await rest.ModifyWebhookMessageAsync(hook.Id.Value, hook.Token, Message.Value, options => Apply(options, flags), Thread?.Value, cancellationToken: cancellationToken);
         }
 
         var channel = await route.ChannelAsync(rest, cancellationToken);
         var current = SuppressEmbeds is { } hideEmbeds
-            ? WithSuppressEmbeds((await rest.GetMessageAsync(channel, Message, cancellationToken: cancellationToken)).Flags, hideEmbeds)
+            ? WithSuppressEmbeds((await rest.GetMessageAsync(channel.Value, Message.Value, cancellationToken: cancellationToken)).Flags, hideEmbeds)
             : (MessageFlags?)null;
-        return await rest.ModifyMessageAsync(channel, Message, options => Apply(options, current), cancellationToken: cancellationToken);
+        return await rest.ModifyMessageAsync(channel.Value, Message.Value, options => Apply(options, current), cancellationToken: cancellationToken);
     }
 
     /// <summary>Turns the link-preview flag of a message on or off and leaves its other flags alone.</summary>

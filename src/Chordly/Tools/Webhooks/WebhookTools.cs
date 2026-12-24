@@ -35,8 +35,8 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
-        var one = SnowflakeParser.Optional(webhookId, nameof(webhookId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
+        var one = WebhookId.Optional(webhookId, nameof(webhookId));
         if (channel is not null && one is not null)
         {
             throw new McpException("Give channelId or webhookId, not both.");
@@ -52,10 +52,10 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
             if (channel is { } only)
             {
                 await ChannelDescriptions.GetInGuildAsync(rest, guild, only, cancellationToken);
-                return await rest.GetChannelWebhooksAsync(only, cancellationToken: cancellationToken);
+                return await rest.GetChannelWebhooksAsync(only.Value, cancellationToken: cancellationToken);
             }
 
-            return [.. await rest.GetGuildWebhooksAsync(guild, cancellationToken: cancellationToken)];
+            return [.. await rest.GetGuildWebhooksAsync(guild.Value, cancellationToken: cancellationToken)];
         }));
     }
 
@@ -86,7 +86,7 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
         var picture = await PictureInput.LoadAsync(avatar, nameof(avatar), "webhook avatars", cancellationToken);
         WebhookStore.CheckName(name);
 
@@ -107,7 +107,7 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
             return WebhookText.Created(created);
         }
 
-        var id = SnowflakeParser.Require(webhookId, nameof(webhookId));
+        var id = WebhookId.Require(webhookId, nameof(webhookId));
         if (name is null && channel is null && !picture.Given)
         {
             throw new McpException("Nothing to change: give a new name, an avatar or a channelId to move the webhook.");
@@ -145,12 +145,12 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var id = SnowflakeParser.Require(webhookId, nameof(webhookId));
+        var id = WebhookId.Require(webhookId, nameof(webhookId));
 
         var webhook = await DiscordErrors.RunAsync(async () =>
         {
             var found = await WebhookLookup.FindAsync(rest, guild, id, cancellationToken);
-            await rest.DeleteWebhookAsync(id, ToolArguments.Reason(reason), cancellationToken);
+            await rest.DeleteWebhookAsync(id.Value, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 
@@ -193,12 +193,12 @@ public sealed class WebhookTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var (id, token) = WebhookUrl.Parse(webhookUrl);
-        var thread = SnowflakeParser.Optional(threadId, nameof(threadId));
+        var thread = ChannelId.Optional(threadId, nameof(threadId));
         var tags = ToolArguments.Ids(appliedTagIds, nameof(appliedTagIds));
         var properties = WebhookPost.Read(message, embed, poll, username, avatarUrl, suppressEmbeds, silent, thread, threadName, tags);
 
         var sent = await DiscordErrors.RunAsync(
-            () => rest.ExecuteWebhookAsync(id, token, properties, wait: true, threadId: thread, cancellationToken: cancellationToken));
+            () => rest.ExecuteWebhookAsync(id.Value, token, properties, wait: true, threadId: thread?.Value, cancellationToken: cancellationToken));
 
         return WebhookText.Sent(sent);
     }

@@ -27,7 +27,7 @@ public class ChannelOpsTests
     {
         FakeDiscordHandler discord = new();
 
-        var ex = await Assert.ThrowsAsync<McpException>(() => ChannelOps.PatchAsync(discord.CreateClient(), GuildId, ChannelId, null, new JsonObject(), null, null, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<McpException>(() => ChannelOps.PatchAsync(discord.CreateClient(), new(GuildId), new(ChannelId), null, new JsonObject(), null, null, CancellationToken.None));
 
         Assert.Contains("Nothing to change", ex.Message, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
@@ -38,11 +38,11 @@ public class ChannelOpsTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"));
         var rest = discord.CreateClient();
-        var text = await ChannelDescriptions.GetInGuildAsync(rest, GuildId, ChannelId, CancellationToken.None);
+        var text = await ChannelDescriptions.GetInGuildAsync(rest, new(GuildId), new(ChannelId), CancellationToken.None);
 
-        Assert.Null(await ChannelOps.FindStageAsync(rest, ChannelId, CancellationToken.None));
-        var stage = await Assert.ThrowsAsync<McpException>(() => ChannelOps.RequireStageChannelAsync(rest, GuildId, ChannelId, CancellationToken.None));
-        var thread = await Assert.ThrowsAsync<McpException>(() => ChannelOps.RequireThreadAsync(rest, GuildId, ChannelId, CancellationToken.None));
+        Assert.Null(await ChannelOps.FindStageAsync(rest, new(ChannelId), CancellationToken.None));
+        var stage = await Assert.ThrowsAsync<McpException>(() => ChannelOps.RequireStageChannelAsync(rest, new(GuildId), new(ChannelId), CancellationToken.None));
+        var thread = await Assert.ThrowsAsync<McpException>(() => ChannelOps.RequireThreadAsync(rest, new(GuildId), new(ChannelId), CancellationToken.None));
         var voice = await Assert.ThrowsAsync<McpException>(() => ChannelOps.SetVoiceStatusAsync(rest, text, "s", null, CancellationToken.None));
 
         Assert.EndsWith("is not a stage channel.", stage.Message, StringComparison.Ordinal);
@@ -57,7 +57,7 @@ public class ChannelOpsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "post", flags: 16))
             .On(HttpMethod.Get, "/channels/1", FakeDiscordHandler.ChannelJson(1, 0, GuildId, "text"));
         var rest = discord.CreateClient();
-        var thread = (NetCord.GuildThread)await ChannelDescriptions.GetInGuildAsync(rest, GuildId, ChannelId, CancellationToken.None);
+        var thread = (NetCord.GuildThread)await ChannelDescriptions.GetInGuildAsync(rest, new(GuildId), new(ChannelId), CancellationToken.None);
         JsonObject body = [];
 
         await ChannelOps.ApplyPostFieldsAsync(rest, body, thread, pinned: true, tags: null, CancellationToken.None);

@@ -129,7 +129,7 @@ public class CallProgressTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => MessageReader.ScanRecentAsync(rest, ChannelId, 500, "test", cancelled.Token));
+            () => MessageReader.ScanRecentAsync(rest, new(ChannelId), 500, "test", cancelled.Token));
 
         Assert.True(discord.Requests.Count <= 1);
     }
@@ -151,7 +151,7 @@ public class CallProgressTests
         });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => MessageReader.ScanRecentAsync(discord.CreateClient(), ChannelId, 1000, "test", cancel.Token));
+            () => MessageReader.ScanRecentAsync(discord.CreateClient(), new(ChannelId), 1000, "test", cancel.Token));
 
         Assert.True(pages <= 3, $"the scan went on to page {pages}");
     }

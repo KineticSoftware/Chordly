@@ -13,7 +13,7 @@ internal static class EventVoice
     /// <param name="guild">ID of the server.</param>
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public static async Task RequireAsync(RestClient rest, ulong guild, ulong channel, CancellationToken cancellationToken)
+    public static async Task RequireAsync(RestClient rest, GuildId guild, ChannelId channel, CancellationToken cancellationToken)
     {
         var found = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
         if (found is not IVoiceGuildChannel)

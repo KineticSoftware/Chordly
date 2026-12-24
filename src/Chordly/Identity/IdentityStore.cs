@@ -21,7 +21,7 @@ public sealed class IdentityStore
     private readonly string _directory;
     private readonly string _path;
     private readonly Lock _gate = new();
-    private Dictionary<ulong, StoredIdentity>? _entries;
+    private Dictionary<GuildId, StoredIdentity>? _entries;
 
     public IdentityStore(IOptions<ChordlyOptions> options)
         : this(DirectoryFor(options.Value))
@@ -40,7 +40,7 @@ public sealed class IdentityStore
     /// <summary>The stored identity of a server.</summary>
     /// <param name="guildId">ID of the server.</param>
     /// <returns>The identity, or null when none is stored.</returns>
-    public StoredIdentity? Get(ulong guildId)
+    public StoredIdentity? Get(GuildId guildId)
     {
         lock (_gate)
         {
@@ -50,7 +50,7 @@ public sealed class IdentityStore
 
     /// <summary>All stored servers, for the startup correction.</summary>
     /// <returns>Every stored identity with its server ID.</returns>
-    public IReadOnlyList<KeyValuePair<ulong, StoredIdentity>> All()
+    public IReadOnlyList<KeyValuePair<GuildId, StoredIdentity>> All()
     {
         lock (_gate)
         {
@@ -61,7 +61,7 @@ public sealed class IdentityStore
     /// <summary>Changes one server's entry. An entry with no nickname and no bio is removed. Throws <see cref="IOException"/> if the file cannot be written; the change is then not kept in memory either.</summary>
     /// <param name="guildId">ID of the server.</param>
     /// <param name="change">Receives the stored identity (or null) and returns the new one (or null to forget it).</param>
-    public void Update(ulong guildId, Func<StoredIdentity?, StoredIdentity?> change)
+    public void Update(GuildId guildId, Func<StoredIdentity?, StoredIdentity?> change)
     {
         lock (_gate)
         {
@@ -74,7 +74,7 @@ public sealed class IdentityStore
                 return;
             }
 
-            var next = new Dictionary<ulong, StoredIdentity>(entries);
+            var next = new Dictionary<GuildId, StoredIdentity>(entries);
             if (after is null)
             {
                 next.Remove(guildId);
@@ -91,11 +91,11 @@ public sealed class IdentityStore
 
     /// <summary>Forgets a server's stored identity.</summary>
     /// <param name="guildId">ID of the server.</param>
-    public void Remove(ulong guildId) => Update(guildId, static _ => null);
+    public void Remove(GuildId guildId) => Update(guildId, static _ => null);
 
     /// <summary>Reads the identity file once and keeps it in memory; a file that cannot be read is set aside.</summary>
     /// <returns>The stored identities by server ID.</returns>
-    private Dictionary<ulong, StoredIdentity> Load()
+    private Dictionary<GuildId, StoredIdentity> Load()
     {
         if (_entries is not null)
         {
@@ -116,7 +116,7 @@ public sealed class IdentityStore
             {
                 if (ulong.TryParse(key, out var id) && value is not null)
                 {
-                    _entries[id] = value;
+                    _entries[new GuildId(id)] = value;
                 }
             }
         }
@@ -146,7 +146,7 @@ public sealed class IdentityStore
 
     /// <summary>Writes the identity file through a temporary file so a crash cannot leave half a file.</summary>
     /// <param name="entries">The identities to write.</param>
-    private void Save(Dictionary<ulong, StoredIdentity> entries)
+    private void Save(Dictionary<GuildId, StoredIdentity> entries)
     {
         Directory.CreateDirectory(_directory);
 

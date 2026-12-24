@@ -38,7 +38,7 @@ public sealed class PreviewStartupTests : IDisposable
         using StringWriter log = new();
 
         await new IdentityApplier(discord.CreateClient(preview: true), new IdentityStore(_directory), log)
-            .ApplyAsync(Guild, new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora" }, TestContext.Current.CancellationToken);
+            .ApplyAsync(new(Guild), new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora" }, TestContext.Current.CancellationToken);
 
         Assert.Contains("WARNING: the bot identity was not applied: Preview mode", log.ToString(), StringComparison.Ordinal);
         NothingChanged(discord);
@@ -49,7 +49,7 @@ public sealed class PreviewStartupTests : IDisposable
     {
         var discord = Discord();
         IdentityStore store = new(_directory);
-        store.Update(Guild, _ => new StoredIdentity("Aurora", null));
+        store.Update(new(Guild), _ => new StoredIdentity("Aurora", null));
         List<string> log = [];
 
         var applied = await new IdentityService(discord.CreateClient(preview: true), store, Policies.Open)

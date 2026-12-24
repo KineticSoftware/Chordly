@@ -50,7 +50,7 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var target = SnowflakeParser.Require(targetId, nameof(targetId));
         var kind = OverwriteRules.ParseKind(targetType);
         var (allow, deny) = OverwriteRules.Sets(allowRaw, denyRaw, allowPermissions, denyPermissions);
@@ -61,7 +61,7 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
             await OverwriteRules.CheckTargetAsync(rest, bot, guild, found, kind, target, deny, cancellationToken);
 
             await rest.ModifyGuildChannelPermissionsAsync(
-                channel,
+                channel.Value,
                 new PermissionOverwriteProperties(target, kind) { Allowed = allow, Denied = deny },
                 ToolArguments.Reason(reason),
                 cancellationToken);
@@ -93,7 +93,7 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var target = SnowflakeParser.Require(targetId, nameof(targetId));
         var kind = OverwriteRules.ParseKind(targetType);
 
@@ -105,7 +105,7 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
                 throw new McpException($"Channel {channel} has no {OverwriteRules.Label(kind)} overwrite for {target}.");
             }
 
-            await rest.DeleteGuildChannelPermissionAsync(channel, target, ToolArguments.Reason(reason), cancellationToken);
+            await rest.DeleteGuildChannelPermissionAsync(channel.Value, target, ToolArguments.Reason(reason), cancellationToken);
         });
 
         return $"Deleted the {OverwriteRules.Label(kind)} overwrite of {targetId.Trim()} from channel {channelId.Trim()}";

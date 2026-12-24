@@ -23,7 +23,7 @@ internal static class OutgoingMessage
     public static MessageProperties Build(
         string? replyToMessageId, string? content, EmbedInput? embed, PollInput? poll, string? stickerIds, bool? suppressEmbeds, bool? silent)
     {
-        var reply = SnowflakeParser.Optional(replyToMessageId, nameof(replyToMessageId));
+        var reply = MessageId.Optional(replyToMessageId, nameof(replyToMessageId));
         var stickers = ToolArguments.Ids(stickerIds, nameof(stickerIds));
         if (stickers.Length > MaxStickers)
         {
@@ -48,7 +48,7 @@ internal static class OutgoingMessage
             Poll = poll?.ToProperties(),
             StickerIds = stickers.Length == 0 ? null : stickers,
             Flags = SendOptions.Flags(suppressEmbeds, silent),
-            MessageReference = reply is { } replyTo ? MessageReferenceProperties.Reply(replyTo) : null,
+            MessageReference = reply is { } replyTo ? MessageReferenceProperties.Reply(replyTo.Value) : null,
         };
     }
 
@@ -62,7 +62,7 @@ internal static class OutgoingMessage
     /// <param name="sent">The message Discord returned.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    public static async Task<string> ConfirmAsync(RestClient rest, ulong? user, ulong channelId, RestMessage sent, CancellationToken cancellationToken)
+    public static async Task<string> ConfirmAsync(RestClient rest, UserId? user, ChannelId channelId, RestMessage sent, CancellationToken cancellationToken)
     {
         if (user is { } recipient)
         {
@@ -71,8 +71,8 @@ internal static class OutgoingMessage
 
         try
         {
-            var found = await rest.GetChannelAsync(channelId, cancellationToken: cancellationToken);
-            return $"Message sent successfully. Message link: {MessageFormatter.JumpUrl((found as IGuildChannel)?.GuildId, sent)}";
+            var found = await rest.GetChannelAsync(channelId.Value, cancellationToken: cancellationToken);
+            return $"Message sent successfully. Message link: {MessageFormatter.JumpUrl(found is IGuildChannel inServer ? new GuildId(inServer.GuildId) : null, sent)}";
         }
         catch (RestException)
         {

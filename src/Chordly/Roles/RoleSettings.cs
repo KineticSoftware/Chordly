@@ -119,9 +119,9 @@ internal sealed record RoleSettings
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new role.</returns>
-    public Task<Role> CreateAsync(RestClient rest, ulong guild, string? reason, CancellationToken cancellationToken)
+    public Task<Role> CreateAsync(RestClient rest, GuildId guild, string? reason, CancellationToken cancellationToken)
         => rest.CreateGuildRoleAsync(
-            guild,
+            guild.Value,
             new RoleProperties
             {
                 Name = Name,
@@ -144,7 +144,7 @@ internal sealed record RoleSettings
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The role as it is now.</returns>
-    public async Task<Role> ModifyAsync(RestClient rest, ulong guild, ulong role, string? reason, CancellationToken cancellationToken)
+    public async Task<Role> ModifyAsync(RestClient rest, GuildId guild, RoleId role, string? reason, CancellationToken cancellationToken)
     {
         var current = await RoleLookup.FindAsync(rest, guild, role, cancellationToken);
         if (Removes)
@@ -167,7 +167,7 @@ internal sealed record RoleSettings
             }
         }
 
-        return await rest.ModifyGuildRoleAsync(guild, role, options => Fill(options, current.Colors), ToolArguments.Reason(reason), cancellationToken);
+        return await rest.ModifyGuildRoleAsync(guild.Value, role.Value, options => Fill(options, current.Colors), ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>

@@ -55,25 +55,25 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolve
         switch (kind)
         {
             case "skus":
-                var skus = await DiscordErrors.RunAsync(() => rest.GetSkusAsync(app, cancellationToken: cancellationToken));
+                var skus = await DiscordErrors.RunAsync(() => rest.GetSkusAsync(app.Value, cancellationToken: cancellationToken));
                 return MonetizationText.Skus(skus);
 
             case "entitlements":
                 if (SnowflakeParser.Optional(entitlementId, nameof(entitlementId)) is { } oneEntitlement)
                 {
-                    return MonetizationText.One(await DiscordErrors.RunAsync(() => rest.GetEntitlementAsync(app, oneEntitlement, cancellationToken: cancellationToken)));
+                    return MonetizationText.One(await DiscordErrors.RunAsync(() => rest.GetEntitlementAsync(app.Value, oneEntitlement, cancellationToken: cancellationToken)));
                 }
 
                 var filter = new EntitlementsPaginationProperties
                 {
-                    UserId = SnowflakeParser.Optional(userId, nameof(userId)),
+                    UserId = UserId.Optional(userId, nameof(userId))?.Value,
                     // With a server list only one server's can be asked for, so the default server stands in.
-                    GuildId = SnowflakeParser.Optional(guildId, nameof(guildId)) ?? (access.LimitsServers && guilds.TryResolve(out var fallback) ? fallback : null),
+                    GuildId = (GuildId.Optional(guildId, nameof(guildId)) ?? (access.LimitsServers && guilds.TryResolve(out var fallback) ? fallback : null))?.Value,
                     SkuIds = skuIds is null ? null : ToolArguments.Ids(skuIds, nameof(skuIds)),
                     ExcludeEnded = excludeEnded,
                     BatchSize = limit,
                 };
-                return MonetizationText.Entitlements(await DiscordErrors.RunAsync(async () => await rest.GetEntitlementsAsync(app, filter).Take(limit).ToListAsync(cancellationToken)));
+                return MonetizationText.Entitlements(await DiscordErrors.RunAsync(async () => await rest.GetEntitlementsAsync(app.Value, filter).Take(limit).ToListAsync(cancellationToken)));
 
             default:
                 var sku = SnowflakeParser.Require(skuId, nameof(skuId));
@@ -82,7 +82,7 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolve
                     return MonetizationText.One(await DiscordErrors.RunAsync(() => rest.GetSkuSubscriptionAsync(sku, oneSubscription, cancellationToken: cancellationToken)));
                 }
 
-                var subscriptionFilter = new SubscriptionPaginationProperties { UserId = SnowflakeParser.Optional(userId, nameof(userId)), BatchSize = limit };
+                var subscriptionFilter = new SubscriptionPaginationProperties { UserId = UserId.Optional(userId, nameof(userId))?.Value, BatchSize = limit };
                 return MonetizationText.Subscriptions(
                     await DiscordErrors.RunAsync(async () => await rest.GetSkuSubscriptionsAsync(sku, subscriptionFilter).Take(limit).ToListAsync(cancellationToken)));
         }
@@ -104,7 +104,7 @@ public sealed class MonetizationTools(RestClient rest, BotUser bot, GuildResolve
     {
         var id = SnowflakeParser.Require(entitlementId, nameof(entitlementId));
         var app = await bot.IdAsync(cancellationToken);
-        await DiscordErrors.RunAsync(() => rest.ConsumeEntitlementAsync(app, id, cancellationToken: cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.ConsumeEntitlementAsync(app.Value, id, cancellationToken: cancellationToken));
         return $"Entitlement {id.ToString(CultureInfo.InvariantCulture)} was marked as consumed.";
     }
 }

@@ -9,7 +9,7 @@ namespace Chordly.Messages;
 /// Where a message operation goes: a channel (which includes threads and DM channels), the DM with a user, or, for editing and
 /// deleting, a webhook's own message. Exactly one must be given. Parsing is synchronous so a bad argument fails before any call.
 /// </summary>
-internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong Id, string Token)? Webhook)
+internal readonly record struct MessageRoute(ChannelId? Channel, UserId? User, (WebhookId Id, string Token)? Webhook)
 {
     /// <summary>Works out where a message goes from the parameters a tool was given: a channel, a user's direct messages or (when allowed) a webhook; exactly one must be given.</summary>
     /// <param name="channelId">ID of a channel, thread or direct-message channel, or null.</param>
@@ -19,8 +19,8 @@ internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong
     /// <returns>The destination.</returns>
     public static MessageRoute Parse(string? channelId, string? userId, string? webhookUrl = null, bool allowWebhook = false)
     {
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
+        var user = UserId.Optional(userId, nameof(userId));
         var hasWebhook = !string.IsNullOrWhiteSpace(webhookUrl);
         if (hasWebhook && !allowWebhook)
         {
@@ -41,9 +41,9 @@ internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong
     /// <summary>The thread a webhook message is in. Only a webhook message needs one; a channel or thread ID already says where the message is.</summary>
     /// <param name="threadId">The thread ID the tool was given, or null.</param>
     /// <returns>The thread, or null when none was given.</returns>
-    public ulong? WebhookThread(string? threadId)
+    public ChannelId? WebhookThread(string? threadId)
     {
-        var thread = SnowflakeParser.Optional(threadId, nameof(threadId));
+        var thread = ChannelId.Optional(threadId, nameof(threadId));
         return thread is not null && Webhook is null
             ? throw new McpException("threadId only goes with webhookUrl. For a channel or a direct message, give the thread's own ID as channelId.")
             : thread;
@@ -53,6 +53,6 @@ internal readonly record struct MessageRoute(ulong? Channel, ulong? User, (ulong
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The channel ID, opening the direct-message channel with the user first when needed.</returns>
-    public async Task<ulong> ChannelAsync(RestClient rest, CancellationToken cancellationToken)
-        => Channel ?? (await rest.GetDMChannelAsync(User ?? throw new InvalidOperationException("A webhook destination has no channel."), cancellationToken: cancellationToken)).Id;
+    public async Task<ChannelId> ChannelAsync(RestClient rest, CancellationToken cancellationToken)
+        => Channel ?? new ChannelId((await rest.GetDMChannelAsync(User?.Value ?? throw new InvalidOperationException("A webhook destination has no channel."), cancellationToken: cancellationToken)).Id);
 }

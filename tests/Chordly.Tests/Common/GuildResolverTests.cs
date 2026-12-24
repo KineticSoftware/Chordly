@@ -12,13 +12,13 @@ public class GuildResolverTests
 
     [Fact]
     public void Explicit_guild_wins_over_default()
-        => Assert.Equal(5UL, Create("9").Resolve("5"));
+        => Assert.Equal(5UL, Create("9").Resolve("5").Value);
 
     [Fact]
     public void Falls_back_to_default_when_omitted()
     {
-        Assert.Equal(9UL, Create("9").Resolve(null));
-        Assert.Equal(9UL, Create("9").Resolve(" "));
+        Assert.Equal(9UL, Create("9").Resolve(null).Value);
+        Assert.Equal(9UL, Create("9").Resolve(" ").Value);
     }
 
     [Fact]

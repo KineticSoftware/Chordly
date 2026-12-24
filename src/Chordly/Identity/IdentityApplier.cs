@@ -17,7 +17,7 @@ internal sealed class IdentityApplier(RestClient rest, IdentityStore store, Text
     /// <param name="guildId">ID of the server.</param>
     /// <param name="identity">The configured identity.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    public async Task ApplyAsync(ulong guildId, BotIdentityOptions identity, CancellationToken cancellationToken)
+    public async Task ApplyAsync(GuildId guildId, BotIdentityOptions identity, CancellationToken cancellationToken)
     {
         if (!identity.ApplyOnStartup)
         {
@@ -34,7 +34,7 @@ internal sealed class IdentityApplier(RestClient rest, IdentityStore store, Text
             var banner = string.IsNullOrWhiteSpace(identity.BannerPath) ? (NetCord.Rest.ImageProperties?)null : ImageLoader.Load(identity.BannerPath);
 
             await rest.ModifyCurrentGuildUserAsync(
-                guildId,
+                guildId.Value,
                 options =>
                 {
                     options.Nickname = nickname;

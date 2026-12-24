@@ -71,20 +71,20 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             {
                 var app = await bot.IdAsync(cancellationToken);
                 return one is { } emojiId
-                    ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojiAsync(app, emojiId, cancellationToken: cancellationToken)))
-                    : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojisAsync(app, cancellationToken: cancellationToken)), "application emojis");
+                    ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojiAsync(app.Value, emojiId, cancellationToken: cancellationToken)))
+                    : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetApplicationEmojisAsync(app.Value, cancellationToken: cancellationToken)), "application emojis");
             }
 
             var guild = guilds.Resolve(guildId);
             return one is { } serverEmoji
-                ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetGuildEmojiAsync(guild, serverEmoji, cancellationToken: cancellationToken)))
-                : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetGuildEmojisAsync(guild, cancellationToken: cancellationToken)), "custom emojis");
+                ? ExpressionText.Emoji(await DiscordErrors.RunAsync(() => rest.GetGuildEmojiAsync(guild.Value, serverEmoji, cancellationToken: cancellationToken)))
+                : ExpressionText.Emojis(await DiscordErrors.RunAsync(() => rest.GetGuildEmojisAsync(guild.Value, cancellationToken: cancellationToken)), "custom emojis");
         }
 
         var stickerGuild = guilds.Resolve(guildId);
         return one is { } sticker
-            ? ExpressionText.Sticker(await DiscordErrors.RunAsync(() => rest.GetGuildStickerAsync(stickerGuild, sticker, cancellationToken: cancellationToken)))
-            : ExpressionText.Stickers(await DiscordErrors.RunAsync(() => rest.GetGuildStickersAsync(stickerGuild, cancellationToken: cancellationToken)));
+            ? ExpressionText.Sticker(await DiscordErrors.RunAsync(() => rest.GetGuildStickerAsync(stickerGuild.Value, sticker, cancellationToken: cancellationToken)))
+            : ExpressionText.Stickers(await DiscordErrors.RunAsync(() => rest.GetGuildStickersAsync(stickerGuild.Value, cancellationToken: cancellationToken)));
     }
 
     // ---- write ----
@@ -206,7 +206,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         var emojiName = name is null ? null : ExpressionRules.EmojiName(name);
         var allowed = roles is null ? null : ExpressionRules.Roles(roles);
         var application = where == "application";
-        var owner = application ? await bot.IdAsync(cancellationToken) : guilds.Resolve(guildId);
+        var owner = application ? (await bot.IdAsync(cancellationToken)).Value : guilds.Resolve(guildId).Value;
 
         if (existing is not { } editing)
         {
@@ -226,7 +226,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException(application ? "Nothing to change: give a new name." : "Nothing to change: give a new name or roles.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, editing, emojiName, allowed, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, new EmojiId(editing), emojiName, allowed, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated emoji **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -270,7 +270,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("Nothing to change: give a new name, description or tags.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, editing, name?.Trim(), description, tagList, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, new StickerId(editing), name?.Trim(), description, tagList, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated sticker **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -311,13 +311,13 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         if (what == "sticker")
         {
             var guild = guilds.Resolve(guildId);
-            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteStickerAsync(rest, guild, target, reason, cancellationToken));
+            var sticker = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteStickerAsync(rest, guild, new StickerId(target), reason, cancellationToken));
             return $"Deleted sticker **{sticker.Name}** (ID: {id.Trim()})";
         }
 
         var application = where == "application";
-        var owner = application ? await bot.IdAsync(cancellationToken) : guilds.Resolve(guildId);
-        var removed = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteEmojiAsync(rest, application, owner, target, reason, cancellationToken));
+        var owner = application ? (await bot.IdAsync(cancellationToken)).Value : guilds.Resolve(guildId).Value;
+        var removed = await DiscordErrors.RunAsync(() => ExpressionStore.DeleteEmojiAsync(rest, application, owner, new EmojiId(target), reason, cancellationToken));
         return $"Deleted emoji **{removed.Name}** (ID: {id.Trim()})";
     }
 }

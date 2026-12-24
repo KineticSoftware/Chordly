@@ -37,10 +37,10 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var wanted = string.IsNullOrWhiteSpace(type) ? null : ChannelTypes.FilterLabel(type);
-        var parent = SnowflakeParser.Optional(parentId, nameof(parentId));
+        var parent = ChannelId.Optional(parentId, nameof(parentId));
         var needle = string.IsNullOrWhiteSpace(nameContains) ? null : nameContains.Trim();
 
-        var channels = await DiscordErrors.RunAsync(() => rest.GetGuildChannelsAsync(guild, cancellationToken: cancellationToken));
+        var channels = await DiscordErrors.RunAsync(() => rest.GetGuildChannelsAsync(guild.Value, cancellationToken: cancellationToken));
         return ChannelDescriptions.Filtered(channels, guild, wanted, parent, needle);
     }
 
@@ -61,7 +61,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var id = SnowflakeParser.Require(channelId, nameof(channelId));
+        var id = ChannelId.Require(channelId, nameof(channelId));
 
         return await DiscordErrors.RunAsync(() => ChannelDetails.ReadAsync(rest, guild, id, cancellationToken));
     }
@@ -183,7 +183,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         }
 
         settings.RequireNoType();
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var (body, parent) = settings.ToPatch();
 
         var (existing, newName) = await DiscordErrors.RunAsync(async () =>
@@ -231,12 +231,12 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
 
         var existing = await DiscordErrors.RunAsync(async () =>
         {
             var found = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
-            await rest.DeleteChannelAsync(channel, ToolArguments.Reason(reason), cancellationToken);
+            await rest.DeleteChannelAsync(channel.Value, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 
@@ -266,8 +266,8 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
 
         await DiscordErrors.RunAsync(async () =>
         {
-            ChannelMove.RequireInGuild(positions, await rest.GetGuildChannelsAsync(guild, cancellationToken: cancellationToken), guild);
-            await rest.ModifyGuildChannelPositionsAsync(guild, positions, ToolArguments.Reason(reason), cancellationToken);
+            ChannelMove.RequireInGuild(positions, await rest.GetGuildChannelsAsync(guild.Value, cancellationToken: cancellationToken), guild);
+            await rest.ModifyGuildChannelPositionsAsync(guild.Value, positions, ToolArguments.Reason(reason), cancellationToken);
         });
 
         return $"Moved {positions.Length.ToString(CultureInfo.InvariantCulture)} channels.";

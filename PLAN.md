@@ -69,7 +69,7 @@ chordly/
 │  ├─ Access/                     # what a call may do: permission catalog and names, error messages that name
 │  │                              # the missing permission, the server allow-list
 │  ├─ Images/                     # loading a picture from a file, data or an https address
-│  ├─ Common/                     # small things several folders use: argument and ID parsing, the default server
+│  ├─ Common/                     # small things several folders use: argument and ID parsing, the typed IDs, the default server
 │  ├─ Configuration/              # the settings and how secrets are read; uses no other folder
 │  └─ Hosting/                    # puts the application together: Settings/ (mapping, checks, tool filter),
 │                                 # Filters/ (time limit, confirmation, argument messages), Http/, Logging/, version and start-up summary,
@@ -290,7 +290,7 @@ Smaller items that were already open. Each is its own change.
 
 - Done: an opt-in live test against a scratch server that calls every tool (R-103).
 - Keep Discord calls behind small helpers so the library can be swapped (R-030).
-- Typed ID wrappers in place of bare `ulong` values.
+- Done: typed IDs (`GuildId`, `ChannelId` and so on) in place of bare `ulong` values, so a swapped ID does not compile. Lists of IDs that go straight to Discord, and the few IDs that can name more than one kind of thing, are still `ulong`.
 - Done: no `!` operators are left in the server's code. The tests still use them.
 - A live check of `review_join_request`.
 - A gitleaks allow-list for the two placeholder tokens in tests.

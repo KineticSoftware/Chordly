@@ -53,8 +53,8 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
 
         var (guild, channels, owner) = await DiscordErrors.RunAsync(async () =>
         {
-            var guild = await rest.GetGuildAsync(id, withCounts: true, cancellationToken: cancellationToken);
-            var channels = await rest.GetGuildChannelsAsync(id, cancellationToken: cancellationToken);
+            var guild = await rest.GetGuildAsync(id.Value, withCounts: true, cancellationToken: cancellationToken);
+            var channels = await rest.GetGuildChannelsAsync(id.Value, cancellationToken: cancellationToken);
             var owner = await rest.GetUserAsync(guild.OwnerId, cancellationToken: cancellationToken);
             return (guild, channels, owner);
         });
@@ -86,25 +86,25 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> PreviewAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.Preview(await DiscordErrors.RunAsync(() => rest.GetGuildPreviewAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> PreviewAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.Preview(await DiscordErrors.RunAsync(() => rest.GetGuildPreviewAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The vanity invite section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> VanityAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.VanityUrl(await DiscordErrors.RunAsync(() => rest.GetGuildVanityInviteAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> VanityAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.VanityUrl(await DiscordErrors.RunAsync(() => rest.GetGuildVanityInviteAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The widget section; the widget itself is only read when it is on.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> WidgetAsync(ulong id, CancellationToken cancellationToken)
+    private async Task<string> WidgetAsync(GuildId id, CancellationToken cancellationToken)
     {
-        var settings = await DiscordErrors.RunAsync(() => rest.GetGuildWidgetSettingsAsync(id, cancellationToken: cancellationToken), nameof(GetServer));
+        var settings = await DiscordErrors.RunAsync(() => rest.GetGuildWidgetSettingsAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer));
         var widget = settings.Enabled
-            ? await DiscordErrors.RunAsync(() => rest.GetGuildWidgetAsync(id, cancellationToken: cancellationToken), nameof(GetServer))
+            ? await DiscordErrors.RunAsync(() => rest.GetGuildWidgetAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer))
             : null;
         return ServerDescriptions.Widget(settings, widget);
     }
@@ -113,42 +113,42 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> WelcomeAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.WelcomeScreen(await DiscordErrors.RunAsync(() => rest.GetGuildWelcomeScreenAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> WelcomeAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.WelcomeScreen(await DiscordErrors.RunAsync(() => rest.GetGuildWelcomeScreenAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The onboarding section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> OnboardingAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.Onboarding(await DiscordErrors.RunAsync(() => rest.GetGuildOnboardingAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> OnboardingAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.Onboarding(await DiscordErrors.RunAsync(() => rest.GetGuildOnboardingAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The integrations section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> IntegrationsAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.Integrations(await DiscordErrors.RunAsync(() => rest.GetGuildIntegrationsAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> IntegrationsAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.Integrations(await DiscordErrors.RunAsync(() => rest.GetGuildIntegrationsAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The voice regions section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> VoiceRegionsAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.VoiceRegions(await DiscordErrors.RunAsync(() => rest.GetGuildVoiceRegionsAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> VoiceRegionsAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.VoiceRegions(await DiscordErrors.RunAsync(() => rest.GetGuildVoiceRegionsAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The templates section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> TemplatesAsync(ulong id, CancellationToken cancellationToken)
-        => ServerDescriptions.Templates(await DiscordErrors.RunAsync(() => rest.GetGuildTemplatesAsync(id, cancellationToken: cancellationToken), nameof(GetServer)));
+    private async Task<string> TemplatesAsync(GuildId id, CancellationToken cancellationToken)
+        => ServerDescriptions.Templates(await DiscordErrors.RunAsync(() => rest.GetGuildTemplatesAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
 
     /// <summary>The new member welcome section.</summary>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> NewMemberWelcomeAsync(ulong id, CancellationToken cancellationToken)
+    private async Task<string> NewMemberWelcomeAsync(GuildId id, CancellationToken cancellationToken)
         => ServerDescriptions.NewMemberWelcome(await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/new-member-welcome", cancellationToken), nameof(GetServer)));
 
     /// <summary>The join requests section.</summary>
@@ -156,7 +156,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="status">The request status to list.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> JoinRequestsAsync(ulong id, string status, CancellationToken cancellationToken)
+    private async Task<string> JoinRequestsAsync(GuildId id, string status, CancellationToken cancellationToken)
     {
         var answer = await DiscordErrors.RunAsync(() => RawRest.GetAsync(rest, $"/guilds/{id}/requests?status={status}&limit={JoinRequests.MaxListed}", cancellationToken), nameof(GetServer));
         return JoinRequests.Describe(answer, status);
@@ -168,9 +168,9 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="roles">Role IDs whose only-holders are counted too, or empty.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
-    private async Task<string> PruneEstimateAsync(ulong id, int days, ulong[] roles, CancellationToken cancellationToken)
+    private async Task<string> PruneEstimateAsync(GuildId id, int days, ulong[] roles, CancellationToken cancellationToken)
     {
-        var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(id, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken), nameof(GetServer));
+        var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(id.Value, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken), nameof(GetServer));
         return ServerDescriptions.PruneEstimate(count, days, roles);
     }
 
@@ -282,21 +282,21 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
             if (widgetSettings is not null)
             {
                 await DiscordErrors.RunAsync(
-                    () => rest.ModifyGuildWidgetSettingsAsync(guild, widgetSettings.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => rest.ModifyGuildWidgetSettingsAsync(guild.Value, widgetSettings.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("widget");
             }
 
             if (welcome is not null)
             {
                 await DiscordErrors.RunAsync(
-                    () => rest.ModifyGuildWelcomeScreenAsync(guild, welcome.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => rest.ModifyGuildWelcomeScreenAsync(guild.Value, welcome.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("welcome screen");
             }
 
             if (onboard is not null)
             {
                 await DiscordErrors.RunAsync(
-                    () => rest.ModifyGuildOnboardingAsync(guild, onboard.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => rest.ModifyGuildOnboardingAsync(guild.Value, onboard.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("onboarding");
             }
 
@@ -378,12 +378,12 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
 
         if (dryRun)
         {
-            var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(guild, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken));
+            var count = await DiscordErrors.RunAsync(() => rest.GetGuildPruneCountAsync(guild.Value, days, roles.Length == 0 ? null : roles, cancellationToken: cancellationToken));
             return ServerDescriptions.PruneDryRun(count, days, roles.Length);
         }
 
         var pruned = await DiscordErrors.RunAsync(() => rest.GuildPruneAsync(
-            guild,
+            guild.Value,
             new GuildPruneProperties(days) { Roles = roles.Length == 0 ? null : roles },
             ToolArguments.Reason(reason),
             cancellationToken));
@@ -412,7 +412,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     {
         var guild = guilds.Resolve(guildId);
         var id = SnowflakeParser.Require(integrationId, nameof(integrationId));
-        await DiscordErrors.RunAsync(() => rest.DeleteGuildIntegrationAsync(guild, id, ToolArguments.Reason(reason), cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.DeleteGuildIntegrationAsync(guild.Value, id, ToolArguments.Reason(reason), cancellationToken));
         return $"Removed integration {id.ToString(CultureInfo.InvariantCulture)}.";
     }
 }

@@ -44,9 +44,9 @@ internal static class AuditLogReader
     /// <param name="targetId">The target that will be looked for, or null. Discord cannot filter by it, so full pages are asked for.</param>
     /// <param name="limit">How many entries were asked for.</param>
     /// <returns>The request.</returns>
-    public static GuildAuditLogPaginationProperties Request(ulong? userId, AuditLogEvent? action, ulong? before, ulong? targetId, int limit)
+    public static GuildAuditLogPaginationProperties Request(UserId? userId, AuditLogEvent? action, ulong? before, ulong? targetId, int limit)
     {
-        var properties = new GuildAuditLogPaginationProperties { UserId = userId, ActionType = action, BatchSize = targetId is null ? limit : MaxEntries };
+        var properties = new GuildAuditLogPaginationProperties { UserId = userId?.Value, ActionType = action, BatchSize = targetId is null ? limit : MaxEntries };
         if (before is { } from)
         {
             properties.From = from;
@@ -68,12 +68,12 @@ internal static class AuditLogReader
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The entries kept, how many were looked at, and the ID of the last one looked at.</returns>
     public static async Task<(List<RestAuditLogEntry> Entries, int Scanned, ulong LastScanned)> ScanAsync(
-        RestClient rest, ulong guildId, GuildAuditLogPaginationProperties request, ulong? targetId, int limit, CancellationToken cancellationToken)
+        RestClient rest, GuildId guildId, GuildAuditLogPaginationProperties request, ulong? targetId, int limit, CancellationToken cancellationToken)
     {
         var found = new List<RestAuditLogEntry>(limit);
         var scanned = 0;
         ulong lastScanned = 0;
-        await foreach (var entry in rest.GetGuildAuditLogAsync(guildId, request).WithCancellation(cancellationToken))
+        await foreach (var entry in rest.GetGuildAuditLogAsync(guildId.Value, request).WithCancellation(cancellationToken))
         {
             scanned++;
             lastScanned = entry.Id;

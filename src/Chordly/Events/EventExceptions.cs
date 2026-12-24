@@ -49,7 +49,7 @@ internal static class EventExceptions
     /// <param name="body">The body from <see cref="Read"/>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
-    public static Task<JsonNode?> SendAsync(RestClient rest, ulong guild, ulong scheduled, ulong? exception, JsonObject body, CancellationToken cancellationToken)
+    public static Task<JsonNode?> SendAsync(RestClient rest, GuildId guild, ScheduledEventId scheduled, EventExceptionId? exception, JsonObject body, CancellationToken cancellationToken)
         => exception is { } edit
             ? RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/scheduled-events/{scheduled}/exceptions/{edit}", body, null, cancellationToken)
             : RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/scheduled-events/{scheduled}/exceptions", body, null, cancellationToken);
@@ -61,6 +61,6 @@ internal static class EventExceptions
     /// <param name="exception">ID of the change.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that ends when Discord has answered.</returns>
-    public static Task DeleteAsync(RestClient rest, ulong guild, ulong scheduled, ulong exception, CancellationToken cancellationToken)
+    public static Task DeleteAsync(RestClient rest, GuildId guild, ScheduledEventId scheduled, EventExceptionId exception, CancellationToken cancellationToken)
         => RawRest.SendEmptyAsync(rest, HttpMethod.Delete, $"/guilds/{guild}/scheduled-events/{scheduled}/exceptions/{exception}", null, cancellationToken);
 }

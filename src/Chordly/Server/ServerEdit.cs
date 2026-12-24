@@ -182,7 +182,7 @@ internal sealed class ServerEdit
     /// <param name="applied">What was changed.</param>
     /// <param name="ignored">The pictures Discord did not keep, or null.</param>
     /// <returns>The text.</returns>
-    public static string Updated(string? serverName, ulong guildId, List<string> applied, List<string>? ignored)
+    public static string Updated(string? serverName, GuildId guildId, List<string> applied, List<string>? ignored)
     {
         var answer = string.Create(CultureInfo.InvariantCulture, $"Updated server{(serverName is null ? string.Empty : $" **{serverName}**")} (ID: {guildId}): {string.Join(", ", applied)}.");
         return ignored is null or { Count: 0 }

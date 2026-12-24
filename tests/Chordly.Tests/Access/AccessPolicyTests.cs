@@ -13,8 +13,8 @@ public class AccessPolicyTests
         var policy = Policies.From(new ChordlyOptions());
 
         Assert.False(policy.Restricts);
-        Assert.True(policy.AllowsServer(1));
-        Assert.True(policy.AllowsDirectMessage(2));
+        Assert.True(policy.AllowsServer(new(1)));
+        Assert.True(policy.AllowsDirectMessage(new(2)));
         Assert.Null(policy.Describe());
     }
 
@@ -23,23 +23,23 @@ public class AccessPolicyTests
     {
         var policy = Policies.From(new ChordlyOptions { AllowedGuildIds = " 10, 11 " });
 
-        Assert.True(policy.AllowsServer(10));
-        Assert.True(policy.AllowsServer(11));
-        Assert.False(policy.AllowsServer(12));
-        Assert.False(policy.AllowsDirectMessage(2));
+        Assert.True(policy.AllowsServer(new(10)));
+        Assert.True(policy.AllowsServer(new(11)));
+        Assert.False(policy.AllowsServer(new(12)));
+        Assert.False(policy.AllowsDirectMessage(new(2)));
         Assert.Contains("direct messages off", policy.Describe(), StringComparison.Ordinal);
     }
 
     [Fact]
     public void Direct_messages_can_be_turned_back_on_or_limited_to_users()
     {
-        Assert.True(Policies.From(new ChordlyOptions { AllowedGuildIds = "10", DirectMessages = "true" }).AllowsDirectMessage(2));
+        Assert.True(Policies.From(new ChordlyOptions { AllowedGuildIds = "10", DirectMessages = "true" }).AllowsDirectMessage(new(2)));
 
         var listed = Policies.From(new ChordlyOptions { DirectMessages = "2,3" });
 
         Assert.True(listed.Restricts);
-        Assert.True(listed.AllowsDirectMessage(3));
-        Assert.False(listed.AllowsDirectMessage(4));
+        Assert.True(listed.AllowsDirectMessage(new(3)));
+        Assert.False(listed.AllowsDirectMessage(new(4)));
         Assert.False(listed.AllowsDirectMessage(null));
     }
 

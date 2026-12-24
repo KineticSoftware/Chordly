@@ -23,7 +23,7 @@ internal static class MessageReader
     /// <returns>The text for the model.</returns>
     public static async Task<string> ReadAsync(
         RestClient rest,
-        ulong channelId,
+        ChannelId channelId,
         int count,
         string? before,
         string? after,
@@ -33,9 +33,9 @@ internal static class MessageReader
     {
         ToolArguments.Range(count, 1, 100, nameof(count));
 
-        var beforeId = SnowflakeParser.Optional(before, nameof(before));
-        var afterId = SnowflakeParser.Optional(after, nameof(after));
-        var aroundId = SnowflakeParser.Optional(around, nameof(around));
+        var beforeId = MessageId.Optional(before, nameof(before));
+        var afterId = MessageId.Optional(after, nameof(after));
+        var aroundId = MessageId.Optional(around, nameof(around));
         if ((beforeId is null ? 0 : 1) + (afterId is null ? 0 : 1) + (aroundId is null ? 0 : 1) > 1)
         {
             throw new McpException("before, after, and around are mutually exclusive; provide only one.");
@@ -45,17 +45,17 @@ internal static class MessageReader
         {
             if (aroundId is { } center)
             {
-                return (IReadOnlyList<RestMessage>)await rest.GetMessagesAroundAsync(channelId, center, count, cancellationToken: cancellationToken);
+                return (IReadOnlyList<RestMessage>)await rest.GetMessagesAroundAsync(channelId.Value, center.Value, count, cancellationToken: cancellationToken);
             }
 
             var pagination = new PaginationProperties<ulong>
             {
-                From = afterId ?? beforeId,
+                From = (afterId ?? beforeId)?.Value,
                 Direction = afterId is null ? PaginationDirection.Before : PaginationDirection.After,
                 BatchSize = count,
             };
 
-            return await rest.GetMessagesAsync(channelId, pagination).Take(count).ToListAsync(cancellationToken);
+            return await rest.GetMessagesAsync(channelId.Value, pagination).Take(count).ToListAsync(cancellationToken);
         }, tool);
 
         var newestFirst = NewestFirst(messages);
@@ -74,9 +74,9 @@ internal static class MessageReader
     /// <param name="tool">The calling tool's method name, for error hints.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The messages, newest first.</returns>
-    public static async Task<List<RestMessage>> ScanRecentAsync(RestClient rest, ulong channelId, int maxMessages, string tool, CancellationToken cancellationToken)
+    public static async Task<List<RestMessage>> ScanRecentAsync(RestClient rest, ChannelId channelId, int maxMessages, string tool, CancellationToken cancellationToken)
         => await DiscordErrors.RunAsync(
-            async () => await CollectAsync(rest.GetMessagesAsync(channelId, new PaginationProperties<ulong> { BatchSize = PageSize }), maxMessages, cancellationToken),
+            async () => await CollectAsync(rest.GetMessagesAsync(channelId.Value, new PaginationProperties<ulong> { BatchSize = PageSize }), maxMessages, cancellationToken),
             tool);
 
     /// <summary>Scans up to <paramref name="maxMessages"/> messages posted after <paramref name="afterId"/>, oldest first.</summary>
@@ -87,9 +87,9 @@ internal static class MessageReader
     /// <param name="tool">The calling tool's method name, for error hints.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The messages, oldest first as Discord returns them.</returns>
-    public static async Task<List<RestMessage>> ScanAfterAsync(RestClient rest, ulong channelId, ulong afterId, int maxMessages, string tool, CancellationToken cancellationToken)
+    public static async Task<List<RestMessage>> ScanAfterAsync(RestClient rest, ChannelId channelId, MessageId afterId, int maxMessages, string tool, CancellationToken cancellationToken)
         => await DiscordErrors.RunAsync(
-            async () => await CollectAsync(rest.GetMessagesAsync(channelId, new PaginationProperties<ulong> { From = afterId, Direction = PaginationDirection.After, BatchSize = PageSize }), maxMessages, cancellationToken),
+            async () => await CollectAsync(rest.GetMessagesAsync(channelId.Value, new PaginationProperties<ulong> { From = afterId.Value, Direction = PaginationDirection.After, BatchSize = PageSize }), maxMessages, cancellationToken),
             tool);
 
     /// <summary>Reads messages until there are <paramref name="maxMessages"/> or no more, telling the client how far it is after each page and stopping as soon as the call is cancelled.</summary>

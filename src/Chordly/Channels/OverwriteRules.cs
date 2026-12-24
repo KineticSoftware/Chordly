@@ -66,11 +66,11 @@ internal static class OverwriteRules
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the target is checked.</returns>
     public static async Task CheckTargetAsync(
-        RestClient rest, BotUser bot, ulong guildId, IGuildChannel channel, PermissionOverwriteType kind, ulong target, Permissions deny, CancellationToken cancellationToken)
+        RestClient rest, BotUser bot, GuildId guildId, IGuildChannel channel, PermissionOverwriteType kind, ulong target, Permissions deny, CancellationToken cancellationToken)
     {
         if (kind == PermissionOverwriteType.Role)
         {
-            var roles = await rest.GetGuildRolesAsync(guildId, cancellationToken: cancellationToken);
+            var roles = await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken);
             if (roles.All(r => r.Id != target))
             {
                 throw new McpException($"Role {target} was not found in server {guildId}.");
@@ -78,17 +78,17 @@ internal static class OverwriteRules
 
             if ((deny & SelfLockout) != 0)
             {
-                await RefuseRoleLockoutAsync(rest, bot, guildId, channel, target, deny, cancellationToken);
+                await RefuseRoleLockoutAsync(rest, bot, guildId, channel, new RoleId(target), deny, cancellationToken);
             }
         }
         else
         {
-            if ((deny & SelfLockout) != 0 && await bot.IdAsync(cancellationToken) == target)
+            if ((deny & SelfLockout) != 0 && (await bot.IdAsync(cancellationToken)).Value == target)
             {
                 throw new McpException("Refusing to deny the bot itself View Channels, Manage Channels or Manage Roles: it would lose access to the channel and could not undo the change.");
             }
 
-            await rest.GetGuildUserAsync(guildId, target, cancellationToken: cancellationToken);
+            await rest.GetGuildUserAsync(guildId.Value, target, cancellationToken: cancellationToken);
         }
     }
 
@@ -105,23 +105,23 @@ internal static class OverwriteRules
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the deny is found harmless.</returns>
     private static async Task RefuseRoleLockoutAsync(
-        RestClient rest, BotUser bot, ulong guildId, IGuildChannel channel, ulong role, Permissions deny, CancellationToken cancellationToken)
+        RestClient rest, BotUser bot, GuildId guildId, IGuildChannel channel, RoleId role, Permissions deny, CancellationToken cancellationToken)
     {
         var me = await bot.IdAsync(cancellationToken);
-        if (role != guildId)
+        if (role.Value != guildId.Value)
         {
-            var member = await rest.GetGuildUserAsync(guildId, me, cancellationToken: cancellationToken);
-            if (!member.RoleIds.Contains(role))
+            var member = await rest.GetGuildUserAsync(guildId.Value, me.Value, cancellationToken: cancellationToken);
+            if (!member.RoleIds.Contains(role.Value))
             {
                 return;
             }
         }
 
-        var kept = channel.PermissionOverwrites.TryGetValue(me, out var own) && own.Type == PermissionOverwriteType.User ? own.Allowed : 0;
+        var kept = channel.PermissionOverwrites.TryGetValue(me.Value, out var own) && own.Type == PermissionOverwriteType.User ? own.Allowed : 0;
         if ((deny & SelfLockout & ~kept) != 0)
         {
             throw new McpException(
-                $"Refusing to deny {OverwriteText.Describe(deny & SelfLockout & ~kept)} to {(role == guildId ? "@everyone" : "a role the bot holds")}: the bot would lose access to the channel and could not undo it. " +
+                $"Refusing to deny {OverwriteText.Describe(deny & SelfLockout & ~kept)} to {(role.Value == guildId.Value ? "@everyone" : "a role the bot holds")}: the bot would lose access to the channel and could not undo it. " +
                 "First allow those permissions for the bot itself with set_channel_permissions (targetType member), then repeat this call.");
         }
     }

@@ -30,7 +30,7 @@ public class RoleMembersTests
     [Fact]
     public void A_scan_that_hit_its_bound_continues_after_the_last_member_scanned()
     {
-        var text = RoleMembers.Describe([], "Mods (ID: 1)", total: 3, after: 7, scanned: RoleMembers.MaxScan, last: 99);
+        var text = RoleMembers.Describe([], "Mods (ID: 1)", total: 3, after: new(7), scanned: RoleMembers.MaxScan, last: new(99));
 
         Assert.Equal(
             "None of the 20000 members scanned after 7 have the role Mods (ID: 1).\n3 members have this role in total."
@@ -43,7 +43,7 @@ public class RoleMembersTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", "[]");
 
-        var error = await Assert.ThrowsAsync<McpException>(() => RoleMembers.ListAsync(discord.CreateClient(), GuildId, Role, 10, null, TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<McpException>(() => RoleMembers.ListAsync(discord.CreateClient(), new(GuildId), new(Role), 10, null, TestContext.Current.CancellationToken));
 
         Assert.Equal($"Role {Role} was not found in server {GuildId}.", error.Message);
     }

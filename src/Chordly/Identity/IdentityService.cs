@@ -58,10 +58,10 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The nickname Discord now shows and whether it was written to the identity store.</returns>
-    public async Task<(string? Nickname, bool Remembered)> SetNicknameAsync(ulong guild, string nickname, string? reason, CancellationToken cancellationToken)
+    public async Task<(string? Nickname, bool Remembered)> SetNicknameAsync(GuildId guild, string nickname, string? reason, CancellationToken cancellationToken)
     {
         var member = await DiscordErrors.RunAsync(
-            () => rest.ModifyCurrentGuildUserAsync(guild, options => options.Nickname = nickname, ToolArguments.Reason(reason), cancellationToken),
+            () => rest.ModifyCurrentGuildUserAsync(guild.Value, options => options.Nickname = nickname, ToolArguments.Reason(reason), cancellationToken),
             ToolName.SetNickname);
 
         var remembered = Remember(guild, current => new StoredIdentity(nickname.Length == 0 ? null : nickname, current?.Bio));
@@ -74,10 +74,10 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>True when the bio was written to the identity store.</returns>
-    public async Task<bool> SetBioAsync(ulong guild, string bio, string? reason, CancellationToken cancellationToken)
+    public async Task<bool> SetBioAsync(GuildId guild, string bio, string? reason, CancellationToken cancellationToken)
     {
         await DiscordErrors.RunAsync(
-            () => rest.ModifyCurrentGuildUserAsync(guild, options => options.Bio = bio, ToolArguments.Reason(reason), cancellationToken),
+            () => rest.ModifyCurrentGuildUserAsync(guild.Value, options => options.Bio = bio, ToolArguments.Reason(reason), cancellationToken),
             ToolName.SetBio);
 
         return Remember(guild, current => new StoredIdentity(current?.Nickname, bio.Length == 0 ? null : bio));
@@ -89,10 +89,10 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
     /// <param name="banner">The new banner, or a picture that was not given.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when Discord has accepted the change.</returns>
-    internal async Task SetPicturesAsync(ulong guild, Picture avatar, Picture banner, CancellationToken cancellationToken)
+    internal async Task SetPicturesAsync(GuildId guild, Picture avatar, Picture banner, CancellationToken cancellationToken)
         => await DiscordErrors.RunAsync(
             () => rest.ModifyCurrentGuildUserAsync(
-                guild,
+                guild.Value,
                 options =>
                 {
                     options.Avatar = avatar.ForNetCord;
@@ -107,12 +107,12 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>True when the stored identity was forgotten as well.</returns>
-    public async Task<bool> ResetAsync(ulong guild, string? reason, CancellationToken cancellationToken)
+    public async Task<bool> ResetAsync(GuildId guild, string? reason, CancellationToken cancellationToken)
     {
         var hadBio = store.Get(guild)?.Bio is not null;
         await DiscordErrors.RunAsync(
             () => rest.ModifyCurrentGuildUserAsync(
-                guild,
+                guild.Value,
                 options =>
                 {
                     options.Nickname = string.Empty;
@@ -150,7 +150,7 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
 
             try
             {
-                var member = await rest.GetGuildUserAsync(guild, me.Id, cancellationToken: cancellationToken);
+                var member = await rest.GetGuildUserAsync(guild.Value, me.Id, cancellationToken: cancellationToken);
                 var nicknameDrifted = wanted.Nickname is not null && !string.Equals(member.Nickname, wanted.Nickname, StringComparison.Ordinal);
                 if (!nicknameDrifted && wanted.Bio is null)
                 {
@@ -158,7 +158,7 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
                 }
 
                 await rest.ModifyCurrentGuildUserAsync(
-                    guild,
+                    guild.Value,
                     options =>
                     {
                         if (nicknameDrifted)
@@ -192,7 +192,7 @@ public sealed class IdentityService(RestClient rest, IdentityStore store, Access
     /// <param name="guild">ID of the server.</param>
     /// <param name="change">Receives the stored identity (or null) and returns the new one (or null to forget it).</param>
     /// <returns>True when the store was written.</returns>
-    private bool Remember(ulong guild, Func<StoredIdentity?, StoredIdentity?> change)
+    private bool Remember(GuildId guild, Func<StoredIdentity?, StoredIdentity?> change)
     {
         try
         {

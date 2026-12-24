@@ -29,18 +29,23 @@ internal static class ChannelDescriptions
     /// <summary>The channel's ID.</summary>
     /// <param name="channel">The channel.</param>
     /// <returns>The ID.</returns>
-    public static ulong IdOf(IGuildChannel channel) => channel.Id;
+    public static ChannelId IdOf(IGuildChannel channel) => new(channel.Id);
 
     /// <summary>The ID of the category the channel is in, when it has one.</summary>
     /// <param name="channel">The channel.</param>
     /// <returns>The category ID, or null.</returns>
-    public static ulong? ParentIdOf(IGuildChannel channel) => channel switch
+    public static ChannelId? ParentIdOf(IGuildChannel channel) => channel switch
     {
-        TextGuildChannel text => text.ParentId,
-        ForumGuildChannel forum => forum.ParentId,
-        ObfuscatedGuildChannel obfuscated => obfuscated.ParentId,
+        TextGuildChannel text => Parent(text.ParentId),
+        ForumGuildChannel forum => Parent(forum.ParentId),
+        ObfuscatedGuildChannel obfuscated => Parent(obfuscated.ParentId),
         _ => null,
     };
+
+    /// <summary>A parent ID as Discord gave it.</summary>
+    /// <param name="parent">The number, or null when the channel is in no category.</param>
+    /// <returns>The category ID, or null.</returns>
+    private static ChannelId? Parent(ulong? parent) => parent is { } id ? new ChannelId(id) : null;
 
     /// <summary>One list line describing a channel.</summary>
     /// <param name="channel">The channel.</param>
@@ -56,7 +61,7 @@ internal static class ChannelDescriptions
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="channel">The channel to describe.</param>
     public static void AppendLine(StringBuilder sb, IGuildChannel channel)
-        => sb.Append("- ").Append(TypeName(channel)).Append(" channel: ").Append(channel.Name).Append(" (ID: ").Append(IdOf(channel)).Append(')');
+        => sb.Append("- ").Append(TypeName(channel)).Append(" channel: ").Append(channel.Name).Append(" (ID: ").Append(IdOf(channel).Value).Append(')');
 
     /// <summary>The text of <c>list_channels</c>: every channel in position order.</summary>
     /// <param name="channels">The channels to list.</param>
@@ -71,9 +76,9 @@ internal static class ChannelDescriptions
     /// <param name="categoryId">Only channels in this category, or null. It must be one of the server's categories.</param>
     /// <param name="nameContains">Only channels whose name contains this, or null.</param>
     /// <returns>The list, or why it is empty.</returns>
-    public static string Filtered(IReadOnlyList<IGuildChannel> channels, ulong guildId, string? typeName, ulong? categoryId, string? nameContains)
+    public static string Filtered(IReadOnlyList<IGuildChannel> channels, GuildId guildId, string? typeName, ChannelId? categoryId, string? nameContains)
     {
-        if (categoryId is { } category && channels.OfType<CategoryGuildChannel>().All(c => c.Id != category))
+        if (categoryId is { } category && channels.OfType<CategoryGuildChannel>().All(c => c.Id != category.Value))
         {
             throw new McpException($"Category {category} was not found in server {guildId}.");
         }
@@ -102,7 +107,7 @@ internal static class ChannelDescriptions
     /// <param name="newName">Its name now.</param>
     /// <param name="channelId">ID of the channel.</param>
     /// <returns>The text.</returns>
-    public static string Updated(IGuildChannel existing, string newName, ulong channelId)
+    public static string Updated(IGuildChannel existing, string newName, ChannelId channelId)
         => $"Updated {TypeName(existing).ToLowerInvariant()} channel: {newName} (ID: {channelId.ToString(CultureInfo.InvariantCulture)})";
 
     /// <summary>What <c>delete_channel</c> says.</summary>
@@ -119,10 +124,10 @@ internal static class ChannelDescriptions
     /// <param name="channelId">ID of the channel to fetch.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The channel.</returns>
-    public static async Task<IGuildChannel> GetInGuildAsync(RestClient rest, ulong guildId, ulong channelId, CancellationToken cancellationToken)
+    public static async Task<IGuildChannel> GetInGuildAsync(RestClient rest, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
     {
-        var channel = await rest.GetChannelAsync(channelId, cancellationToken: cancellationToken);
-        return channel is IGuildChannel guildChannel && guildChannel.GuildId == guildId
+        var channel = await rest.GetChannelAsync(channelId.Value, cancellationToken: cancellationToken);
+        return channel is IGuildChannel guildChannel && guildChannel.GuildId == guildId.Value
             ? guildChannel
             : throw new McpException($"Channel {channelId} was not found in server {guildId}.");
     }
@@ -133,7 +138,7 @@ internal static class ChannelDescriptions
     /// <param name="categoryId">ID of the category.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The category.</returns>
-    public static async Task<CategoryGuildChannel> GetCategoryAsync(RestClient rest, ulong guildId, ulong categoryId, CancellationToken cancellationToken)
+    public static async Task<CategoryGuildChannel> GetCategoryAsync(RestClient rest, GuildId guildId, ChannelId categoryId, CancellationToken cancellationToken)
         => await GetInGuildAsync(rest, guildId, categoryId, cancellationToken) is CategoryGuildChannel category
             ? category
             : throw new McpException($"Channel {categoryId} is not a category.");

@@ -32,11 +32,11 @@ public sealed class ReactionTools(RestClient rest)
         [Description("Emoji: a Unicode character, or name:id for a custom emoji")] string emoji,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
         var parsed = EmojiParser.Parse(emoji);
 
-        await DiscordErrors.RunAsync(() => rest.AddMessageReactionAsync(channel, message, parsed, cancellationToken: cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.AddMessageReactionAsync(channel.Value, message.Value, parsed, cancellationToken: cancellationToken));
         return $"Added reaction {emoji.Trim()} to message {message.ToString(CultureInfo.InvariantCulture)}.";
     }
 
@@ -62,8 +62,8 @@ public sealed class ReactionTools(RestClient rest)
         [Description("Discord user ID, for scope user")] string? userId = null,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
         var mode = (scope ?? "own").Trim().ToLowerInvariant();
         var shown = message.ToString(CultureInfo.InvariantCulture);
 
@@ -71,19 +71,19 @@ public sealed class ReactionTools(RestClient rest)
         {
             case "own":
                 var own = EmojiParser.Parse(emoji);
-                await DiscordErrors.RunAsync(() => rest.DeleteCurrentUserMessageReactionAsync(channel, message, own, cancellationToken: cancellationToken));
+                await DiscordErrors.RunAsync(() => rest.DeleteCurrentUserMessageReactionAsync(channel.Value, message.Value, own, cancellationToken: cancellationToken));
                 return $"Removed the bot's reaction {emoji.Trim()} from message {shown}.";
             case "user":
-                var user = SnowflakeParser.Require(userId, nameof(userId));
+                var user = UserId.Require(userId, nameof(userId));
                 var theirs = EmojiParser.Parse(emoji);
-                await DiscordErrors.RunAsync(() => rest.DeleteUserMessageReactionAsync(channel, message, theirs, user, cancellationToken: cancellationToken));
+                await DiscordErrors.RunAsync(() => rest.DeleteUserMessageReactionAsync(channel.Value, message.Value, theirs, user.Value, cancellationToken: cancellationToken));
                 return $"Removed {emoji.Trim()} by user {user.ToString(CultureInfo.InvariantCulture)} from message {shown}.";
             case "emoji":
                 var every = EmojiParser.Parse(emoji);
-                await DiscordErrors.RunAsync(() => rest.DeleteAllMessageReactionsForEmojiAsync(channel, message, every, cancellationToken: cancellationToken));
+                await DiscordErrors.RunAsync(() => rest.DeleteAllMessageReactionsForEmojiAsync(channel.Value, message.Value, every, cancellationToken: cancellationToken));
                 return $"Removed every {emoji.Trim()} reaction from message {shown}.";
             case "all":
-                await DiscordErrors.RunAsync(() => rest.DeleteAllMessageReactionsAsync(channel, message, cancellationToken: cancellationToken));
+                await DiscordErrors.RunAsync(() => rest.DeleteAllMessageReactionsAsync(channel.Value, message.Value, cancellationToken: cancellationToken));
                 return $"Removed all reactions from message {shown}.";
             default:
                 throw new McpException("scope must be own, user, emoji or all.");
@@ -111,14 +111,14 @@ public sealed class ReactionTools(RestClient rest)
         [Description("normal (the default) or super: which kind of reaction to list")] string? type = null,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
         var parsed = EmojiParser.Parse(emoji);
         ToolArguments.Range(count, 1, 100, nameof(count));
         var kind = type is null ? ReactionType.Normal : ToolArguments.Choice(type, nameof(type), ("normal", ReactionType.Normal), ("super", ReactionType.Burst), ("burst", ReactionType.Burst));
         var label = kind == ReactionType.Burst ? "users who sent a super reaction with" : "users who reacted with";
 
-        var users = await DiscordErrors.RunAsync(async () => await rest.GetMessageReactionsAsync(channel, message, parsed, new MessageReactionsPaginationProperties { Type = kind }).Take(count).ToListAsync(cancellationToken));
+        var users = await DiscordErrors.RunAsync(async () => await rest.GetMessageReactionsAsync(channel.Value, message.Value, parsed, new MessageReactionsPaginationProperties { Type = kind }).Take(count).ToListAsync(cancellationToken));
         return users.Count == 0
             ? $"Nobody reacted with {emoji.Trim()}{(kind == ReactionType.Burst ? " as a super reaction" : string.Empty)}."
             : ListText.Build($"{label} {emoji.Trim()}", users.Count, users, static (sb, u) => sb.Append("- ").Append(u.Username).Append(" (ID: ").Append(u.Id).Append(')'));

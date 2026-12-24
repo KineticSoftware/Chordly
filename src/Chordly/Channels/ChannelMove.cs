@@ -38,7 +38,7 @@ public sealed record ChannelMove(
     /// <param name="positions">The positions to send.</param>
     /// <param name="channels">The server's channels.</param>
     /// <param name="guildId">ID of the server.</param>
-    internal static void RequireInGuild(GuildChannelPositionProperties[] positions, IReadOnlyList<IGuildChannel> channels, ulong guildId)
+    internal static void RequireInGuild(GuildChannelPositionProperties[] positions, IReadOnlyList<IGuildChannel> channels, GuildId guildId)
     {
         var known = channels.Select(c => c.Id).ToHashSet();
         foreach (var position in positions)

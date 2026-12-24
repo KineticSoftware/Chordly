@@ -16,7 +16,7 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
     /// <param name="status">active, archived or private; null means active.</param>
     /// <param name="channelId">The channel asked about, or null.</param>
     /// <returns>The status in lower case.</returns>
-    public static string ParseStatus(string? status, ulong? channelId)
+    public static string ParseStatus(string? status, ChannelId? channelId)
     {
         var which = (status ?? "active").Trim().ToLowerInvariant();
         if (which is not ("active" or "archived" or "private"))
@@ -39,7 +39,7 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
     /// <param name="status">A status from <see cref="ParseStatus"/>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>What was found.</returns>
-    public static async Task<ThreadListing> ReadAsync(RestClient rest, ulong guildId, ulong? channelId, string status, CancellationToken cancellationToken)
+    public static async Task<ThreadListing> ReadAsync(RestClient rest, GuildId guildId, ChannelId? channelId, string status, CancellationToken cancellationToken)
     {
         IGuildChannel? parent = null;
         if (channelId is { } id)
@@ -54,16 +54,16 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
         List<GuildThread> found;
         if (status == "active")
         {
-            var active = await rest.GetActiveGuildThreadsAsync(guildId, cancellationToken: cancellationToken);
-            found = [.. active.Where(t => channelId is null || t.ParentId == channelId)];
+            var active = await rest.GetActiveGuildThreadsAsync(guildId.Value, cancellationToken: cancellationToken);
+            found = [.. active.Where(t => channelId is null || t.ParentId == channelId.Value.Value)];
         }
         else
         {
             var channel = channelId ?? throw new McpException($"channelId is required to list {status} threads.");
             IAsyncEnumerable<GuildThread> source = status switch
             {
-                "archived" => rest.GetPublicArchivedGuildThreadsAsync(channel),
-                _ => rest.GetPrivateArchivedGuildThreadsAsync(channel),
+                "archived" => rest.GetPublicArchivedGuildThreadsAsync(channel.Value),
+                _ => rest.GetPrivateArchivedGuildThreadsAsync(channel.Value),
             };
             found = await source.Take(MaxArchived).ToListAsync(cancellationToken);
         }
@@ -71,7 +71,7 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
         Dictionary<ulong, string> names = [];
         if (channelId is null && found.Count > 0)
         {
-            foreach (var channel in await rest.GetGuildChannelsAsync(guildId, cancellationToken: cancellationToken))
+            foreach (var channel in await rest.GetGuildChannelsAsync(guildId.Value, cancellationToken: cancellationToken))
             {
                 names[channel.Id] = channel.Name;
             }

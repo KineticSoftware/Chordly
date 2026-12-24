@@ -19,7 +19,7 @@ internal static class RawRest
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
     public static Task<JsonNode?> PatchChannelAsync(
-        RestClient rest, ulong channelId, JsonObject body, RestRequestProperties? properties, CancellationToken cancellationToken)
+        RestClient rest, ChannelId channelId, JsonObject body, RestRequestProperties? properties, CancellationToken cancellationToken)
         => SendAsync(rest, HttpMethod.Patch, $"/channels/{channelId}", body, properties, cancellationToken);
 
     /// <summary>Modifies a guild member with a raw body, so a field can be sent as an explicit <c>null</c>.</summary>
@@ -31,7 +31,7 @@ internal static class RawRest
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
     public static Task<JsonNode?> PatchMemberAsync(
-        RestClient rest, ulong guildId, ulong userId, JsonObject body, RestRequestProperties? properties, CancellationToken cancellationToken)
+        RestClient rest, GuildId guildId, UserId userId, JsonObject body, RestRequestProperties? properties, CancellationToken cancellationToken)
         => SendAsync(rest, HttpMethod.Patch, $"/guilds/{guildId}/members/{userId}", body, properties, cancellationToken);
 
     /// <summary>Sends a GET for a route NetCord has no method for and parses the JSON answer.</summary>

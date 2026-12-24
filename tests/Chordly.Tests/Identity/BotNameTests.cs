@@ -46,14 +46,14 @@ public sealed class BotNameTests : IDisposable
     public void The_store_survives_a_restart_and_drops_empty_entries()
     {
         IdentityStore first = new(_directory);
-        first.Update(GuildId, _ => new StoredIdentity("Aurora", "Helper"));
-        first.Update(GuildId + 1, _ => new StoredIdentity("Other", null));
+        first.Update(new(GuildId), _ => new StoredIdentity("Aurora", "Helper"));
+        first.Update(new(GuildId + 1), _ => new StoredIdentity("Other", null));
 
         IdentityStore second = new(_directory);
-        Assert.Equal(new StoredIdentity("Aurora", "Helper"), second.Get(GuildId));
+        Assert.Equal(new StoredIdentity("Aurora", "Helper"), second.Get(new(GuildId)));
 
-        second.Update(GuildId + 1, c => c! with { Nickname = null });
-        Assert.Null(new IdentityStore(_directory).Get(GuildId + 1));
+        second.Update(new(GuildId + 1), c => c! with { Nickname = null });
+        Assert.Null(new IdentityStore(_directory).Get(new(GuildId + 1)));
         Assert.Single(new IdentityStore(_directory).All());
     }
 
@@ -61,7 +61,7 @@ public sealed class BotNameTests : IDisposable
     public async Task Concurrent_updates_all_land_and_leave_no_temporary_files()
     {
         IdentityStore store = new(_directory);
-        await Task.WhenAll(Enumerable.Range(1, 40).Select(i => Task.Run(() => store.Update((ulong)i, _ => new StoredIdentity($"n{i}", null)), TestContext.Current.CancellationToken)));
+        await Task.WhenAll(Enumerable.Range(1, 40).Select(i => Task.Run(() => store.Update(new((ulong)i), _ => new StoredIdentity($"n{i}", null)), TestContext.Current.CancellationToken)));
 
         Assert.Equal(40, new IdentityStore(_directory).All().Count);
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
@@ -74,12 +74,12 @@ public sealed class BotNameTests : IDisposable
         File.WriteAllText(Path.Combine(_directory, IdentityStore.FileName), "{ not json");
 
         IdentityStore store = new(_directory);
-        Assert.Null(store.Get(GuildId));
+        Assert.Null(store.Get(new(GuildId)));
         Assert.NotNull(store.SetAsidePath);
         Assert.True(File.Exists(store.SetAsidePath));
 
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
-        Assert.Equal("Aurora", new IdentityStore(_directory).Get(GuildId)!.Nickname);
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
+        Assert.Equal("Aurora", new IdentityStore(_directory).Get(new(GuildId))!.Nickname);
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public sealed class BotNameTests : IDisposable
         try
         {
             IdentityStore store = new(Path.Combine(blocker, "sub"));
-            Assert.ThrowsAny<IOException>(() => store.Update(GuildId, _ => new StoredIdentity("Aurora", null)));
-            Assert.Null(store.Get(GuildId));
+            Assert.ThrowsAny<IOException>(() => store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null)));
+            Assert.Null(store.Get(new(GuildId)));
         }
         finally
         {
@@ -129,11 +129,11 @@ public sealed class BotNameTests : IDisposable
         var discord = Discord();
         var (command, store) = Build(discord);
 
-        var reply = await command.RunAsync(GuildId, Permissions.SendMessages, "mallory", Invoker, "set", "Evil", TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.SendMessages, "mallory", new(Invoker), "set", "Evil", TestContext.Current.CancellationToken);
 
         Assert.Contains("Manage Server", reply, StringComparison.Ordinal);
         Assert.Empty(discord.Requests);
-        Assert.Null(store.Get(GuildId));
+        Assert.Null(store.Get(new(GuildId)));
     }
 
     [Fact]
@@ -142,11 +142,11 @@ public sealed class BotNameTests : IDisposable
         var discord = Discord();
         var (command, store) = Build(discord);
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "set", "  Aurora  ", TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "set", "  Aurora  ", TestContext.Current.CancellationToken);
 
         Assert.Contains("**Aurora**", reply, StringComparison.Ordinal);
-        Assert.Equal("Aurora", store.Get(GuildId)!.Nickname);
-        Assert.Equal("Aurora", new IdentityStore(_directory).Get(GuildId)!.Nickname);
+        Assert.Equal("Aurora", store.Get(new(GuildId))!.Nickname);
+        Assert.Equal("Aurora", new IdentityStore(_directory).Get(new(GuildId))!.Nickname);
         Assert.Equal("Aurora", JsonElement.Parse(Assert.Single(discord.Requests, r => r.Method == HttpMethod.Patch).Body!).GetProperty("nick").GetString());
     }
 
@@ -160,11 +160,11 @@ public sealed class BotNameTests : IDisposable
         var discord = Discord();
         var (command, store) = Build(discord);
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "set", name, TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "set", name, TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(reply);
         Assert.DoesNotContain(discord.Requests, r => r.Method == HttpMethod.Patch);
-        Assert.Null(store.Get(GuildId));
+        Assert.Null(store.Get(new(GuildId)));
     }
 
     [Fact]
@@ -173,10 +173,10 @@ public sealed class BotNameTests : IDisposable
         var discord = new FakeDiscordHandler().On(HttpMethod.Patch, $"/guilds/{GuildId}/members/@me", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
         var (command, store) = Build(discord);
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "set", "Aurora", TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "set", "Aurora", TestContext.Current.CancellationToken);
 
         Assert.Contains("Change Nickname", reply, StringComparison.Ordinal);
-        Assert.Null(store.Get(GuildId));
+        Assert.Null(store.Get(new(GuildId)));
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public sealed class BotNameTests : IDisposable
     {
         var (command, _) = Build(Discord());
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "set", "**@everyone**", TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "set", "**@everyone**", TestContext.Current.CancellationToken);
 
         Assert.DoesNotContain("@everyone", reply, StringComparison.Ordinal);
         Assert.Contains("\\*\\*@​everyone\\*\\*", reply, StringComparison.Ordinal);
@@ -195,12 +195,12 @@ public sealed class BotNameTests : IDisposable
     {
         var discord = Discord("Aurora");
         var (command, store) = Build(discord);
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", "Helper"));
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", "Helper"));
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "reset", null, TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "reset", null, TestContext.Current.CancellationToken);
 
         Assert.Contains("own name", reply, StringComparison.Ordinal);
-        Assert.Null(store.Get(GuildId));
+        Assert.Null(store.Get(new(GuildId)));
         var body = JsonElement.Parse(Assert.Single(discord.Requests, r => r.Method == HttpMethod.Patch).Body!);
         Assert.Equal(string.Empty, body.GetProperty("nick").GetString()); // an empty nickname is how Discord resets it
         Assert.True(body.TryGetProperty("bio", out _));
@@ -210,9 +210,9 @@ public sealed class BotNameTests : IDisposable
     public async Task Show_reports_the_current_name_and_what_is_remembered()
     {
         var (command, store) = Build(Discord("Aurora"));
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
 
-        var reply = await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "show", null, TestContext.Current.CancellationToken);
+        var reply = await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "show", null, TestContext.Current.CancellationToken);
 
         Assert.Contains("**Aurora**", reply, StringComparison.Ordinal);
         Assert.Contains("Remembered", reply, StringComparison.Ordinal);
@@ -223,13 +223,13 @@ public sealed class BotNameTests : IDisposable
     {
         var discord = Discord();
         var (command, store) = Build(discord);
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
 
-        await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "bio", "Helps with roles", TestContext.Current.CancellationToken);
-        Assert.Equal(new StoredIdentity("Aurora", "Helps with roles"), store.Get(GuildId));
+        await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "bio", "Helps with roles", TestContext.Current.CancellationToken);
+        Assert.Equal(new StoredIdentity("Aurora", "Helps with roles"), store.Get(new(GuildId)));
 
-        await command.RunAsync(GuildId, Permissions.ManageGuild, "alex", Invoker, "bio", null, TestContext.Current.CancellationToken);
-        Assert.Equal(new StoredIdentity("Aurora", null), store.Get(GuildId));
+        await command.RunAsync(new(GuildId), Permissions.ManageGuild, "alex", new(Invoker), "bio", null, TestContext.Current.CancellationToken);
+        Assert.Equal(new StoredIdentity("Aurora", null), store.Get(new(GuildId)));
     }
 
     // ---- tools share the store ----
@@ -243,11 +243,11 @@ public sealed class BotNameTests : IDisposable
         var (isError, text) = await CallAsync(server, "edit_bot_identity", ("nickname", "Aurora"));
 
         Assert.False(isError, text);
-        Assert.Equal("Aurora", new IdentityStore(server.DataDirectory).Get(GuildId)!.Nickname);
+        Assert.Equal("Aurora", new IdentityStore(server.DataDirectory).Get(new(GuildId))!.Nickname);
 
         var (resetError, _) = await CallAsync(server, "edit_bot_identity", ("nickname", ""));
         Assert.False(resetError);
-        Assert.Null(new IdentityStore(server.DataDirectory).Get(GuildId));
+        Assert.Null(new IdentityStore(server.DataDirectory).Get(new(GuildId)));
     }
 
     // ---- startup ----
@@ -257,7 +257,7 @@ public sealed class BotNameTests : IDisposable
     {
         var discord = Discord("Something else");
         var (_, store) = Build(discord);
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
         List<string> log = [];
 
         var applied = await new IdentityService(discord.CreateClient(), store, Policies.Open).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
@@ -278,7 +278,7 @@ public sealed class BotNameTests : IDisposable
             .On(HttpMethod.Get, "/users/@me", $$"""{"id":"{{FakeDiscordHandler.BotId}}","username":"carlbot","discriminator":"0","avatar":null,"bot":true}""")
             .On(HttpMethod.Get, $"/guilds/{GuildId}/members/{FakeDiscordHandler.BotId}", FakeDiscordHandler.Error(10004, "Unknown Guild"), HttpStatusCode.NotFound);
         var (_, store) = Build(discord);
-        store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
+        store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
         List<string> log = [];
 
         var applied = await new IdentityService(discord.CreateClient(), store, Policies.Open).EnforceAsync(m => { log.Add(m); return Task.CompletedTask; }, TestContext.Current.CancellationToken);
@@ -292,10 +292,10 @@ public sealed class BotNameTests : IDisposable
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Patch, $"/guilds/{GuildId}/members/@me", BotMember("Aurora"));
         IdentityStore store = new(_directory);
-        store.Update(GuildId, _ => new StoredIdentity("Chosen in server", null));
+        store.Update(new(GuildId), _ => new StoredIdentity("Chosen in server", null));
 
         await new IdentityApplier(discord.CreateClient(), store, TextWriter.Null).ApplyAsync(
-            GuildId, new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Default", Bio = "Env bio" }, TestContext.Current.CancellationToken);
+            new(GuildId), new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Default", Bio = "Env bio" }, TestContext.Current.CancellationToken);
 
         var body = JsonElement.Parse(Assert.Single(discord.Requests).Body!);
         Assert.Equal("Chosen in server", body.GetProperty("nick").GetString());
@@ -322,12 +322,12 @@ public sealed class BotNameTests : IDisposable
         try
         {
             IdentityStore store = new(directory);
-            store.Update(7, _ => new StoredIdentity("Aurora", null));
-            Assert.NotNull(store.Get(7));
+            store.Update(new(7), _ => new StoredIdentity("Aurora", null));
+            Assert.NotNull(store.Get(new(7)));
 
-            store.Remove(7);
+            store.Remove(new(7));
 
-            Assert.Null(new IdentityStore(directory).Get(7));
+            Assert.Null(new IdentityStore(directory).Get(new(7)));
         }
         finally
         {
@@ -340,7 +340,7 @@ public sealed class BotNameTests : IDisposable
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler());
 
-        var reply = await server.Services.GetRequiredService<BotNameCommand>().RunAsync(GuildId, Permissions.ManageGuild, "dana", 1, "dance", null, CancellationToken.None);
+        var reply = await server.Services.GetRequiredService<BotNameCommand>().RunAsync(new(GuildId), Permissions.ManageGuild, "dana", new(1), "dance", null, CancellationToken.None);
 
         Assert.Equal("That sub-command is not known.", reply);
     }

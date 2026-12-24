@@ -65,11 +65,11 @@ internal static partial class StartupSummary
             {
                 if (guilds.FirstOrDefault(g => g.Id == defaultGuild) is { } known)
                 {
-                    DefaultServer(logger, known.Name, defaultGuild);
+                    DefaultServer(logger, known.Name, new GuildId(defaultGuild));
                 }
                 else
                 {
-                    DefaultServerMissing(logger, defaultGuild);
+                    DefaultServerMissing(logger, new GuildId(defaultGuild));
                 }
             }
             else if (guilds.Count != 1)
@@ -102,10 +102,10 @@ internal static partial class StartupSummary
     private static partial void Servers(ILogger logger, int count, string servers);
 
     [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "Default server: {Name} ({Guild})")]
-    private static partial void DefaultServer(ILogger logger, string name, ulong guild);
+    private static partial void DefaultServer(ILogger logger, string name, GuildId guild);
 
     [LoggerMessage(EventId = 15, Level = LogLevel.Warning, Message = "The default server {Guild} (CHORDLY_DISCORD_GUILD_ID) is not one the bot has joined; tools that omit guildId will fail until it is invited.")]
-    private static partial void DefaultServerMissing(ILogger logger, ulong guild);
+    private static partial void DefaultServerMissing(ILogger logger, GuildId guild);
 
     [LoggerMessage(EventId = 16, Level = LogLevel.Information, Message = "No default server: tools need a guildId{Hint}.")]
     private static partial void NoDefaultServer(ILogger logger, string hint);

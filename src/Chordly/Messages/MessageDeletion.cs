@@ -17,15 +17,15 @@ internal static class MessageDeletion
     /// <param name="thread">The thread a webhook message is in, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when Discord has answered.</returns>
-    public static async Task DeleteAsync(RestClient rest, MessageRoute route, ulong message, ulong? thread, CancellationToken cancellationToken)
+    public static async Task DeleteAsync(RestClient rest, MessageRoute route, MessageId message, ChannelId? thread, CancellationToken cancellationToken)
     {
         if (route.Webhook is { } hook)
         {
-            await rest.DeleteWebhookMessageAsync(hook.Id, hook.Token, message, thread, cancellationToken: cancellationToken);
+            await rest.DeleteWebhookMessageAsync(hook.Id.Value, hook.Token, message.Value, thread?.Value, cancellationToken: cancellationToken);
             return;
         }
 
-        await rest.DeleteMessageAsync(await route.ChannelAsync(rest, cancellationToken), message, cancellationToken: cancellationToken);
+        await rest.DeleteMessageAsync((await route.ChannelAsync(rest, cancellationToken)).Value, message.Value, cancellationToken: cancellationToken);
     }
 
     /// <summary>Reads the IDs of a bulk delete, each kept once. A webhook has no bulk delete.</summary>

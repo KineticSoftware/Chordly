@@ -20,14 +20,14 @@ internal static class ChannelOps
     /// <param name="properties">What to create: name, type, parent category and the rest.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The channel Discord created.</returns>
-    public static async Task<IGuildChannel> CreateAsync(RestClient rest, ulong guild, GuildChannelProperties properties, CancellationToken cancellationToken)
+    public static async Task<IGuildChannel> CreateAsync(RestClient rest, GuildId guild, GuildChannelProperties properties, CancellationToken cancellationToken)
     {
         if (properties.ParentId is { } category)
         {
-            await ChannelDescriptions.GetCategoryAsync(rest, guild, category, cancellationToken);
+            await ChannelDescriptions.GetCategoryAsync(rest, guild, new ChannelId(category), cancellationToken);
         }
 
-        return await rest.CreateGuildChannelAsync(guild, properties, cancellationToken: cancellationToken);
+        return await rest.CreateGuildChannelAsync(guild.Value, properties, cancellationToken: cancellationToken);
     }
 
     /// <summary>The line every create tool returns, for example <c>Created text channel: general (ID: 1)</c>.</summary>
@@ -71,14 +71,14 @@ internal static class ChannelOps
     /// <param name="categoryId">The category ID text; empty text moves the channel out of its category, null leaves it.</param>
     /// <param name="parameterName">The tool parameter name for error messages.</param>
     /// <returns>The parsed category ID, or null when none was given.</returns>
-    public static ulong? ApplyCategory(JsonObject body, string? categoryId, string parameterName)
+    public static ChannelId? ApplyCategory(JsonObject body, string? categoryId, string parameterName)
     {
         if (categoryId is null)
         {
             return null;
         }
 
-        var parent = SnowflakeParser.Optional(categoryId, parameterName);
+        var parent = ChannelId.Optional(categoryId, parameterName);
         body["parent_id"] = parent is { } id ? id.ToString(CultureInfo.InvariantCulture) : null;
         return parent;
     }
@@ -98,9 +98,9 @@ internal static class ChannelOps
     /// <returns>The channel before the change and the name Discord reports afterwards.</returns>
     public static async Task<(IGuildChannel Existing, string Name)> PatchAsync(
         RestClient rest,
-        ulong guild,
-        ulong channel,
-        ulong? parent,
+        GuildId guild,
+        ChannelId channel,
+        ChannelId? parent,
         JsonObject body,
         string? reason,
         Action<IGuildChannel>? check,
@@ -128,11 +128,11 @@ internal static class ChannelOps
     /// <param name="channel">ID of the stage channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The stage, or null when none is live.</returns>
-    public static async Task<StageInstance?> FindStageAsync(RestClient rest, ulong channel, CancellationToken cancellationToken)
+    public static async Task<StageInstance?> FindStageAsync(RestClient rest, ChannelId channel, CancellationToken cancellationToken)
     {
         try
         {
-            return await rest.GetStageInstanceAsync(channel, cancellationToken: cancellationToken);
+            return await rest.GetStageInstanceAsync(channel.Value, cancellationToken: cancellationToken);
         }
         catch (RestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -146,7 +146,7 @@ internal static class ChannelOps
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the channel is checked.</returns>
-    public static async Task RequireStageChannelAsync(RestClient rest, ulong guild, ulong channel, CancellationToken cancellationToken)
+    public static async Task RequireStageChannelAsync(RestClient rest, GuildId guild, ChannelId channel, CancellationToken cancellationToken)
     {
         if (await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not StageGuildChannel)
         {
@@ -160,7 +160,7 @@ internal static class ChannelOps
     /// <param name="thread">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the channel is checked.</returns>
-    public static async Task RequireThreadAsync(RestClient rest, ulong guild, ulong thread, CancellationToken cancellationToken)
+    public static async Task RequireThreadAsync(RestClient rest, GuildId guild, ChannelId thread, CancellationToken cancellationToken)
     {
         if (await ChannelDescriptions.GetInGuildAsync(rest, guild, thread, cancellationToken) is not GuildThread)
         {
@@ -202,7 +202,7 @@ internal static class ChannelOps
 
         if (tags is not null)
         {
-            var parent = await ChannelDescriptions.GetInGuildAsync(rest, thread.GuildId, thread.ParentId, cancellationToken);
+            var parent = await ChannelDescriptions.GetInGuildAsync(rest, new GuildId(thread.GuildId), new ChannelId(thread.ParentId), cancellationToken);
             if (parent is not ForumGuildChannel forum)
             {
                 throw new McpException($"Thread {thread.Id} is not a forum post, so it has no tags.");

@@ -52,9 +52,9 @@ public class OverwriteRulesTests
                 .On(HttpMethod.Get, "/users/@me", $$"""{"id":"{{FakeDiscordHandler.BotId}}","username":"bot","discriminator":"0","avatar":null}""")
                 .On(HttpMethod.Get, $"/guilds/{GuildId}/members/{FakeDiscordHandler.BotId}", FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "bot", roles: $"\"{Held}\""));
             var rest = discord.CreateClient();
-            var found = await ChannelDescriptions.GetInGuildAsync(rest, GuildId, ChannelId, CancellationToken.None);
+            var found = await ChannelDescriptions.GetInGuildAsync(rest, new(GuildId), new(ChannelId), CancellationToken.None);
 
-            await OverwriteRules.CheckTargetAsync(rest, new BotUser(rest), GuildId, found, PermissionOverwriteType.Role, Held, Permissions.ViewChannel, CancellationToken.None);
+            await OverwriteRules.CheckTargetAsync(rest, new BotUser(rest), new(GuildId), found, PermissionOverwriteType.Role, Held, Permissions.ViewChannel, CancellationToken.None);
         }
     }
 }

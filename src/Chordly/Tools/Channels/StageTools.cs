@@ -42,9 +42,9 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var level = StageSettings.ParsePrivacy(privacy);
-        var linked = SnowflakeParser.Optional(eventId, nameof(eventId));
+        var linked = ScheduledEventId.Optional(eventId, nameof(eventId));
         StageSettings.CheckTopic(topic);
 
         var (stage, created) = await DiscordErrors.RunAsync(async () =>
@@ -60,7 +60,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
                 }
 
                 return (await rest.CreateStageInstanceAsync(
-                    new StageInstanceProperties(channel, topic.Trim()) { PrivacyLevel = level, SendStartNotification = sendStartNotification, GuildScheduledEventId = linked },
+                    new StageInstanceProperties(channel.Value, topic.Trim()) { PrivacyLevel = level, SendStartNotification = sendStartNotification, GuildScheduledEventId = linked?.Value },
                     ToolArguments.Reason(reason),
                     cancellationToken), true);
             }
@@ -70,7 +70,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
                 throw new McpException("A stage is already live: give a topic or privacy to change it.");
             }
 
-            return (await rest.ModifyStageInstanceAsync(channel, o => { o.Topic = topic?.Trim(); o.PrivacyLevel = level; }, ToolArguments.Reason(reason), cancellationToken), false);
+            return (await rest.ModifyStageInstanceAsync(channel.Value, o => { o.Topic = topic?.Trim(); o.PrivacyLevel = level; }, ToolArguments.Reason(reason), cancellationToken), false);
         });
 
         return $"{(created ? "Started" : "Updated")} the stage in channel {channelId.Trim()}: {stage.Topic} ({stage.PrivacyLevel})";
@@ -94,12 +94,12 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
 
         await DiscordErrors.RunAsync(async () =>
         {
             await ChannelOps.RequireStageChannelAsync(rest, guild, channel, cancellationToken);
-            await rest.DeleteStageInstanceAsync(channel, ToolArguments.Reason(reason), cancellationToken);
+            await rest.DeleteStageInstanceAsync(channel.Value, ToolArguments.Reason(reason), cancellationToken);
         });
 
         return $"Ended the stage in channel {channelId.Trim()}.";
@@ -124,13 +124,13 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var source = SnowflakeParser.Require(channelId, nameof(channelId));
-        var target = SnowflakeParser.Require(targetChannelId, nameof(targetChannelId));
+        var source = ChannelId.Require(channelId, nameof(channelId));
+        var target = ChannelId.Require(targetChannelId, nameof(targetChannelId));
 
         var followed = await DiscordErrors.RunAsync(async () =>
         {
             await ChannelDescriptions.GetInGuildAsync(rest, guild, target, cancellationToken);
-            return await rest.FollowAnnouncementGuildChannelAsync(source, target, cancellationToken: cancellationToken);
+            return await rest.FollowAnnouncementGuildChannelAsync(source.Value, target.Value, cancellationToken: cancellationToken);
         });
 
         return $"Channel {channelId.Trim()} is now followed in channel {targetChannelId.Trim()} (webhook ID: {followed.WebhookId.ToString(CultureInfo.InvariantCulture)}).";

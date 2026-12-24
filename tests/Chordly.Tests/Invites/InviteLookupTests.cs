@@ -18,8 +18,8 @@ public class InviteLookupTests
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
-        Assert.Equal("abc123", Assert.Single(await InviteLookup.ListAsync(rest, GuildId, 5, token)).Code);
-        Assert.Empty(await InviteLookup.ListAsync(rest, GuildId, null, token));
+        Assert.Equal("abc123", Assert.Single(await InviteLookup.ListAsync(rest, new(GuildId), new(5), token)).Code);
+        Assert.Empty(await InviteLookup.ListAsync(rest, new(GuildId), null, token));
         Assert.Equal(3, discord.Requests.Count);
     }
 
@@ -30,8 +30,8 @@ public class InviteLookupTests
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
-        await InviteLookup.RequireInServerAsync(rest, 7, "abc123", token);
-        var refused = await Assert.ThrowsAsync<McpException>(() => InviteLookup.RequireInServerAsync(rest, GuildId, "abc123", token));
+        await InviteLookup.RequireInServerAsync(rest, new(7), "abc123", token);
+        var refused = await Assert.ThrowsAsync<McpException>(() => InviteLookup.RequireInServerAsync(rest, new(GuildId), "abc123", token));
 
         Assert.Equal($"Invite abc123 does not belong to server {GuildId}.", refused.Message);
     }

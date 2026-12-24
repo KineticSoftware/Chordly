@@ -15,16 +15,16 @@ internal static class MessageDetails
     /// <param name="thread">The thread a webhook message is in, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The message, and the ID of its channel, or 0 for a webhook message.</returns>
-    public static async Task<(RestMessage Message, ulong Channel)> FetchAsync(
-        RestClient rest, MessageRoute route, ulong message, ulong? thread, CancellationToken cancellationToken)
+    public static async Task<(RestMessage Message, ChannelId Channel)> FetchAsync(
+        RestClient rest, MessageRoute route, MessageId message, ChannelId? thread, CancellationToken cancellationToken)
     {
         if (route.Webhook is { } hook)
         {
-            return (await rest.GetWebhookMessageAsync(hook.Id, hook.Token, message, thread, cancellationToken: cancellationToken), 0UL);
+            return (await rest.GetWebhookMessageAsync(hook.Id.Value, hook.Token, message.Value, thread?.Value, cancellationToken: cancellationToken), default);
         }
 
         var channel = await route.ChannelAsync(rest, cancellationToken);
-        return (await rest.GetMessageAsync(channel, message, cancellationToken: cancellationToken), channel);
+        return (await rest.GetMessageAsync(channel.Value, message.Value, cancellationToken: cancellationToken), channel);
     }
 
     /// <summary>The message as text. The message it replies to is looked up when Discord did not send it along.</summary>
@@ -33,7 +33,7 @@ internal static class MessageDetails
     /// <param name="channel">ID of its channel, or 0 when there is nowhere to look.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    public static async Task<string> DescribeAsync(RestClient rest, RestMessage message, ulong channel, CancellationToken cancellationToken)
+    public static async Task<string> DescribeAsync(RestClient rest, RestMessage message, ChannelId channel, CancellationToken cancellationToken)
     {
         var text = WithAttachments(message);
         if (message.Type != MessageType.Reply || message.MessageReference?.MessageId is not { } referencedId)
@@ -42,11 +42,11 @@ internal static class MessageDetails
         }
 
         var referenced = message.ReferencedMessage;
-        if (referenced is null && channel != 0)
+        if (referenced is null && channel != default)
         {
             try
             {
-                referenced = await rest.GetMessageAsync(channel, referencedId, cancellationToken: cancellationToken);
+                referenced = await rest.GetMessageAsync(channel.Value, referencedId, cancellationToken: cancellationToken);
             }
             catch (RestException)
             {

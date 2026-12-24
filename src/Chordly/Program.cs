@@ -245,7 +245,7 @@ static async Task<int> VerifyAndRunAsync(IHost host, LaunchOptions launch, Func<
 
             if (options.Identity.ApplyOnStartup && SnowflakeParser.TryParse(options.DefaultGuildId, out var guildId))
             {
-                await new IdentityApplier(rest, host.Services.GetRequiredService<IdentityStore>(), Console.Error).ApplyAsync(guildId, options.Identity, CancellationToken.None);
+                await new IdentityApplier(rest, host.Services.GetRequiredService<IdentityStore>(), Console.Error).ApplyAsync(new GuildId(guildId), options.Identity, CancellationToken.None);
             }
 
             await StartupSummary.LogAsync(host.Services, launch, CancellationToken.None);

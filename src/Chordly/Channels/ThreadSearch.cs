@@ -29,7 +29,7 @@ internal sealed record ThreadSearch(string? Search, string? TagIds, string? Sort
     /// <param name="channelId">ID of the forum or media channel, or null (which is refused).</param>
     /// <param name="status">The status argument, which does not combine with a search.</param>
     /// <returns>The forum, the tags to check it has, and the query.</returns>
-    public (ulong ForumId, List<ulong> Tags, string Query) ToQuery(ulong? channelId, string? status)
+    public (ChannelId ForumId, List<ulong> Tags, string Query) ToQuery(ChannelId? channelId, string? status)
     {
         if (status is not null)
         {
@@ -106,7 +106,7 @@ internal sealed record ThreadSearch(string? Search, string? TagIds, string? Sort
     /// <param name="query">The query from <see cref="ToQuery"/>.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
-    public static async Task<JsonNode?> SendAsync(RestClient rest, ulong guildId, ulong forumId, List<ulong> tags, string query, CancellationToken cancellationToken)
+    public static async Task<JsonNode?> SendAsync(RestClient rest, GuildId guildId, ChannelId forumId, List<ulong> tags, string query, CancellationToken cancellationToken)
     {
         var parent = await ChannelDescriptions.GetInGuildAsync(rest, guildId, forumId, cancellationToken);
         if (parent is not ForumGuildChannel forum)
@@ -122,7 +122,7 @@ internal sealed record ThreadSearch(string? Search, string? TagIds, string? Sort
     /// <param name="answer">Discord's answer.</param>
     /// <param name="guildId">ID of the server, for the links.</param>
     /// <returns>The text.</returns>
-    public static string Describe(JsonNode? answer, ulong guildId)
+    public static string Describe(JsonNode? answer, GuildId guildId)
     {
         if (answer?["threads"] is not JsonArray posts)
         {
@@ -150,7 +150,7 @@ internal sealed record ThreadSearch(string? Search, string? TagIds, string? Sort
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="post">The post as Discord sent it.</param>
     /// <param name="guildId">ID of the server, for the link.</param>
-    private static void AppendPost(StringBuilder sb, JsonNode? post, ulong guildId)
+    private static void AppendPost(StringBuilder sb, JsonNode? post, GuildId guildId)
     {
         sb.Append($"- **{post?["name"]}** (ID: {post?["id"]})\n  • Messages: {post?["message_count"]}\n  • Archived: {post?["thread_metadata"]?["archived"]}\n  • Created: {post?["thread_metadata"]?["create_timestamp"]}");
         sb.Append("\n  • Tags: ");

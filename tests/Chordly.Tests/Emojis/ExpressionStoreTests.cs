@@ -17,7 +17,7 @@ public class ExpressionStoreTests
             .On(HttpMethod.Get, route, FakeDiscordHandler.EmojiJson(5, "bolt"))
             .On(HttpMethod.Delete, route, string.Empty, HttpStatusCode.NoContent);
 
-        var removed = await ExpressionStore.DeleteEmojiAsync(discord.CreateClient(), application, 9, 5, "old", TestContext.Current.CancellationToken);
+        var removed = await ExpressionStore.DeleteEmojiAsync(discord.CreateClient(), application, 9, new(5), "old", TestContext.Current.CancellationToken);
 
         Assert.Equal("bolt", removed.Name);
         Assert.Equal([HttpMethod.Get, HttpMethod.Delete], discord.Requests.Select(r => r.Method));

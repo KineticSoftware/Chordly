@@ -21,7 +21,7 @@ public class MessageListTextTests
     [Fact]
     public async Task Replies_are_listed_oldest_first()
     {
-        var text = MessageListText.Replies(await MessagesAsync(), 1);
+        var text = MessageListText.Replies(await MessagesAsync(), new(1));
 
         Assert.StartsWith("**Found 2 replies (scanned 3 messages):** \n", text, StringComparison.Ordinal);
         Assert.True(text.IndexOf("first reply", StringComparison.Ordinal) < text.IndexOf("second reply", StringComparison.Ordinal));
@@ -35,7 +35,7 @@ public class MessageListTextTests
 
         Assert.StartsWith("**Found 1 matching messages (scanned 3):** \n", MessageListText.Matches(messages, "apple"), StringComparison.Ordinal);
         Assert.Equal("No messages containing 'pear' in the 3 most recent messages.", MessageListText.Matches(messages, "pear"));
-        Assert.StartsWith("No replies to message 9 found in the 3 messages", MessageListText.Replies(messages, 9), StringComparison.Ordinal);
+        Assert.StartsWith("No replies to message 9 found in the 3 messages", MessageListText.Replies(messages, new(9)), StringComparison.Ordinal);
     }
 
     [Theory]

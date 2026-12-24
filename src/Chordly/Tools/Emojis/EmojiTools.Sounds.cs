@@ -39,7 +39,7 @@ public sealed partial class EmojiTools
         var guild = guilds.Resolve(guildId);
         if (one is { } soundId)
         {
-            return ExpressionText.Sound(await DiscordErrors.RunAsync(() => Soundboard.GetAsync(rest, guild, soundId, cancellationToken), nameof(GetExpressions)) ?? throw new McpException("Discord sent no sound."));
+            return ExpressionText.Sound(await DiscordErrors.RunAsync(() => Soundboard.GetAsync(rest, guild, new SoundId(soundId), cancellationToken), nameof(GetExpressions)) ?? throw new McpException("Discord sent no sound."));
         }
 
         var answer = await DiscordErrors.RunAsync(() => Soundboard.ListAsync(rest, guild, cancellationToken), nameof(GetExpressions));
@@ -83,7 +83,7 @@ public sealed partial class EmojiTools
             throw new McpException("Nothing to change: give a new name, volume or emoji.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => Soundboard.ModifyAsync(rest, guild, editing, body, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => Soundboard.ModifyAsync(rest, guild, new SoundId(editing), body, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated sound **{updated?["name"]}** (ID: {updated?["sound_id"]})";
     }
 
@@ -102,7 +102,7 @@ public sealed partial class EmojiTools
         }
 
         var guild = guilds.Resolve(guildId);
-        var found = await DiscordErrors.RunAsync(() => Soundboard.DeleteAsync(rest, guild, target, reason, cancellationToken), nameof(DeleteExpression));
+        var found = await DiscordErrors.RunAsync(() => Soundboard.DeleteAsync(rest, guild, new SoundId(target), reason, cancellationToken), nameof(DeleteExpression));
         return $"Deleted sound **{found?["name"]}** (ID: {target.ToString(CultureInfo.InvariantCulture)})";
     }
 }
