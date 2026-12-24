@@ -91,9 +91,15 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// The line of a successful answer that says Discord would not give one part of it, or null. Some tools report a refusal there
     /// instead of failing the whole call.
     /// </summary>
+    /// <param name="answer">The text of a successful answer.</param>
+    /// <returns>The first such line, or null.</returns>
     internal static string? RefusedPart(string answer)
         => PartRefused().Match(answer) is { Success: true } part ? part.Value : null;
 
+    /// <summary>Keeps the line for a call that did not fail, which may still have had one part refused.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="answer">The text of the answer.</param>
     private void RecordAnswer(string tool, string step, string answer)
     {
         var part = RefusedPart(answer);
@@ -214,7 +220,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]
     private static partial Regex PermissionError();
 
-    [GeneratedRegex(@"^.*(?:: not available\. |not available \().*$", RegexOptions.Multiline)]
+    /// <summary>A refused section or list. A sound that needs more boosts also reads "not available", but not after a colon.</summary>
+    [GeneratedRegex(@"^.*: not available(?:\. | \().*$", RegexOptions.Multiline)]
     private static partial Regex PartRefused();
 
     [GeneratedRegex(@"https://\S*/api/webhooks/\S+")]

@@ -1,26 +1,50 @@
+using System.Net;
 using System.Text.Json.Nodes;
+using Chordly.Emojis;
 using Chordly.Events;
+using Chordly.Server;
+using Chordly.Tests.Support;
+using ModelContextProtocol;
+using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Live;
 
-/// <summary>How the live run reads answers. These run without a server, so a changed wording is noticed before the next live run.</summary>
+/// <summary>
+/// How the live run reads answers. The answers here come from the code that writes them, so these run without a Discord server
+/// and notice a changed wording before the next live run.
+/// </summary>
 public class LiveReadingTests
 {
     [Fact]
-    public void A_section_Discord_refused_is_found_inside_a_successful_answer()
+    public async Task A_section_Discord_refused_is_found_inside_a_successful_answer()
     {
-        const string answer = "Server Name: Test\n\nTemplates: not available. Discord API error 403: Missing Access (Discord error 50001).\n\nWidget:\n - Enabled: False";
+        var section = await ServerSections.UnderTitleAsync("Templates", () => throw new McpException("Discord said no."));
 
-        Assert.Equal("Templates: not available. Discord API error 403: Missing Access (Discord error 50001).", LiveRun.RefusedPart(answer));
+        Assert.Equal("Templates: not available. Discord said no.", LiveRun.RefusedPart("Server Name: Test\n\n" + section + "\n\nWidget:\n - Enabled: False"));
     }
 
     [Fact]
-    public void A_list_an_invite_would_not_give_is_found()
-        => Assert.Equal("Target users: not available (Discord said no)", LiveRun.RefusedPart("Invite\nTarget users: not available (Discord said no)"));
+    public async Task A_list_an_invite_would_not_give_is_found()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.InviteJson("abc123", ChannelId))
+            .On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "get_invites", ("inviteCode", "abc123"), ("withTargetUsers", true));
+
+        Assert.False(isError, text);
+        Assert.StartsWith("Only usable by: not available (", LiveRun.RefusedPart(text), StringComparison.Ordinal);
+    }
 
     [Fact]
-    public void An_answer_with_every_part_has_nothing_refused()
-        => Assert.Null(LiveRun.RefusedPart("Server Name: Test\nWidget:\n - Enabled: False, invite channel: none"));
+    public void A_sound_the_server_cannot_play_is_not_a_refusal()
+    {
+        var sound = ExpressionText.Sound(JsonNode.Parse("""{"name":"horn","sound_id":"100000000000000001","volume":1,"available":false}"""));
+
+        Assert.Contains("not available", sound, StringComparison.Ordinal);
+        Assert.Null(LiveRun.RefusedPart(sound));
+    }
 
     [Fact]
     public void The_ID_of_a_changed_occurrence_is_read_from_the_answer_that_made_it()
