@@ -35,7 +35,12 @@ By default a destructive tool (delete, ban, kick, prune and the like) relies on 
 
 `CHORDLY_CONFIRM_DESTRUCTIVE=true` adds a second check made by the server. Before a destructive tool runs, the server asks you through MCP elicitation. It names the tool and its arguments, and it runs nothing unless you accept.
 
-A client that doesn't support elicitation is not asked, and the call runs as usual. So this only adds a prompt where one can be shown.
+When the server cannot ask you, it refuses the call and says why. With this setting on, nothing is destroyed without a yes. The server cannot ask when:
+
+- your client doesn't support elicitation
+- you use `--transport http` and your client speaks an MCP protocol version older than 2026-07-28, which has no way to ask over stateless HTTP
+
+If destructive tools are refused and you would rather rely on your client's own approval prompt, turn the setting off.
 
 ## Progress of long scans
 

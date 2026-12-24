@@ -53,7 +53,7 @@ internal sealed class CommandLineSettings
         ["CHORDLY_BOT_NICKNAME"] = "The bot's nickname.",
         ["CHORDLY_COMMANDS_ENABLED"] = "Offer the /botname command in Discord.",
         ["CHORDLY_COMMANDS_ENFORCE_IDENTITY"] = "Restore remembered nicknames at start-up.",
-        ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "Ask before a destructive tool runs.",
+        ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "Ask before a destructive tool runs; refuse it if nobody can be asked.",
         ["CHORDLY_DATA_DIR"] = "Folder for what the server remembers.",
         ["CHORDLY_DIRECT_MESSAGES"] = "true, false, or the user IDs the bot may message.",
         ["CHORDLY_DISCORD_GUILD_ID"] = "Default server ID.",

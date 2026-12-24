@@ -65,6 +65,13 @@ internal static partial class ToolCallLog
                 Cancelled(logger, tool, kind, arguments, waited);
                 throw;
             }
+            catch (InputRequiredException)
+            {
+                // Not a failure: the call goes back to the client with a question, and comes again with the answer.
+                var askedAfter = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                Asked(logger, tool, kind, arguments, askedAfter);
+                throw;
+            }
             catch (McpException ex)
             {
                 // A tool's own refusal or Discord error, written for the caller: an expected outcome, not a crash.
@@ -93,6 +100,9 @@ internal static partial class ToolCallLog
 
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "{Tool} {Kind}{Arguments} -> cancelled by the client after {Elapsed} ms")]
     private static partial void Cancelled(ILogger logger, string tool, string kind, string arguments, long elapsed);
+
+    [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "{Tool} {Kind}{Arguments} -> asked the client for input after {Elapsed} ms")]
+    private static partial void Asked(ILogger logger, string tool, string kind, string arguments, long elapsed);
 
     /// <summary>
     /// The arguments as <c>name=value</c> pairs, each value cut to a short length so a long message or a base64 image cannot flood the
