@@ -27,6 +27,21 @@ The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`
 - **Tool names, groups and the map to NetCord methods** are listed in `docs/TOOLS.md`; `docs/API-COVERAGE.md` accounts for every Discord API operation. Adding or changing a tool means updating these.
 - **Coverage** of hand-written code must stay at or above the minimum in `.github/workflows/test.yml`. Raise the minimum when coverage rises; never lower it to get a build through.
 
+## Testing against a real server
+
+The tests above use a fake Discord. One opt-in test runs the real server against a real one, and calls every tool. Without the setting below it is skipped, so it never runs by accident or in CI.
+
+Use a server you keep for testing, with a bot you keep for testing. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. `leave_server` is not called.
+
+```powershell
+$env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
+$env:CHORDLY_DISCORD_TOKEN_FILE = "<file holding the test bot's token>"
+$env:CHORDLY_LIVE_REPORT = "$PWD\TestResults\live.md"
+dotnet test --project tests/Chordly.Tests -- --filter-class *LiveSmokeTests
+```
+
+The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. The test fails on an unexpected error, on a tool with no line, and on anything it made that is still there afterwards.
+
 ## Coverage
 
 `dotnet test` can measure how much of the code the tests run, with no paid tool. Add these options:
