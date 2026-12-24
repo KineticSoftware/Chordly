@@ -133,6 +133,10 @@ internal readonly record struct DiscordRoute(RouteTarget Target, ulong Id = 0, i
             case "applications" when count <= 2 || second is "@me":
                 return new(RouteTarget.BotWide);
 
+            // What the application sells. It is in Discord's documentation but not in its published spec.
+            case "applications" when third is "skus" && count == 3:
+                return get ? new(RouteTarget.BotWide) : default;
+
             case "applications" when third is "guilds":
                 return count > 3 && TryId(path[parts[3]], out var commands) ? new(RouteTarget.Server, commands) : default;
 
