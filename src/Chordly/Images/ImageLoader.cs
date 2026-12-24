@@ -1,3 +1,4 @@
+using Chordly.Configuration;
 using NetCord.Rest;
 using NetCord;
 
@@ -21,7 +22,7 @@ internal static class ImageLoader
         var info = new FileInfo(path);
         if (!info.Exists)
         {
-            throw new FileNotFoundException($"Image file not found: {path}");
+            throw new FileNotFoundException(SettingText.CanShowPath(path) ? $"Image file not found: {path}" : "Image file not found (its name is not shown, in case it is a token).");
         }
 
         if (info.Length > MaxBytes)

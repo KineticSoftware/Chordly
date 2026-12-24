@@ -85,6 +85,17 @@ internal static class ClientConfigCommand
             return 2;
         }
 
+        foreach (var variable in (ReadOnlySpan<string>)["CHORDLY_PERSONA_FILE", "CHORDLY_BOT_AVATAR_PATH", "CHORDLY_BOT_BANNER_PATH"])
+        {
+            // Both forms are printed: the variable, and a Discord__ setting.
+            if ((SettingText.Clean(settings(variable)) is { } path && !SettingText.CanShowPath(path))
+                || (SettingText.Clean(host[Settings.ConfigurationExtensions.Keys[variable]]) is { } own && !SettingText.CanShowPath(own)))
+            {
+                error.WriteLine($"ERROR: {variable} does not name a file that is here (it is not shown, in case it is a token).");
+                return 2;
+            }
+        }
+
         var environment = Variables(settings);
         foreach (var (key, value) in carried)
         {

@@ -264,7 +264,7 @@ public class ProgramTests
     {
         const string token = "not-a-real-token.but-long.enough-to-be-one";
 
-        var (exit, output, error) = await RunAsync([.. before, token]);
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"]);
 
         Assert.NotEqual(0, exit);
         Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
@@ -277,6 +277,84 @@ public class ProgramTests
 
         Assert.Equal(2, exit);
         Assert.Contains("--readonly was given an empty value.", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--persona-file")]
+    [InlineData("--bot-nickname")]
+    [InlineData("--environment")]
+    [InlineData("--client-config", "codex", "--data-dir")]
+    [InlineData("--doctor", "--bot-bio")]
+    public async Task A_bot_token_in_another_setting_stops_everything_and_is_not_printed(params string[] before)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"]);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--persona-file")]
+    [InlineData("--doctor", "--persona-file")]
+    [InlineData("--client-config", "codex", "--persona-file")]
+    [InlineData("--client-config", "codex", "--bot-avatar-path")]
+    public async Task A_token_without_a_shape_given_as_a_path_is_not_printed(params string[] before)
+    {
+        const string token = "an-http-token-of-thirty-characters";
+
+        var (exit, output, error) = await RunAsync([.. before, token, "--no-startup-check"], env => env["CHORDLY_DISCORD_TOKEN"] = Chordly.Tests.Support.FakeDiscordHandler.Token);
+
+        Assert.NotEqual(0, exit);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("DOTNET_Discord__Identity__Bio")]
+    [InlineData("DOTNET_ENVIRONMENT")]
+    [InlineData("Logging__LogLevel__Default")]
+    [InlineData("Kestrel__Endpoints__a__Url")]
+    [InlineData("DOTNET_CONTENTROOT")]
+    [InlineData("ASPNETCORE_CONTENTROOT", "--transport", "http")]
+    [InlineData("ASPNETCORE_HTTP_PORTS", "--transport", "http")]
+    [InlineData("HTTPS_PORTS", "--transport", "http")]
+    [InlineData("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES", "--transport", "http")]
+    public async Task A_bot_token_the_host_reads_for_itself_stops_the_server_and_is_not_printed(string name, params string[] args)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+
+        var (exit, output, error) = await RunAsync([.. args, "--no-startup-check", "--url", "http://127.0.0.1:0"], env => env[name] = token);
+
+        Assert.Equal(2, exit);
+        Assert.Contains("holds what looks like a bot token", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2, "--no-startup-check")]
+    [InlineData(2, "--no-startup-check", "--transport", "http", "--url", "http://127.0.0.1:0")]
+    [InlineData(1, "--doctor")]
+    public async Task A_bot_token_in_appsettings_is_found_and_not_printed(int code, params string[] args)
+    {
+        var token = Settings.MisplacedTokenTests.Token;
+        var folder = Directory.CreateTempSubdirectory("chordly-settings-");
+        try
+        {
+            var json = $$"""{ "Discord": { "Identity": { "Bio": "{{token}}" } } }""";
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "appsettings.json"), json, TestContext.Current.CancellationToken);
+
+            var (exit, output, error) = await RunAsync([.. args, "--contentRoot", folder.FullName]);
+
+            Assert.Equal(code, exit);
+            Assert.Contains("Discord:Identity:Bio holds what looks like a bot token", output + error, StringComparison.Ordinal);
+            Assert.DoesNotContain(token, output + error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]

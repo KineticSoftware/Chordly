@@ -50,6 +50,13 @@ if (commandLine.HostValue("contentRoot") is { } contentRoot && !Directory.Exists
 // What .NET's configuration reader is given, for the settings written in its own form (Discord__..., --Discord:...).
 var hostArgs = commandLine.HostArguments;
 
+// Before any command: a token in another setting would be repeated, printed or shown on Discord.
+if (MisplacedToken.BeforeHost(commandLine, settings) is { } misplaced)
+{
+    await Console.Error.WriteLineAsync($"ERROR: {misplaced}");
+    return 2;
+}
+
 if (commandLine.Has(CommandLineSettings.HealthCheckOption))
 {
     return await HealthCheck.RunAsync(commandLine, settings, Console.Error);
@@ -112,6 +119,13 @@ static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<s
         return 1;
     }
 
+    // Again with everything the host read, such as appsettings.json and DOTNET_ variables.
+    if (MisplacedToken.Problem(builder.Configuration) is { } tokenProblem)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {tokenProblem}");
+        return 2;
+    }
+
     // stdout carries the MCP protocol; every log line must go to stderr.
     builder.Logging.AddDiscordConsole(toStandardError: true);
 
@@ -134,6 +148,13 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
     {
         await Console.Error.WriteLineAsync($"ERROR: {kindProblem}");
         return 1;
+    }
+
+    // Again with everything the host read, such as appsettings.json and DOTNET_ variables.
+    if (MisplacedToken.Problem(builder.Configuration) is { } tokenProblem)
+    {
+        await Console.Error.WriteLineAsync($"ERROR: {tokenProblem}");
+        return 2;
     }
 
     builder.Logging.AddDiscordConsole(toStandardError: false);
