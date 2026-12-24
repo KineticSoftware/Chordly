@@ -180,7 +180,7 @@ The plan is in [PLAN.md](../PLAN.md) §13.
 | R-100 | Unit tests for resolvers, validation, error mapping, formatting | Design | M1+ | CI | Done | 633 tests (2026-12-17) |
 | R-101 | REST behaviour tests with a fake request handler (no network) | Design | M2 | CI | Done | |
 | R-102 | MCP protocol tests over an in-memory transport (`tools/list`, sample `tools/call`) | Design | M1 | CI | Done | |
-| R-103 | Opt-in live smoke test against a scratch guild (env-gated) | Design | M3 | Manual/CI-optional | Planned | |
+| R-103 | Opt-in live smoke test against a scratch guild (env-gated) | Design | M3 | Manual/CI-optional | Done | `LiveSmokeTests`, skipped unless `CHORDLY_LIVE_GUILD_ID` is set; how to run it is in CONTRIBUTING.md |
 | R-104 | CI builds and tests on Windows and Linux; `dotnet format --verify-no-changes`; `dotnet pack` | Design | M1, M5 | GitHub Actions | Done | Build and unit tests on Windows and Linux, `dotnet format --verify-no-changes`, container build and Trivy scan, in four workflows. the `Package` workflow adds `dotnet pack` and a run of the package (2026-12-17) |
 | R-105 | The README and the guides in `docs/` cover Discord bot setup (token, privileged intents, permissions), install via `dnx` and `dotnet run`, and client configs (Claude Code, Claude Desktop, Cursor, Codex, n8n) | User | M5 | Doc review | Done | The README has a quickstart (bot, token, invite, `dnx`, client). The guides in `docs/` cover install (`dnx`, `dotnet run`, your own build), the five clients, permissions, intents, the container and the settings |
 | R-106 | MIT licence | Design | M1 | LICENSE file | Done | |

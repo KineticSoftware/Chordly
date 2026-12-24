@@ -121,7 +121,7 @@ The tools, how each maps to NetCord's REST methods, and what is left out and why
 1. **Unit tests** (no network): resolvers, validation, error mapping, formatting, tool filtering, options, token files, the mood gate. `DocCommentTests` reads the server's source and fails for a method without an XML comment that matches its signature (R-110); the compiler fails the build when a comment names a parameter that is gone.
 2. **REST behaviour tests:** a real `RestClient` with a fake `IRestRequestHandler` returning canned Discord JSON; asserts the route and body that were sent.
 3. **MCP protocol tests:** the server runs in-process and a real `McpClient` connects over an in-memory transport; a snapshot of `tools/list` guards names, schemas and annotations; `CoverageTests` ties the tool list to `docs/TOOLS.md` and to NetCord's public REST methods.
-4. **Live runs** against a scratch server (done during M2 to M5, recorded in FINDINGS). They are manual; an opt-in automated smoke test is still planned (R-103).
+4. **Live runs** against a scratch server (done during M2 to M5, recorded in FINDINGS). An opt-in automated run calls every tool (R-103, CONTRIBUTING.md).
 5. **Free test coverage reporting (2026-12-17).** `dotnet test --coverage` (the Microsoft coverage extension, Cobertura output) measures coverage; ReportGenerator, pinned as a local tool in `dotnet-tools.json`, turns it into an HTML report and a Markdown summary; the testing platform's GitHub Actions reporter (`--report-gh`) puts a per-test summary and failure annotations on the run page. The `Test` workflow does all three and attaches the HTML report as the `coverage-report` artifact. Coverage was 87.9% of lines when it was added. A hosted service (Codecov, Coveralls) is free only for public repositories, so a coverage badge or pull request comment belongs to phase 4 (R-109).
 
    **Coverage raised (2026-12-17).** The figure leaves out compiler-generated code (`*.g.cs`: logging, regex and JSON source generators) in the report. Tests for the start-up and console pieces, the `get_server` sections, auto-moderation, channels, stickers, threads, messages and the gateway services' failure paths took hand-written code to about 96.4% of lines. Running the server binary as a child process (`ProgramTests`) took it to 97.6%; the coverage run follows child processes by itself, so no wrapper tool is needed (`dotnet-coverage collect` was tried and gave the same numbers). A child process must exit cleanly to write its coverage: the HTTP test stops the server with SIGTERM on Linux and macOS, which worked in CI (Program.cs 92.7% on the Linux run), but on Windows it can only end the process, so those lines count only on Linux.
@@ -288,7 +288,7 @@ Stages 1, 2, 4 and 6 (stage 5 is parked): the limits come first because every la
 
 Smaller items that were already open. Each is its own change.
 
-- Opt-in live smoke test against a scratch server (R-103).
+- Done: an opt-in live test against a scratch server that calls every tool (R-103).
 - Keep Discord calls behind small helpers so the library can be swapped (R-030).
 - Typed ID wrappers in place of bare `ulong` values.
 - Remove the remaining `!` operators.

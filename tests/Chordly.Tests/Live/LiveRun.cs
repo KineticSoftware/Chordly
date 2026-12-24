@@ -1,0 +1,182 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.RegularExpressions;
+using Chordly.Hosting;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+namespace Chordly.Tests.Live;
+
+/// <summary>What happened to one call of a live run.</summary>
+internal enum Outcome
+{
+    Passed,
+    Previewed,
+    NoPermission,
+    Refused,
+    Failed,
+    Skipped,
+}
+
+/// <summary>One line of the report.</summary>
+/// <param name="Tool">The tool.</param>
+/// <param name="Step">What was tried.</param>
+/// <param name="Outcome">What happened.</param>
+/// <param name="Note">The start of the answer when it was not a success, or why the tool was left out.</param>
+internal sealed record LiveStep(string Tool, string Step, Outcome Outcome, string Note);
+
+/// <summary>
+/// Calls the tools of real server processes and keeps what happened. One process changes things and one runs in preview mode, for
+/// the tools that must not be let loose on a real server. Both are confined to one server by the server's own allow-list.
+/// </summary>
+internal sealed partial class LiveRun : IAsyncDisposable
+{
+    private readonly McpClient _live;
+    private readonly McpClient _preview;
+    private readonly string _dataDirectory;
+
+    private LiveRun(McpClient live, McpClient preview, string dataDirectory)
+    {
+        _live = live;
+        _preview = preview;
+        _dataDirectory = dataDirectory;
+    }
+
+    public List<LiveStep> Steps { get; } = [];
+
+    /// <summary>The servers' own log lines for calls that ended in an unexpected error.</summary>
+    private static readonly ConcurrentQueue<string> s_failures = new();
+
+    /// <summary>Starts both server processes against one server. The bot token is read by the servers from the environment.</summary>
+    /// <param name="guildId">The only server they may act in.</param>
+    public static async Task<LiveRun> StartAsync(string guildId)
+    {
+        var dataDirectory = Path.Combine(Path.GetTempPath(), "chordly-live-" + Guid.NewGuid().ToString("N"));
+        var live = await ConnectAsync(guildId, dataDirectory, preview: false);
+        return new LiveRun(live, await ConnectAsync(guildId, dataDirectory, preview: true), dataDirectory);
+    }
+
+    public async Task<IReadOnlyList<string>> ToolNamesAsync()
+        => [.. (await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(tool => tool.Name)];
+
+    /// <summary>Calls a tool that is expected to work, and returns its answer, or null when it did not.</summary>
+    public async Task<string?> CallAsync(string tool, string step, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        if (!isError)
+        {
+            Record(tool, step, Outcome.Passed, string.Empty);
+            return text;
+        }
+
+        var outcome = PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed;
+        Record(tool, step, outcome, text);
+        return null;
+    }
+
+    /// <summary>Calls a tool that the server may refuse for a reason that is not a fault, such as a feature the server lacks.</summary>
+    public async Task<string?> TryAsync(string tool, string step, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        Record(tool, step, isError ? PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Refused : Outcome.Passed, isError ? text : string.Empty);
+        return isError ? null : text;
+    }
+
+    /// <summary>Calls a tool in preview mode: its checks and reads run against Discord and the change is not sent.</summary>
+    public async Task PreviewAsync(string tool, string step, params (string Name, object? Value)[] arguments)
+    {
+        var (_, text) = await RawAsync(_preview, tool, arguments);
+        var outcome = text.Contains("nothing was changed", StringComparison.OrdinalIgnoreCase) && text.Contains("Preview mode", StringComparison.Ordinal)
+            ? Outcome.Previewed
+            : PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Refused;
+        Record(tool, step, outcome, outcome == Outcome.Previewed ? string.Empty : text);
+    }
+
+    /// <summary>Removes something the run made. A failure is reported, so nothing is left behind unnoticed.</summary>
+    public Task RemoveAsync(string tool, string step, params (string Name, object? Value)[] arguments) => CallAsync(tool, step, arguments);
+
+    /// <summary>Calls a tool without keeping a line in the report, for tidying up.</summary>
+    public async Task<string> QuietAsync(string tool, params (string Name, object? Value)[] arguments) => (await RawAsync(_live, tool, arguments)).Text;
+
+    public void Skip(string tool, string why) => Record(tool, "not run", Outcome.Skipped, why);
+
+    public string Report()
+    {
+        var report = new StringBuilder("| Tool | Step | Outcome | Note |\n|---|---|---|---|\n");
+        foreach (var step in Steps)
+        {
+            report.Append("| ").Append(step.Tool).Append(" | ").Append(step.Step).Append(" | ").Append(step.Outcome).Append(" | ").Append(step.Note).Append(" |\n");
+        }
+
+        return report.ToString();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _live.DisposeAsync();
+        await _preview.DisposeAsync();
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+    }
+
+    private static async Task<McpClient> ConnectAsync(string guildId, string dataDirectory, bool preview)
+    {
+        var environment = new Dictionary<string, string?>
+        {
+            ["CHORDLY_DISCORD_GUILD_ID"] = guildId,
+            ["CHORDLY_ALLOWED_GUILD_IDS"] = guildId,
+            ["CHORDLY_DIRECT_MESSAGES"] = "false",
+            ["CHORDLY_DATA_DIR"] = dataDirectory,
+            ["CHORDLY_PREVIEW"] = preview ? "true" : "false",
+            ["CHORDLY_READONLY"] = "false",
+            ["CHORDLY_TOOL_GROUPS"] = null,
+            ["CHORDLY_PRESENCE_ENABLED"] = "false",
+            ["CHORDLY_COMMANDS_ENABLED"] = "false",
+            ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "false",
+        };
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = preview ? "chordly-preview" : "chordly-live",
+            Command = "dotnet",
+            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
+            EnvironmentVariables = environment,
+            StandardErrorLines = line =>
+            {
+                if (line.Contains(" FAILED ", StringComparison.Ordinal))
+                {
+                    s_failures.Enqueue(line);
+                }
+            },
+        });
+        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
+    {
+        // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
+        await Task.Delay(400, TestContext.Current.CancellationToken);
+        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
+    }
+
+    private void Record(string tool, string step, Outcome outcome, string note)
+    {
+        // The protocol hides what an unexpected error was; the server's log says.
+        if (note.StartsWith("An error occurred invoking", StringComparison.Ordinal) && note.EndsWith("'.", StringComparison.Ordinal)
+            && s_failures.LastOrDefault(line => line.Contains(tool + " ", StringComparison.Ordinal)) is { } logged)
+        {
+            note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
+        }
+
+        var shown = WebhookUrl().Replace(note, "(webhook URL)").ReplaceLineEndings(" ").Replace('|', '/');
+        Steps.Add(new LiveStep(tool, step, outcome, shown.Length > 220 ? shown[..220] : shown));
+    }
+
+    [GeneratedRegex(@"50013|50001|Missing Permissions|Missing Access")]
+    private static partial Regex PermissionError();
+
+    [GeneratedRegex(@"https://\S*/api/webhooks/\S+")]
+    private static partial Regex WebhookUrl();
+}

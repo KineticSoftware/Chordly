@@ -1,0 +1,456 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Chordly.Tests.Live;
+
+/// <summary>
+/// The opt-in live run (R-103): every tool against a real server set aside for testing. It makes its own channels, roles and the
+/// rest under one name prefix, works only on those, and removes them again. Tools that act on people or on the server's own
+/// settings run in preview mode, where nothing is sent. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
+/// </summary>
+public partial class LiveSmokeTests
+{
+    private const string Prefix = "chordly-live";
+
+    /// <summary>An ID that belongs to nothing, for calls that are only previewed.</summary>
+    private const string NoSuchId = "100000000000000001";
+
+    [Fact]
+    public async Task Every_tool_against_a_real_scratch_server()
+    {
+        var guild = Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(guild), "Set CHORDLY_LIVE_GUILD_ID to a server set aside for testing, and CHORDLY_DISCORD_TOKEN_FILE, to run this.");
+
+        await using var run = await LiveRun.StartAsync(guild);
+        await SweepAsync(run);
+        try
+        {
+            var bot = await ReadEverythingAsync(run);
+            await ChannelsAndRolesAsync(run, bot);
+            await ExpressionsAsync(run);
+            await EventsAsync(run);
+            await ModerationRulesAndTemplatesAsync(run);
+            await DangerousAsync(run, bot);
+        }
+        finally
+        {
+            await SweepAsync(run);
+            var report = run.Report();
+            if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
+            {
+                await File.WriteAllTextAsync(path, report, CancellationToken.None);
+            }
+
+            TestContext.Current.TestOutputHelper?.WriteLine(report);
+        }
+
+        var tried = run.Steps.Select(step => step.Tool).ToHashSet(StringComparer.Ordinal);
+        var missed = (await run.ToolNamesAsync()).Where(tool => !tried.Contains(tool));
+        Assert.Equal(string.Empty, string.Join(", ", missed));
+        Assert.Empty(await LeftAsync(run));
+        Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Failed);
+    }
+
+    private static string? IdIn(string? text, Regex pattern)
+        => text is not null && pattern.Match(text) is { Success: true } match ? match.Groups[1].Value : null;
+
+    private static string? IdIn(string? text) => IdIn(text, AnyId());
+
+    private static async Task<string> ReadEverythingAsync(LiveRun run)
+    {
+        string[] sections = ["preview", "vanity_url", "widget", "welcome_screen", "new_member_welcome", "onboarding", "join_requests", "integrations", "voice_regions", "templates", "prune_estimate"];
+        await run.CallAsync("get_server", "summary");
+        foreach (var section in sections)
+        {
+            await run.TryAsync("get_server", section, ("include", section));
+        }
+
+        var identity = await run.CallAsync("get_bot_identity", "with servers and application", ("include", "servers,application"));
+        var bot = IdIn(identity, BotId()) ?? IdIn(identity) ?? NoSuchId;
+        await run.CallAsync("list_channels", "all");
+        await run.CallAsync("list_roles", "all");
+        await run.CallAsync("list_threads", "active");
+        await run.CallAsync("get_members", "a page", ("limit", 5));
+        await run.CallAsync("get_members", "one, with voice state", ("userId", bot), ("includeVoiceState", true));
+        await run.CallAsync("get_permissions", "of the bot", ("memberId", bot));
+        await run.CallAsync("get_audit_log", "latest", ("limit", 5));
+        await run.CallAsync("get_bans", "list", ("limit", 5));
+        await run.CallAsync("get_invites", "all", ("withCounts", true));
+        await run.CallAsync("get_webhooks", "of the server");
+        await run.CallAsync("get_events", "all", ("withUserCount", true));
+        await run.CallAsync("get_automod_rules", "all");
+        foreach (var kind in (string[])["emoji", "sticker", "sound"])
+        {
+            await run.CallAsync("get_expressions", kind, ("kind", kind));
+        }
+
+        await run.CallAsync("get_expressions", "application emoji", ("scope", "application"));
+        await run.CallAsync("get_expressions", "standard stickers", ("kind", "sticker"), ("scope", "standard"));
+        foreach (var what in (string[])["skus", "entitlements"])
+        {
+            await run.TryAsync("get_monetization", what, ("what", what));
+        }
+
+        await run.TryAsync("search_messages", "by text", ("searchText", "chordly"), ("limit", 5));
+        return bot;
+    }
+
+    private static async Task ChannelsAndRolesAsync(LiveRun run, string bot)
+    {
+        var category = IdIn(await run.CallAsync("save_channel", "new category", ("name", Prefix + "-category"), ("type", "category")));
+        var text = IdIn(await run.CallAsync("save_channel", "new text channel", ("name", Prefix + "-text"), ("type", "text"), ("categoryId", category)));
+        await run.TryAsync("save_channel", "new voice channel", ("name", Prefix + "-voice"), ("type", "voice"), ("categoryId", category));
+        var forum = IdIn(await run.TryAsync("save_channel", "new forum", ("name", Prefix + "-forum"), ("type", "forum"), ("categoryId", category)));
+        var stage = IdIn(await run.TryAsync("save_channel", "new stage", ("name", Prefix + "-stage"), ("type", "stage"), ("categoryId", category)));
+        var announcements = IdIn(await run.TryAsync("save_channel", "new announcement channel", ("name", Prefix + "-news"), ("type", "announcement"), ("categoryId", category)));
+
+        var role = IdIn(await run.CallAsync("save_role", "new role", ("name", Prefix + "-role"), ("color", 0x5865F2), ("permissionNames", "VIEW_CHANNEL,SEND_MESSAGES")));
+        if (role is null)
+        {
+            run.Skip("set_channel_permissions", "no test role was made");
+            run.Skip("remove_channel_permissions", "no test role was made");
+            run.Skip("delete_role", "no test role was made");
+            run.Skip("reorder_roles", "no test role was made");
+        }
+        else
+        {
+            await run.CallAsync("save_role", "edit", ("roleId", role), ("name", Prefix + "-role-edited"), ("hoist", true));
+            await run.CallAsync("reorder_roles", "to the bottom", ("moves", new[] { new { roleId = role, position = 1 } }));
+            await run.CallAsync("get_permissions", "of the new role", ("roleId", role));
+            await run.CallAsync("get_members", "of the new role", ("roleId", role));
+        }
+
+        var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none" ? old : string.Empty;
+        await run.TryAsync("edit_member", "the bot's own nickname", ("userId", bot), ("nickname", Prefix));
+        await run.TryAsync("edit_member", "put it back", ("userId", bot), ("nickname", nickname));
+        await run.TryAsync("edit_bot_identity", "nickname", ("nickname", Prefix + "-bot"));
+        await run.TryAsync("edit_bot_identity", "put it back", ("nickname", nickname));
+
+        if (text is null)
+        {
+            run.Skip("send_message", "no test channel");
+            return;
+        }
+
+        await run.CallAsync("get_channel", "the test channel", ("channelId", text));
+        await run.CallAsync("save_channel", "edit topic", ("channelId", text), ("topic", "Made by the live test"));
+        await run.CallAsync("reorder_channels", "within the test category", ("moves", new[] { new { channelId = text, position = 0 } }));
+        if (role is not null)
+        {
+            await run.CallAsync("set_channel_permissions", "for the test role", ("channelId", text), ("targetType", "role"), ("targetId", role), ("allowPermissions", "VIEW_CHANNEL"), ("denyPermissions", "SEND_MESSAGES"));
+            await run.CallAsync("get_permissions", "of the role in the channel", ("roleId", role), ("channelId", text));
+            await run.CallAsync("remove_channel_permissions", "for the test role", ("channelId", text), ("targetType", "role"), ("targetId", role));
+        }
+
+        await MessagesAsync(run, text);
+        await ThreadsAsync(run, text, forum, bot);
+        await InvitesAndWebhooksAsync(run, text, bot);
+        await StageAndNewsAsync(run, text, stage, announcements);
+
+        if (role is not null)
+        {
+            await run.RemoveAsync("delete_role", "the test role", ("roleId", role));
+        }
+
+        await run.RemoveAsync("delete_channel", "the test channel", ("channelId", text));
+    }
+
+    private static async Task MessagesAsync(LiveRun run, string channel)
+    {
+        var sent = IdIn(await run.CallAsync("send_message", "text", ("channelId", channel), ("content", "chordly live test")), MessageId());
+        await run.CallAsync("send_message", "embed", ("channelId", channel), ("embed", new { title = "Live test", description = "An embed" }));
+        var poll = IdIn(await run.TryAsync("send_message", "poll", ("channelId", channel), ("poll", new { question = "Does it work?", answers = new[] { "Yes", "No" } })), MessageId());
+        if (poll is not null)
+        {
+            await run.CallAsync("get_poll_voters", "of answer 1", ("channelId", channel), ("messageId", poll), ("answerId", 1));
+            await run.CallAsync("end_poll", "the test poll", ("channelId", channel), ("messageId", poll));
+        }
+
+        if (sent is null)
+        {
+            return;
+        }
+
+        await run.CallAsync("send_message", "reply", ("channelId", channel), ("content", "a reply"), ("replyToMessageId", sent));
+        await run.CallAsync("add_reaction", "thumbs up", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
+        await run.CallAsync("get_reactions", "thumbs up", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
+        await run.CallAsync("remove_reaction", "own", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
+        await run.CallAsync("pin_message", "pin", ("channelId", channel), ("messageId", sent));
+        await run.CallAsync("read_messages", "latest", ("channelId", channel), ("count", 10));
+        await run.CallAsync("read_messages", "one", ("channelId", channel), ("messageId", sent));
+        await run.CallAsync("read_messages", "pinned", ("channelId", channel), ("pinned", true));
+        await run.CallAsync("pin_message", "unpin", ("channelId", channel), ("messageId", sent), ("pinned", false));
+        await run.CallAsync("edit_message", "own", ("channelId", channel), ("messageId", sent), ("content", "chordly live test, edited"));
+        await run.RemoveAsync("delete_message", "own", ("channelId", channel), ("messageId", sent));
+    }
+
+    private static async Task ThreadsAsync(LiveRun run, string channel, string? forum, string bot)
+    {
+        var thread = IdIn(await run.CallAsync("create_thread", "in a text channel", ("channelId", channel), ("name", Prefix + "-thread")));
+        if (thread is not null)
+        {
+            await run.CallAsync("send_message", "into the thread", ("channelId", thread), ("content", "in the thread"));
+            await run.CallAsync("add_thread_member", "the bot", ("threadId", thread), ("userId", bot));
+            await run.CallAsync("list_threads", "with the new thread", ("channelId", channel));
+            await run.CallAsync("remove_thread_member", "the bot", ("threadId", thread), ("userId", bot));
+            await run.TryAsync("save_channel", "archive the thread", ("channelId", thread), ("archived", true));
+            await run.RemoveAsync("delete_channel", "the thread", ("channelId", thread));
+        }
+
+        if (forum is not null)
+        {
+            await run.CallAsync("create_thread", "forum post", ("channelId", forum), ("name", Prefix + "-post"), ("content", "a post"));
+            await run.TryAsync("list_threads", "search the forum", ("channelId", forum), ("search", "post"));
+        }
+    }
+
+    private static async Task InvitesAndWebhooksAsync(LiveRun run, string channel, string bot)
+    {
+        var code = IdIn(await run.CallAsync("create_invite", "one use, ten minutes", ("channelId", channel), ("maxAge", 600), ("maxUses", 1), ("unique", true)), InviteCode());
+        if (code is not null)
+        {
+            await run.CallAsync("get_invites", "one", ("inviteCode", code), ("withCounts", true));
+            await run.TryAsync("edit_invite_targets", "name the bot", ("inviteCode", code), ("addUserIds", bot));
+            await run.RemoveAsync("delete_invite", "the test invite", ("inviteCode", code));
+        }
+        else
+        {
+            run.Skip("delete_invite", "no invite was made");
+        }
+
+        var created = await run.CallAsync("save_webhook", "new", ("channelId", channel), ("name", Prefix + "-hook"));
+        var url = IdIn(created, HookUrl());
+        var hook = IdIn(created);
+        if (url is null || hook is null)
+        {
+            run.Skip("send_webhook_message", "no webhook was made");
+            run.Skip("delete_webhook", "no webhook was made");
+            return;
+        }
+
+        await run.CallAsync("get_webhooks", "of the channel", ("channelId", channel));
+        await run.CallAsync("save_webhook", "rename", ("webhookId", hook), ("name", Prefix + "-hook-edited"));
+        var posted = IdIn(await run.CallAsync("send_webhook_message", "text", ("webhookUrl", url), ("message", "from the webhook")), MessageId());
+        if (posted is not null)
+        {
+            await run.TryAsync("read_messages", "a webhook's own message", ("webhookUrl", url), ("messageId", posted));
+            await run.TryAsync("edit_message", "a webhook's own message", ("webhookUrl", url), ("messageId", posted), ("content", "edited"));
+            await run.TryAsync("delete_message", "a webhook's own message", ("webhookUrl", url), ("messageId", posted));
+        }
+
+        await run.RemoveAsync("delete_webhook", "the test webhook", ("webhookId", hook));
+    }
+
+    private static async Task StageAndNewsAsync(LiveRun run, string channel, string? stage, string? announcements)
+    {
+        if (stage is not null)
+        {
+            await run.TryAsync("set_stage_instance", "go live", ("channelId", stage), ("topic", "Live test"));
+            await run.TryAsync("end_stage_instance", "end it", ("channelId", stage));
+            await run.PreviewAsync("edit_voice_state", "the bot on stage", ("channelId", stage), ("suppress", false));
+        }
+        else
+        {
+            run.Skip("set_stage_instance", "the server cannot have a stage channel");
+            run.Skip("end_stage_instance", "the server cannot have a stage channel");
+            await run.PreviewAsync("edit_voice_state", "no stage channel", ("channelId", channel), ("suppress", false));
+        }
+
+        if (announcements is not null)
+        {
+            var post = IdIn(await run.CallAsync("send_message", "announcement", ("channelId", announcements), ("content", "news")), MessageId());
+            if (post is not null)
+            {
+                await run.CallAsync("publish_message", "the announcement", ("channelId", announcements), ("messageId", post));
+            }
+
+            await run.TryAsync("follow_announcement_channel", "into the test channel", ("channelId", announcements), ("targetChannelId", channel));
+        }
+        else
+        {
+            run.Skip("publish_message", "only a community server has announcement channels");
+            run.Skip("follow_announcement_channel", "only a community server has announcement channels");
+        }
+    }
+
+    private static async Task ExpressionsAsync(LiveRun run)
+    {
+        foreach (var (kind, scope, image) in new[]
+        {
+            ("emoji", "server", LiveFiles.Png(64)),
+            ("emoji", "application", LiveFiles.Png(64)),
+            ("sticker", "server", LiveFiles.Png(320)),
+            ("sound", "server", LiveFiles.Mp3()),
+        })
+        {
+            var label = $"{scope} {kind}";
+            var id = IdIn(await run.TryAsync("save_expression", "new " + label, ("kind", kind), ("scope", scope), ("name", "chordly_live"), ("image", image), ("tags", kind == "sticker" ? "test" : null)));
+            if (id is null)
+            {
+                run.Skip("delete_expression", $"no {label} was made");
+                continue;
+            }
+
+            await run.CallAsync("get_expressions", "the new " + label, ("kind", kind), ("scope", scope), ("id", id));
+            await run.TryAsync("save_expression", "rename " + label, ("kind", kind), ("scope", scope), ("id", id), ("name", "chordly_live_2"));
+            await run.RemoveAsync("delete_expression", label, ("kind", kind), ("scope", scope), ("id", id));
+        }
+    }
+
+    private static async Task EventsAsync(LiveRun run)
+    {
+        var start = DateTimeOffset.UtcNow.AddDays(2);
+        var created = await run.CallAsync(
+            "save_event",
+            "new, outside Discord",
+            ("name", Prefix + "-event"),
+            ("entityType", "external"),
+            ("location", "Nowhere"),
+            ("scheduledStartTime", start.ToString("o", CultureInfo.InvariantCulture)),
+            ("scheduledEndTime", start.AddHours(1).ToString("o", CultureInfo.InvariantCulture)));
+        if (IdIn(created) is not { } id)
+        {
+            run.Skip("delete_event", "no event was made");
+            run.Skip("save_event_exception", "no event was made");
+            run.Skip("delete_event_exception", "no event was made");
+            return;
+        }
+
+        await run.CallAsync("get_events", "one", ("eventId", id));
+        await run.CallAsync("get_events", "its users", ("eventId", id), ("users", true));
+        await run.CallAsync("save_event", "edit", ("eventId", id), ("description", "Made by the live test"));
+        await run.TryAsync("save_event", "repeat weekly", ("eventId", id), ("repeats", "weekly"));
+        var exception = IdIn(await run.TryAsync("save_event_exception", "cancel the second", ("eventId", id), ("originalStartTime", start.AddDays(7).ToString("o", CultureInfo.InvariantCulture)), ("canceled", true)));
+        if (exception is not null)
+        {
+            await run.CallAsync("delete_event_exception", "undo it", ("eventId", id), ("exceptionId", exception));
+        }
+        else
+        {
+            run.Skip("delete_event_exception", "no exception was made");
+        }
+
+        await run.RemoveAsync("delete_event", "the test event", ("eventId", id));
+    }
+
+    private static async Task ModerationRulesAndTemplatesAsync(LiveRun run)
+    {
+        var rule = IdIn(await run.TryAsync("save_automod_rule", "new keyword rule", ("name", Prefix + "-rule"), ("triggerType", "keyword"), ("keywords", new[] { "chordlylivenonsense" }), ("blockMessage", true), ("enabled", false)));
+        if (rule is not null)
+        {
+            await run.CallAsync("get_automod_rules", "one", ("ruleId", rule));
+            await run.CallAsync("save_automod_rule", "rename", ("ruleId", rule), ("name", Prefix + "-rule-edited"));
+            await run.RemoveAsync("delete_automod_rule", "the test rule", ("ruleId", rule));
+        }
+        else
+        {
+            run.Skip("delete_automod_rule", "no rule was made");
+        }
+
+        // A server has one template at most, so an existing one is left exactly as it is.
+        var existing = await run.QuietAsync("get_server", ("include", "templates"));
+        if (ListedTemplate().IsMatch(existing))
+        {
+            await run.PreviewAsync("save_template", "the server already has one", ("name", Prefix), ("description", "live test"));
+            await run.PreviewAsync("delete_template", "the server already has one", ("code", NoSuchId));
+            return;
+        }
+
+        var code = IdIn(await run.TryAsync("save_template", "new", ("name", Prefix + "-template"), ("description", "live test")), TemplateCode());
+        if (code is null)
+        {
+            run.Skip("delete_template", "no template was made");
+            return;
+        }
+
+        await run.TryAsync("save_template", "rename and sync", ("code", code), ("name", Prefix + "-template-edited"), ("sync", true));
+        await run.RemoveAsync("delete_template", "the test template", ("code", code));
+    }
+
+    private static async Task DangerousAsync(LiveRun run, string bot)
+    {
+        await run.PreviewAsync("ban_member", "an ID that is nobody", ("userId", NoSuchId));
+        await run.PreviewAsync("unban_member", "an ID that is nobody", ("userId", NoSuchId));
+        await run.PreviewAsync("kick_member", "the bot itself", ("userId", bot));
+        await run.CallAsync("prune_members", "count only", ("days", 30), ("dryRun", true));
+        await run.PreviewAsync("edit_server", "a new description", ("description", "live test"));
+        await run.PreviewAsync("remove_integration", "an ID that is nothing", ("integrationId", NoSuchId));
+        await run.PreviewAsync("consume_entitlement", "an ID that is nothing", ("entitlementId", NoSuchId));
+        await run.PreviewAsync("review_join_request", "an ID that is nothing", ("requestId", NoSuchId), ("action", "reject"));
+        run.Skip("leave_server", "it would remove the bot from the server if preview mode failed");
+    }
+
+    /// <summary>Removes whatever an earlier or a broken run left under the test's name.</summary>
+    private static async Task SweepAsync(LiveRun run)
+    {
+        foreach (var (kind, id) in await LeftAsync(run))
+        {
+            await run.QuietAsync(kind.Delete, [(kind.IdName, id), .. kind.Also]);
+        }
+    }
+
+    /// <summary>
+    /// What is on the server under the test's name. Each line is checked for the name itself, so a fault in a tool's own filtering
+    /// cannot delete anything else. Invites and webhooks go with their channel.
+    /// </summary>
+    private static async Task<List<(Swept Kind, string Id)>> LeftAsync(LiveRun run)
+    {
+        List<Swept> kinds =
+        [
+            new("list_channels", [], "delete_channel", "channelId", [], AnyId()),
+            new("list_roles", [], "delete_role", "roleId", [], AnyId()),
+            new("get_events", [], "delete_event", "eventId", [], AnyId()),
+            new("get_automod_rules", [], "delete_automod_rule", "ruleId", [], AnyId()),
+            new("get_server", [("include", "templates")], "delete_template", "code", [], ListedTemplate()),
+        ];
+        foreach (var (kind, scope) in new[] { ("emoji", "server"), ("emoji", "application"), ("sticker", "server"), ("sound", "server") })
+        {
+            (string, object?)[] which = [("kind", kind), ("scope", scope)];
+            kinds.Add(new("get_expressions", which, "delete_expression", "id", which, AnyId()));
+        }
+
+        List<(Swept Kind, string Id)> left = [];
+        foreach (var kind in kinds)
+        {
+            foreach (var line in (await run.QuietAsync(kind.List, kind.Query)).Split('\n'))
+            {
+                if (Ours().IsMatch(line) && kind.Id.Match(line) is { Success: true } found)
+                {
+                    left.Add((kind, found.Groups[1].Value));
+                }
+            }
+        }
+
+        return left;
+    }
+
+    /// <summary>A kind of thing the run makes: how to list it and how to delete one.</summary>
+    private sealed record Swept(string List, (string, object?)[] Query, string Delete, string IdName, (string, object?)[] Also, Regex Id);
+
+    [GeneratedRegex("chordly[-_]live")]
+    private static partial Regex Ours();
+
+    [GeneratedRegex(@"\| code ([A-Za-z0-9_-]+)")]
+    private static partial Regex ListedTemplate();
+
+    [GeneratedRegex(@"ID:?\s*(\d{15,21})")]
+    private static partial Regex AnyId();
+
+    [GeneratedRegex(@"(?:Bot|User)?\s*ID:?\s*(\d{15,21})")]
+    private static partial Regex BotId();
+
+    [GeneratedRegex(@"(?:/channels/(?:\d+|@me)/\d+/|Message ID:?\s*|\(ID:\s*)(\d{15,21})")]
+    private static partial Regex MessageId();
+
+    [GeneratedRegex(@"Nickname:\s*(.+)")]
+    private static partial Regex Nickname();
+
+    [GeneratedRegex(@"discord\.gg/([A-Za-z0-9-]+)")]
+    private static partial Regex InviteCode();
+
+    [GeneratedRegex(@"(https://discord\.com/api/webhooks/\d+/[A-Za-z0-9_\-]+)")]
+    private static partial Regex HookUrl();
+
+    [GeneratedRegex(@"\(code ([A-Za-z0-9]+)\)")]
+    private static partial Regex TemplateCode();
+}
