@@ -34,7 +34,7 @@ public sealed class ChordlyOptions
 
     /// <summary>
     /// Ask the person to confirm a destructive tool (through MCP elicitation) before it runs. Off by default, because the normal
-    /// protection is the client's own approval prompt. A client without elicitation is not asked.
+    /// protection is the client's own approval prompt. When it is on and the person cannot be asked, the call is refused.
     /// </summary>
     public bool ConfirmDestructive { get; set; }
 

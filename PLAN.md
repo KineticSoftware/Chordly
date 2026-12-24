@@ -147,11 +147,11 @@ Built with the SDK's container support, no Dockerfile: `dotnet publish src/Chord
 
 Decision (2026-12-16): images go to the local Docker daemon only, and CI only proves that the image builds and starts. Decision (2026-12-20, R-090): from 0.1.1 the release workflow also pushes the image to GHCR, as `ghcr.io/kineticsoftware/chordly`, in the `release` environment so it needs the same approval as the other publishing jobs. `docker-compose.yml` now runs that image by default, and `CHORDLY_IMAGE=chordly:latest` selects a local build instead.
 
-## 11. Phase 3 — the package (in progress)
+## 11. Phase 3 — the package (done)
 
 - Done: `PackAsTool`, `PackageType McpServer`, `ToolCommandName chordly` and `.mcp/server.json`, so `dnx Chordly --source <folder> --yes` starts the server with no clone, build or Docker. The package is framework-dependent (about 2.4 MB, one package) rather than the template's self-contained single file per platform. Tested through the real `dnx` from a local folder (R-010, R-006).
 - Done: a `Package` workflow packs and runs the package on Linux and Windows; `PackageMetadataTests` keep the csproj and `server.json` in step.
-- Left: publish to NuGet and list in the MCP registry (phase 4, R-090). The package ID and the owner in `server.json` are placeholders until then.
+- Done in phase 4: published to NuGet as `Chordly` and listed in the MCP registry as `io.github.KineticSoftware/chordly` (R-090).
 - The package ID and owner are chosen together with the public repository's location (phase 4).
 - **Dropped: make Streamable HTTP the default transport (2026-12-17, dropped the same day; R-020).** Stdio stays the default and HTTP stays opt-in. The options that were weighed: today stdio is the default and HTTP is opt-in (`--transport http`). Changing the default affects every client that starts the server itself (Claude Desktop, Cursor, `claude mcp add ... -- dnx ...`), which expect stdio. Options: (a) HTTP by default, and spawned clients pass `--transport stdio` (also set `packageArguments` in `.mcp/server.json` and update every README snippet); (b) pick the transport from the situation, HTTP when run from a terminal and stdio when a client has redirected stdin, so no client config changes, at the cost of a less predictable default (a service run with null stdin would pick stdio and exit). Decide when this is started (R-020). The container already defaults to HTTP through `CHORDLY_TRANSPORT`.
 - Optional: native AOT and trimming. NetCord is AOT-compatible; the SDK's reflection-based `WithToolsFromAssembly` and tool-argument serialization would need a `JsonSerializerContext` and explicit `WithTools<T>()`. Only worth doing if startup time or size matters.
@@ -170,7 +170,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 **The name.** The project is called Chordly. Discord's branding page forbids its marks "or any mark confusingly similar" in a product name, bots included, so spellings that sound like Discord and names ending in "-cord" were ruled out. It appears in the NuGet package ID (`Chordly`), the tool command (`chordly`), `.mcp/server.json` (`io.github.KineticSoftware/chordly`), the container image (`chordly`), the assembly and namespace (`Chordly`), the solution and project folders, and the docs. The Developer Policy has been read and its main rules are summarised in the README. No trademark search was run: this is a non-commercial open-source project, and a rename stays possible if a name conflict ever appears.
 
-## 13. Phase 5: coverage of Discord's API (stages 1, 2, 3 and 5 done 2026-12-18; stage 4 waits for its first run on GitHub)
+## 13. Phase 5: coverage of Discord's API (done 2026-12-18; the weekly drift check last ran on 2026-12-21)
 
 **Goal.** Every operation in Discord's published API specification is either covered by a tool or left out on purpose with a written reason, and this is checked automatically, so a gap or a new Discord endpoint cannot go unnoticed. Today the check stops at NetCord: `CoverageTests` maps NetCord's public `RestClient` methods in `docs/TOOLS.md`, but nothing compares the tools with Discord's own list, and NetCord can lag behind it.
 
@@ -185,7 +185,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 5. **Close the gaps.** Work through the gap list: add a tool or a parameter, or record why not. Prefer a parameter on an existing tool over a new tool (R-079), call NetCord where it has the method and the raw REST helper (`RawRest`) where it does not, and give each change a permission-matrix row, annotations, tests and a live check on a test server.
 6. **Depth.** Compare the fields of each operation's request and query parameters with the tool parameters, so a tool that covers a route but ignores half of its options shows up. Done (R-099): `scripts/gen-api-fields.cs` pins the fields in `docs/api-fields.tsv`, `docs/API-DEPTH.md` records a decision for every field a tool parameter does not match by name, and `ApiDepthTests` keep the two in step with the real tool schemas.
 
-**Progress (2026-12-18).** Stages 1 and 2 are in: `scripts/gen-api-operations.cs` writes `docs/api-operations.tsv` (250 operations), `docs/API-COVERAGE.md` maps each one, and `ApiCoverageTests` keep the two in step offline. The first map has 153 covered, 70 left out and 27 gaps (permission checks for a member or role, soundboard, invite target users, scheduled event exceptions, join requests, incident actions, new member welcome, thread search). Stage 3 (the route check) is in too: it found 11 wrong rows (no test sent their route) and moved them. Stage 4 (the weekly drift check, `.github/workflows/api-drift.yml`, which keeps one issue labelled `api-drift`) is written and tested locally against an altered list; its first real run is a manual dispatch once it is on `main`. Stage 5 closed the gaps: `get_permissions`, `voiceStatus` on `save_channel`, join requests and the new member welcome on `get_server` with `review_join_request`, `incidentActions` on `edit_server`, forum search on `list_threads`, invite target users (`edit_invite_targets` and parameters), repeating event exceptions (`save_event_exception`, `delete_event_exception`) and soundboard sounds (`kind sound` on the expression tools). The map now has 170 covered, 80 left out and 0 gaps, with 70 tools.
+**Progress (2026-12-18).** Stages 1 and 2 are in: `scripts/gen-api-operations.cs` writes `docs/api-operations.tsv` (250 operations), `docs/API-COVERAGE.md` maps each one, and `ApiCoverageTests` keep the two in step offline. The first map has 153 covered, 70 left out and 27 gaps (permission checks for a member or role, soundboard, invite target users, scheduled event exceptions, join requests, incident actions, new member welcome, thread search). Stage 3 (the route check) is in too: it found 11 wrong rows (no test sent their route) and moved them. Stage 4 (the weekly drift check, `.github/workflows/api-drift.yml`, which keeps one issue labelled `api-drift`) is written and tested locally against an altered list; and has since run on its schedule on GitHub. Stage 5 closed the gaps: `get_permissions`, `voiceStatus` on `save_channel`, join requests and the new member welcome on `get_server` with `review_join_request`, `incidentActions` on `edit_server`, forum search on `list_threads`, invite target users (`edit_invite_targets` and parameters), repeating event exceptions (`save_event_exception`, `delete_event_exception`) and soundboard sounds (`kind sound` on the expression tools). The map now has 170 covered, 80 left out and 0 gaps, with 70 tools.
 
 **Stage 6 (2026-12-19).** 287 fields of the covered operations were compared with the tool parameters: 93 match by name, 65 are offered under another name, 26 are filled in by the tool, 35 are deliberately left out and 68 are gaps (the largest: the search filters of `search_messages`, forum options of `save_channel`, images on servers, roles and webhooks, and embeds on edited and webhook messages). They are listed in `docs/API-DEPTH.md`; adding a parameter for any of them is optional work.
 
@@ -197,7 +197,7 @@ Decision (2026-12-16): images go to the local Docker daemon only, and CI only pr
 
 | Item | Decision |
 |---|---|
-| MCP resources and subscriptions for incoming messages | **Parked (2026-12-17): last phase, or until a clear case is made.** Incoming messages themselves are now planned as a tool (§17 stage 5, 2026-12-22). Resource subscriptions stay parked. |
+| MCP resources and subscriptions for incoming messages | **Parked (2026-12-17): last phase, or until a clear case is made.** Incoming messages themselves are parked too (§17 stage 5, 2026-12-23). Resource subscriptions stay parked. |
 | Slash command and interaction tools | **Not planned (2026-12-22).** They only help when a program is there to answer the interactions. |
 | Summarise and classify tools using client sampling | **Not planned (2026-12-22).** The client's model can do both from `read_messages`. |
 | A tool that runs a chain of tools | **Not planned (2026-12-22).** Clients already chain calls. |
@@ -268,13 +268,9 @@ Dropped by the owner on 2026-12-22. A tool that uploads files could be made to s
 
 ### Stage 5: incoming messages (R-120)
 
-Lets an agent react to direct messages and mentions. This reverses part of the REST-only decision, for those who switch it on.
+**Parked (2026-12-23).** It would let an agent react to direct messages and mentions. Text from people who may not be trusted would then arrive addressed to the agent, and nothing in the server would stop it from reading out other channels in reply.
 
-- `CHORDLY_EVENTS=true` opens the gateway with the guild messages and direct messages intents. Neither is privileged, and Discord includes the text of direct messages and of messages that mention the bot.
-- A read-only tool returns the waiting messages, and can wait a limited time for one. This works with any client and with stateless HTTP. MCP resource subscriptions are left for later.
-- The queue is bounded and in memory. When it is full the oldest message goes, and the tool says how many were lost.
-- The allow-list and the direct message setting apply to what is queued.
-- Message text is untrusted input, as it is everywhere else.
+If it comes back, it is as a chat-only mode that the server enforces: one channel, tools only to wait for messages there and to reply there, no other reading and no pings. The server cannot limit what else the agent is connected to, so the guide would have to say so.
 
 ### Stage 6: change plans and server blueprints (R-121, R-122)
 
@@ -286,13 +282,13 @@ The largest stage, in two parts.
 
 ### Order
 
-Stages 1, 2, 4, 5 and 6: the limits come first because every later stage relies on them. A minor release (0.2.0) follows stage 2.
+Stages 1, 2, 4 and 6 (stage 5 is parked): the limits come first because every later stage relies on them. A minor release (0.2.0) follows a full live test against a scratch server.
 
 ### Also queued
 
 Smaller items that were already open. Each is its own change.
 
-- Opt-in live smoke test against a scratch server (R-103). Worth doing before stage 5.
+- Opt-in live smoke test against a scratch server (R-103).
 - Keep Discord calls behind small helpers so the library can be swapped (R-030).
 - Typed ID wrappers in place of bare `ulong` values.
 - Remove the remaining `!` operators.

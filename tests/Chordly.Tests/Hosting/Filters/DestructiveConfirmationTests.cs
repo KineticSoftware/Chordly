@@ -91,14 +91,113 @@ public class DestructiveConfirmationTests
     }
 
     [Fact]
-    public async Task A_client_that_cannot_answer_is_not_asked_and_the_tool_runs()
+    public async Task A_client_that_cannot_answer_is_refused()
     {
         await using var server = await TestMcpServer.StartAsync(Discord(), GuildId.ToString(), configure: o => o.ConfirmDestructive = true);
 
         var (isError, text) = await CallAsync(server, "delete_role", ("roleId", RoleId.ToString()));
 
+        Assert.True(isError);
+        Assert.Contains("cannot be asked to confirm delete_role", text, StringComparison.Ordinal);
+        Assert.Contains("Nothing was changed", text, StringComparison.Ordinal);
+        Assert.Empty(server.Discord.Requests);
+    }
+
+    [Fact]
+    public async Task A_client_that_only_opens_links_cannot_be_asked()
+    {
+        var asked = new List<string>();
+        var client = Client(Accept, asked);
+        client.Capabilities!.Elicitation = new ElicitationCapability { Url = new UrlElicitationCapability() };
+        await using var server = await TestMcpServer.StartAsync(Discord(), GuildId.ToString(), configure: o => o.ConfirmDestructive = true, clientOptions: client);
+
+        var (isError, text) = await CallAsync(server, "delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.True(isError);
+        Assert.Contains("cannot be asked", text, StringComparison.Ordinal);
+        Assert.Empty(asked);
+    }
+
+    [Theory]
+    [InlineData("2025-06-18")]
+    [InlineData("2025-11-25")]
+    [InlineData("2026-07-28")]
+    public async Task A_client_on_stdio_is_asked_whatever_protocol_version_it_speaks(string version)
+    {
+        var asked = new List<string>();
+        var client = Client(Accept, asked);
+        client.ProtocolVersion = version;
+        await using var server = await TestMcpServer.StartAsync(Discord(), GuildId.ToString(), configure: o => o.ConfirmDestructive = true, clientOptions: client);
+
+        var (isError, text) = await CallAsync(server, "delete_role", ("roleId", RoleId.ToString()));
+
         Assert.False(isError, text);
-        Assert.Contains(server.Discord.Requests, r => r.Method == HttpMethod.Delete);
+        Assert.Single(asked);
+    }
+
+    [Fact]
+    public async Task Over_http_a_current_client_is_asked_and_nothing_is_deleted_when_it_declines()
+    {
+        var asked = new List<string>();
+        var discord = Discord();
+        var logs = new CapturedLogs();
+        await using var server = await TestHttpMcpServer.StartAsync(discord, o => o.ConfirmDestructive = true, Client(Decline, asked), logs);
+
+        var (isError, text) = await server.CallAsync("delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.True(isError);
+        Assert.Contains("did not confirm delete_role (decline)", text, StringComparison.Ordinal);
+        Assert.Single(asked);
+        Assert.DoesNotContain(discord.Requests, r => r.Method == HttpMethod.Delete);
+        Assert.Contains(logs.Lines, e => e.Message.Contains("asked the client for input", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Lines, e => e.Message.Contains("FAILED", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Over_http_an_accepted_confirmation_runs_the_tool_once()
+    {
+        var asked = new List<string>();
+        var discord = Discord();
+        await using var server = await TestHttpMcpServer.StartAsync(discord, o => o.ConfirmDestructive = true, Client(Accept, asked));
+
+        var (isError, text) = await server.CallAsync("delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.False(isError, text);
+        Assert.Single(asked);
+        Assert.Single(discord.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [Theory]
+    [InlineData("2025-06-18")]
+    [InlineData("2025-11-25")]
+    public async Task Over_http_an_older_client_cannot_be_asked_so_nothing_is_deleted(string version)
+    {
+        var asked = new List<string>();
+        var discord = Discord();
+        var client = Client(Accept, asked);
+        client.ProtocolVersion = version;
+        await using var server = await TestHttpMcpServer.StartAsync(discord, o => o.ConfirmDestructive = true, client);
+
+        var (isError, text) = await server.CallAsync("delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.True(isError);
+        Assert.Contains("cannot be asked to confirm delete_role", text, StringComparison.Ordinal);
+        Assert.Empty(asked);
+        Assert.Empty(discord.Requests);
+    }
+
+    [Fact]
+    public async Task Over_http_an_older_client_is_not_held_back_when_the_option_is_off()
+    {
+        var discord = Discord();
+        var client = Client(Decline, []);
+        client.ProtocolVersion = "2025-06-18";
+        await using var server = await TestHttpMcpServer.StartAsync(discord, clientOptions: client);
+
+        var (isError, text) = await server.CallAsync("delete_role", ("roleId", RoleId.ToString()));
+
+        Assert.False(isError, text);
+        Assert.Single(discord.Requests, r => r.Method == HttpMethod.Delete);
     }
 
     [Fact]
