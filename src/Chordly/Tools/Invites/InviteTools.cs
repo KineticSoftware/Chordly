@@ -227,9 +227,9 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
         {
             return await DiscordErrors.RunAsync(() => rest.GetInviteTargetUsersJobStatusAsync(code, cancellationToken: cancellationToken), nameof(GetInvites));
         }
-        catch (McpException ex) when (ex.InnerException is RestException { StatusCode: System.Net.HttpStatusCode.NotFound })
+        catch (McpException ex) when (ex.InnerException is RestException { Error.Code: 10124 })
         {
-            // Not every change starts a job: a list that users were only added to one at a time has none.
+            // "Unknown invite target users job". Not every change starts one: adding a single user does not.
             return null;
         }
     }
