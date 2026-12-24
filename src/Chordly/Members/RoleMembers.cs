@@ -38,13 +38,13 @@ internal static class RoleMembers
 
         var found = new List<GuildUser>(Math.Min(limit, total));
         var scanned = 0;
-        ulong last = after?.Value ?? 0;
+        var last = after ?? default;
         var more = false;
         var pages = MemberLookup.Members(rest, guild, after, MemberLookup.MaxMembers);
         await foreach (var member in pages.WithCancellation(cancellationToken))
         {
             scanned++;
-            last = member.Id;
+            last = new UserId(member.Id);
             if (scanned % MemberLookup.MaxMembers == 0 && CallProgress.WantsReport(cancellationToken))
             {
                 await CallProgress.ReportAsync(scanned, MaxScan, $"Scanned {scanned} members, {found.Count} have the role so far", cancellationToken);
@@ -73,7 +73,7 @@ internal static class RoleMembers
             }
         }
 
-        return Describe(found, label, total, after, scanned, more ? null : new UserId(last));
+        return Describe(found, label, total, after, scanned, more ? null : last);
     }
 
     /// <summary>The text for what a scan found.</summary>

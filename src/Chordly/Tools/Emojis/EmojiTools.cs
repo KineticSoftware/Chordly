@@ -47,7 +47,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         var one = SnowflakeParser.Optional(id, nameof(id));
         if (what == "sound")
         {
-            return await GetSoundsAsync(where, guildId, one, cancellationToken);
+            return await GetSoundsAsync(where, guildId, one is { } soundNumber ? new SoundId(soundNumber) : null, cancellationToken);
         }
 
         if (where == "standard")
@@ -158,7 +158,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
                 throw new McpException("description, tags and roles do not apply to sounds.");
             }
 
-            return await SaveSoundAsync(existing, guildId, name, image, imageUrl, volume, emoji, reason, cancellationToken);
+            return await SaveSoundAsync(existing is { } sound ? new SoundId(sound) : null, guildId, name, image, imageUrl, volume, emoji, reason, cancellationToken);
         }
 
         if (volume is not null || emoji is not null)
@@ -173,7 +173,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
                 throw new McpException("description and tags only apply to stickers.");
             }
 
-            return await SaveEmojiAsync(where, existing, guildId, name, image, imageUrl, roles, reason, cancellationToken);
+            return await SaveEmojiAsync(where, existing is { } emojiNumber ? new EmojiId(emojiNumber) : null, guildId, name, image, imageUrl, roles, reason, cancellationToken);
         }
 
         if (roles is not null)
@@ -181,7 +181,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("roles only applies to emojis.");
         }
 
-        return await SaveStickerAsync(existing, guildId, name, image, imageUrl, description, tags, reason, cancellationToken);
+        return await SaveStickerAsync(existing is { } stickerNumber ? new StickerId(stickerNumber) : null, guildId, name, image, imageUrl, description, tags, reason, cancellationToken);
     }
 
     /// <summary>Creates or edits an emoji of a server or of the application.</summary>
@@ -196,7 +196,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
     private async Task<string> SaveEmojiAsync(
-        string where, ulong? existing, string? guildId, string? name, string? image, string? imageUrl, string? roles, string? reason, CancellationToken cancellationToken)
+        string where, EmojiId? existing, string? guildId, string? name, string? image, string? imageUrl, string? roles, string? reason, CancellationToken cancellationToken)
     {
         if (where == "application" && roles is not null)
         {
@@ -226,7 +226,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException(application ? "Nothing to change: give a new name." : "Nothing to change: give a new name or roles.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, new EmojiId(editing), emojiName, allowed, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyEmojiAsync(rest, application, owner, editing, emojiName, allowed, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated emoji **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -242,7 +242,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
     private async Task<string> SaveStickerAsync(
-        ulong? existing, string? guildId, string? name, string? image, string? imageUrl, string? description, string? tags, string? reason, CancellationToken cancellationToken)
+        StickerId? existing, string? guildId, string? name, string? image, string? imageUrl, string? description, string? tags, string? reason, CancellationToken cancellationToken)
     {
         var guild = guilds.Resolve(guildId);
         var tagList = ExpressionRules.StickerFields(name, description, tags);
@@ -270,7 +270,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
             throw new McpException("Nothing to change: give a new name, description or tags.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, new StickerId(editing), name?.Trim(), description, tagList, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => ExpressionStore.ModifyStickerAsync(rest, guild, editing, name?.Trim(), description, tagList, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated sticker **{updated.Name}** (ID: {updated.Id.ToString(CultureInfo.InvariantCulture)})";
     }
 
@@ -299,7 +299,7 @@ public sealed partial class EmojiTools(RestClient rest, GuildResolver guilds, Bo
         var (what, where) = ExpressionRules.ReadKind(kind, scope);
         if (what == "sound")
         {
-            return await DeleteSoundAsync(where, guildId, SnowflakeParser.Require(id, nameof(id)), reason, cancellationToken);
+            return await DeleteSoundAsync(where, guildId, SoundId.Require(id, nameof(id)), reason, cancellationToken);
         }
 
         if (where == "standard" || (what == "sticker" && where == "application"))

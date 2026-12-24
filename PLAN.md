@@ -290,7 +290,7 @@ Smaller items that were already open. Each is its own change.
 
 - Done: an opt-in live test against a scratch server that calls every tool (R-103).
 - Keep Discord calls behind small helpers so the library can be swapped (R-030).
-- Done: typed IDs (`GuildId`, `ChannelId` and so on) in place of bare `ulong` values, so a swapped ID does not compile. Lists of IDs that go straight to Discord, and the few IDs that can name more than one kind of thing, are still `ulong`.
+- Done: typed IDs (`GuildId`, `ChannelId` and so on) in place of bare `ulong` values, so a swapped ID does not compile. Still `ulong`: lists of IDs that go straight to Discord, IDs that can name more than one kind of thing, and kinds used in only one place (entitlement, SKU, subscription, rule, integration, join request, forum tag).
 - Done: no `!` operators are left in the server's code. The tests still use them.
 - A live check of `review_join_request`.
 - A gitleaks allow-list for the two placeholder tokens in tests.

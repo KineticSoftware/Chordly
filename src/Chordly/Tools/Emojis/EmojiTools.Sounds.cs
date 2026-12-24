@@ -17,7 +17,7 @@ public sealed partial class EmojiTools
     /// <param name="one">ID of the sound to show, or null to list them.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text for the model.</returns>
-    private async Task<string> GetSoundsAsync(string where, string? guildId, ulong? one, CancellationToken cancellationToken)
+    private async Task<string> GetSoundsAsync(string where, string? guildId, SoundId? one, CancellationToken cancellationToken)
     {
         if (where == "application")
         {
@@ -39,7 +39,7 @@ public sealed partial class EmojiTools
         var guild = guilds.Resolve(guildId);
         if (one is { } soundId)
         {
-            return ExpressionText.Sound(await DiscordErrors.RunAsync(() => Soundboard.GetAsync(rest, guild, new SoundId(soundId), cancellationToken), nameof(GetExpressions)) ?? throw new McpException("Discord sent no sound."));
+            return ExpressionText.Sound(await DiscordErrors.RunAsync(() => Soundboard.GetAsync(rest, guild, soundId, cancellationToken), nameof(GetExpressions)) ?? throw new McpException("Discord sent no sound."));
         }
 
         var answer = await DiscordErrors.RunAsync(() => Soundboard.ListAsync(rest, guild, cancellationToken), nameof(GetExpressions));
@@ -59,7 +59,7 @@ public sealed partial class EmojiTools
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
     private async Task<string> SaveSoundAsync(
-        ulong? existing, string? guildId, string? name, string? audio, string? audioUrl, double? volume, string? emoji, string? reason, CancellationToken cancellationToken)
+        SoundId? existing, string? guildId, string? name, string? audio, string? audioUrl, double? volume, string? emoji, string? reason, CancellationToken cancellationToken)
     {
         var guild = guilds.Resolve(guildId);
         var body = Soundboard.Fields(name, volume, emoji);
@@ -83,7 +83,7 @@ public sealed partial class EmojiTools
             throw new McpException("Nothing to change: give a new name, volume or emoji.");
         }
 
-        var updated = await DiscordErrors.RunAsync(() => Soundboard.ModifyAsync(rest, guild, new SoundId(editing), body, reason, cancellationToken), nameof(SaveExpression));
+        var updated = await DiscordErrors.RunAsync(() => Soundboard.ModifyAsync(rest, guild, editing, body, reason, cancellationToken), nameof(SaveExpression));
         return $"Updated sound **{updated?["name"]}** (ID: {updated?["sound_id"]})";
     }
 
@@ -94,7 +94,7 @@ public sealed partial class EmojiTools
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
-    private async Task<string> DeleteSoundAsync(string where, string? guildId, ulong target, string? reason, CancellationToken cancellationToken)
+    private async Task<string> DeleteSoundAsync(string where, string? guildId, SoundId target, string? reason, CancellationToken cancellationToken)
     {
         if (where != "server")
         {
@@ -102,7 +102,7 @@ public sealed partial class EmojiTools
         }
 
         var guild = guilds.Resolve(guildId);
-        var found = await DiscordErrors.RunAsync(() => Soundboard.DeleteAsync(rest, guild, new SoundId(target), reason, cancellationToken), nameof(DeleteExpression));
+        var found = await DiscordErrors.RunAsync(() => Soundboard.DeleteAsync(rest, guild, target, reason, cancellationToken), nameof(DeleteExpression));
         return $"Deleted sound **{found?["name"]}** (ID: {target.ToString(CultureInfo.InvariantCulture)})";
     }
 }

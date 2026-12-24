@@ -44,7 +44,7 @@ public readonly record struct Snowflake<TKind>(ulong Value) : ISpanFormattable
     /// <returns>The number as text.</returns>
     public string ToString(IFormatProvider? provider) => Value.ToString(provider);
 
-    /// <summary>The number in the format asked for, so interpolation can format it without a string in between.</summary>
+    /// <summary>The number in the format asked for, as <see cref="IFormattable"/> requires.</summary>
     /// <param name="format">A numeric format, or null.</param>
     /// <param name="formatProvider">The culture, or null.</param>
     /// <returns>The number as text.</returns>

@@ -95,7 +95,7 @@ internal static class Soundboard
     /// <param name="sounds">The default sounds.</param>
     /// <param name="id">ID of the sound.</param>
     /// <returns>The sound.</returns>
-    public static JsonNode Default(JsonArray sounds, ulong id)
+    public static JsonNode Default(JsonArray sounds, SoundId id)
     {
         var wanted = id.ToString(CultureInfo.InvariantCulture);
         for (var i = 0; i < sounds.Count; i++)
