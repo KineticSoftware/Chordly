@@ -209,12 +209,28 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
         {
             var users = await DiscordErrors.RunAsync(
                 async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
-            var job = await DiscordErrors.RunAsync(() => rest.GetInviteTargetUsersJobStatusAsync(code, cancellationToken: cancellationToken), nameof(GetInvites));
-            return InviteText.Targets(users, job);
+            return InviteText.Targets(users, await TargetUsersJobAsync(code, cancellationToken));
         }
         catch (McpException ex)
         {
             return $"not available ({ex.Message})";
+        }
+    }
+
+    /// <summary>How the last job on an invite's user list went.</summary>
+    /// <param name="code">The invite code.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The job, or null when the list has none.</returns>
+    private async Task<InviteTargetUsersJobStatus?> TargetUsersJobAsync(string code, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DiscordErrors.RunAsync(() => rest.GetInviteTargetUsersJobStatusAsync(code, cancellationToken: cancellationToken), nameof(GetInvites));
+        }
+        catch (McpException ex) when (ex.InnerException is RestException { Error.Code: 10124 })
+        {
+            // "Unknown invite target users job". Not every change starts one: adding a single user does not.
+            return null;
         }
     }
 }

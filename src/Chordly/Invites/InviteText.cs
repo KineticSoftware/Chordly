@@ -123,9 +123,9 @@ internal static class InviteText
 
     /// <summary>Who an invite is restricted to and how the last change to that list went.</summary>
     /// <param name="users">The users, at most one more than are listed.</param>
-    /// <param name="job">The state of the last change.</param>
+    /// <param name="job">The state of the last change, or null when the list has no job.</param>
     /// <returns>The text.</returns>
-    public static string Targets(List<ulong> users, InviteTargetUsersJobStatus job)
+    public static string Targets(List<ulong> users, InviteTargetUsersJobStatus? job)
     {
         var sb = StringBuilders.Rent();
         if (users.Count == 0)
@@ -148,10 +148,13 @@ internal static class InviteText
             sb.Append(" and more (first ").Append(MaxListedTargets).Append(" shown)");
         }
 
-        sb.Append(CultureInfo.InvariantCulture, $"\nLast change to the list: {job.Status} ({job.ProcessedUsers} of {job.TotalUsers} users)");
-        if (job.ErrorMessage is { Length: > 0 } error)
+        if (job is not null)
         {
-            sb.Append(", error: ").Append(error);
+            sb.Append(CultureInfo.InvariantCulture, $"\nLast change to the list: {job.Status} ({job.ProcessedUsers} of {job.TotalUsers} users)");
+            if (job.ErrorMessage is { Length: > 0 } error)
+            {
+                sb.Append(", error: ").Append(error);
+            }
         }
 
         return StringBuilders.ToStringAndReturn(sb);
