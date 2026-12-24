@@ -69,8 +69,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
             return text;
         }
 
-        var outcome = PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed;
-        Record(tool, step, outcome, text);
+        Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
         return null;
     }
 
@@ -78,19 +77,34 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task<string?> TryAsync(string tool, string step, params (string Name, object? Value)[] arguments)
     {
         var (isError, text) = await RawAsync(_live, tool, arguments);
-        Record(tool, step, isError ? PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Refused : Outcome.Passed, isError ? text : string.Empty);
+        Record(tool, step, isError ? Judge(text) : Outcome.Passed, isError ? text : string.Empty);
         return isError ? null : text;
     }
 
     /// <summary>Calls a tool in preview mode: its checks and reads run against Discord and the change is not sent.</summary>
     public async Task PreviewAsync(string tool, string step, params (string Name, object? Value)[] arguments)
     {
-        var (_, text) = await RawAsync(_preview, tool, arguments);
-        var outcome = text.Contains("nothing was changed", StringComparison.OrdinalIgnoreCase) && text.Contains("Preview mode", StringComparison.Ordinal)
-            ? Outcome.Previewed
-            : PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Refused;
-        Record(tool, step, outcome, outcome == Outcome.Previewed ? string.Empty : text);
+        var (isError, text) = await RawAsync(_preview, tool, arguments);
+        if (!isError)
+        {
+            // Every call made this way would change something, so an answer that is not an error means it was not held back.
+            Record(tool, step, Outcome.Failed, "Preview mode did not stop this: " + text);
+            return;
+        }
+
+        var previewed = text.Contains("Preview mode (CHORDLY_PREVIEW): nothing was changed", StringComparison.Ordinal);
+        Record(tool, step, previewed ? Outcome.Previewed : Judge(text), previewed ? string.Empty : text);
     }
+
+    /// <summary>
+    /// What an error means. The protocol shows nothing but the tool's name for an error the server did not expect, so that is a
+    /// fault; an error the server explains is Discord or Chordly saying no.
+    /// </summary>
+    private static Outcome Judge(string text)
+        => PermissionError().IsMatch(text) ? Outcome.NoPermission : Unexplained(text) ? Outcome.Failed : Outcome.Refused;
+
+    private static bool Unexplained(string text)
+        => text.StartsWith("An error occurred invoking", StringComparison.Ordinal) && text.EndsWith("'.", StringComparison.Ordinal);
 
     /// <summary>Removes something the run made. A failure is reported, so nothing is left behind unnoticed.</summary>
     public Task RemoveAsync(string tool, string step, params (string Name, object? Value)[] arguments) => CallAsync(tool, step, arguments);
@@ -132,6 +146,10 @@ internal sealed partial class LiveRun : IAsyncDisposable
             ["CHORDLY_PREVIEW"] = preview ? "true" : "false",
             ["CHORDLY_READONLY"] = "false",
             ["CHORDLY_TOOL_GROUPS"] = null,
+            // A developer's own settings must not leak in and change the bot or how the server is reached.
+            ["CHORDLY_TRANSPORT"] = null,
+            ["CHORDLY_BOT_APPLY_IDENTITY"] = "false",
+            ["CHORDLY_PERSONA_ENABLED"] = "false",
             ["CHORDLY_PRESENCE_ENABLED"] = "false",
             ["CHORDLY_COMMANDS_ENABLED"] = "false",
             ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "false",
@@ -164,7 +182,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private void Record(string tool, string step, Outcome outcome, string note)
     {
         // The protocol hides what an unexpected error was; the server's log says.
-        if (note.StartsWith("An error occurred invoking", StringComparison.Ordinal) && note.EndsWith("'.", StringComparison.Ordinal)
+        if (Unexplained(note)
             && s_failures.LastOrDefault(line => line.Contains(tool + " ", StringComparison.Ordinal)) is { } logged)
         {
             note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
@@ -174,7 +192,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         Steps.Add(new LiveStep(tool, step, outcome, shown.Length > 220 ? shown[..220] : shown));
     }
 
-    [GeneratedRegex(@"50013|50001|Missing Permissions|Missing Access")]
+    [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]
     private static partial Regex PermissionError();
 
     [GeneratedRegex(@"https://\S*/api/webhooks/\S+")]

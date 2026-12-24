@@ -31,7 +31,7 @@ The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`
 
 The tests above use a fake Discord. One opt-in test runs the real server against a real one, and calls every tool. Without the setting below it is skipped, so it never runs by accident or in CI.
 
-Use a server you keep for testing, with a bot you keep for testing. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. `leave_server` is not called.
+Use a server you keep for testing, with a bot you keep for testing. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. `leave_server` is not called.
 
 ```powershell
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
