@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-20): **phases 1 to 5 are done and 0.1.2 is released**: 70 tools, stdio and HTTP transports,
+> Status (2026-12-24): **phases 1 to 5 are done and 0.2.0 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1 and 0.1.2 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. Next: phase 6 (§17).
+> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1, 0.1.2 and 0.2.0 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. 0.2.0 adds the limits, preview mode and setup help of phase 6 (§17). Next: change plans (stage 6).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.
@@ -282,7 +282,7 @@ The largest stage, in two parts.
 
 ### Order
 
-Stages 1, 2, 4 and 6 (stage 5 is parked): the limits come first because every later stage relies on them. A minor release (0.2.0) follows a full live test against a scratch server.
+Stages 1, 2, 4 and 6 (stage 5 is parked): the limits come first because every later stage relies on them. A minor release (0.2.0) follows a full live test against a scratch server. On 2026-12-24 the owner chose to release it before stage 6, so the fixes since 0.1.2 reach users.
 
 ### Also queued
 
