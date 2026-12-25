@@ -30,8 +30,7 @@ internal static class DestructiveConfirmation
         {
             // Preview mode changes nothing, so there is nothing to confirm.
             var enabled = context.Services?.GetService<IOptions<ChordlyOptions>>()?.Value is { ConfirmDestructive: true, Preview: false };
-            var annotations = (context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Annotations;
-            if (!enabled || annotations?.DestructiveHint != true)
+            if (!enabled || context.MatchedPrimitive is not McpServerTool { ProtocolTool.Annotations.DestructiveHint: true } called)
             {
                 return await next(context, cancellationToken);
             }
@@ -43,7 +42,7 @@ internal static class DestructiveConfirmation
             }
 
             // A call whose arguments cannot be read would be refused after the person had agreed to it, so refuse it now.
-            if (ArgumentBinding.Explain((McpServerTool)context.MatchedPrimitive!, context.Params?.Arguments) is { } problem)
+            if (ArgumentBinding.Explain(called, context.Params?.Arguments) is { } problem)
             {
                 throw new McpException(problem);
             }

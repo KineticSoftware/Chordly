@@ -85,7 +85,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     private Task<HttpResponseMessage?> CheckAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         // The connection reads the same property to send the request, and the address keeps it.
-        var address = request.RequestUri!;
+        var address = request.Address();
         var pathAndQuery = address.PathAndQuery;
         var (start, length) = DiscordRoute.PathIn(pathAndQuery).GetOffsetAndLength(pathAndQuery.Length);
         var path = pathAndQuery.AsSpan(start, length);
@@ -107,7 +107,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
                 return CheckBothAsync(CheckChannelAsync(route.Id, address, start, cancellationToken), request, route.BodyChannel, start, cancellationToken);
 
             case RouteTarget.ChannelInBody:
-                return CheckBodyChannelAsync(request, route.BodyChannel!, start, cancellationToken);
+                return CheckBodyChannelAsync(request, route.BodyChannel ?? throw new McpException(Unplaced), start, cancellationToken);
 
             case RouteTarget.NewDirectMessage:
                 return CheckNewDirectMessageAsync(request, cancellationToken);
@@ -219,7 +219,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             }
         }
 
-        return channel is { } id ? await CheckChannelAsync(id, request.RequestUri!, pathStart, cancellationToken) : null;
+        return channel is { } id ? await CheckChannelAsync(id, request.Address(), pathStart, cancellationToken) : null;
     }
 
     /// <summary>Checks who a new direct message is with.</summary>

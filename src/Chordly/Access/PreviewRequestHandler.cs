@@ -26,7 +26,7 @@ internal sealed class PreviewRequestHandler(IRestRequestHandler inner) : IRestRe
 
     /// <inheritdoc />
     public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
-        => request.Method == HttpMethod.Get || IsPrivate(request.Method, request.RequestUri!.PathAndQuery)
+        => request.Method == HttpMethod.Get || IsPrivate(request.Method, request.Address().PathAndQuery)
             ? inner.SendAsync(request, cancellationToken)
             : ReportAsync(request, cancellationToken);
 
@@ -77,7 +77,7 @@ internal sealed class PreviewRequestHandler(IRestRequestHandler inner) : IRestRe
         var text = StringBuilders.Rent();
         text.Append("Preview mode (CHORDLY_PREVIEW): nothing was changed. Chordly would have sent:\n");
         text.Append(request.Method.Method).Append(' ');
-        AppendRoute(text, request.RequestUri!.PathAndQuery);
+        AppendRoute(text, request.Address().PathAndQuery);
         if (request.Headers.TryGetValues("X-Audit-Log-Reason", out var reasons))
         {
             foreach (var reason in reasons)
@@ -170,7 +170,7 @@ internal sealed class PreviewRequestHandler(IRestRequestHandler inner) : IRestRe
         {
             var node = JsonNode.Parse(body);
             Mask(node);
-            return node!.ToJsonString(Readable);
+            return node is null ? body : node.ToJsonString(Readable);
         }
         catch (JsonException)
         {

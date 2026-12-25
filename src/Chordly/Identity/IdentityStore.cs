@@ -18,6 +18,7 @@ public sealed class IdentityStore
 {
     internal const string FileName = "identities.json";
 
+    private readonly string _directory;
     private readonly string _path;
     private readonly Lock _gate = new();
     private Dictionary<ulong, StoredIdentity>? _entries;
@@ -27,7 +28,11 @@ public sealed class IdentityStore
     {
     }
 
-    internal IdentityStore(string directory) => _path = Path.Combine(directory, FileName);
+    internal IdentityStore(string directory)
+    {
+        _directory = directory;
+        _path = Path.Combine(directory, FileName);
+    }
 
     /// <summary>Set when a corrupt file was set aside, so the host can tell the operator once.</summary>
     internal string? SetAsidePath { get; private set; }
@@ -143,11 +148,10 @@ public sealed class IdentityStore
     /// <param name="entries">The identities to write.</param>
     private void Save(Dictionary<ulong, StoredIdentity> entries)
     {
-        var directory = Path.GetDirectoryName(_path)!;
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(_directory);
 
         StoreFile file = new(entries.ToDictionary(e => e.Key.ToString(System.Globalization.CultureInfo.InvariantCulture), e => e.Value));
-        var temporary = Path.Combine(directory, $"{FileName}.{Guid.NewGuid():N}.tmp");
+        var temporary = Path.Combine(_directory, $"{FileName}.{Guid.NewGuid():N}.tmp");
         try
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))

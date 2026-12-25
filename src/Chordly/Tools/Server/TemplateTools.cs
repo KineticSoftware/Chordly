@@ -82,7 +82,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
                 current = await rest.SyncGuildTemplateAsync(guild, templateCode, cancellationToken: cancellationToken);
             }
 
-            return current!;
+            return current ?? throw new InvalidOperationException("Neither a change nor a sync was asked for.");
         });
 
         return $"Updated template **{template.Name}** (code {template.Code}){(sync ? ", synced with the server" : string.Empty)}.";

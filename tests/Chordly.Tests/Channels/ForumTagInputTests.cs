@@ -27,4 +27,15 @@ public class ForumTagInputTests
         var ex = Assert.Throws<McpException>(() => ForumTagInput.RequireKnown(forum, [FakeDiscordHandler.BugTag, 5]));
         Assert.Contains("Unknown tag ID(s) for forum ideas: 5.", ex.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task An_unknown_tag_after_a_new_one_is_still_named()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ForumJson(ChannelId, "ideas"));
+        var forum = (ForumGuildChannel)await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+
+        var ex = Assert.Throws<McpException>(() => ForumTagInput.Merge(forum, [new ForumTagInput { Name = "new" }, new ForumTagInput { Id = "5", Name = "gone" }]));
+
+        Assert.Contains("Forum ideas has no tag 5.", ex.Message, StringComparison.Ordinal);
+    }
 }

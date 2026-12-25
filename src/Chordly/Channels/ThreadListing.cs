@@ -59,10 +59,11 @@ internal sealed record ThreadListing(string Scope, List<GuildThread> Threads, Di
         }
         else
         {
+            var channel = channelId ?? throw new McpException($"channelId is required to list {status} threads.");
             IAsyncEnumerable<GuildThread> source = status switch
             {
-                "archived" => rest.GetPublicArchivedGuildThreadsAsync(channelId!.Value),
-                _ => rest.GetPrivateArchivedGuildThreadsAsync(channelId!.Value),
+                "archived" => rest.GetPublicArchivedGuildThreadsAsync(channel),
+                _ => rest.GetPrivateArchivedGuildThreadsAsync(channel),
             };
             found = await source.Take(MaxArchived).ToListAsync(cancellationToken);
         }

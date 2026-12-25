@@ -139,8 +139,15 @@ public sealed record ForumTagInput(
         foreach (var change in changes)
         {
             var id = SnowflakeParser.Optional(change.Id, "availableTags id");
-            var existing = id is null ? null : list.Find(t => t["id"]!.GetValue<string>() == id.Value.ToString(CultureInfo.InvariantCulture))
-                ?? throw new McpException($"Forum {forum.Name} has no tag {id}. get_channel on the forum lists its tags.");
+            JsonObject? existing = null;
+            if (id is { } wanted)
+            {
+                // A tag added earlier in this call has no ID yet.
+                var key = wanted.ToString(CultureInfo.InvariantCulture);
+                existing = list.Find(t => t["id"]?.GetValue<string>() == key)
+                    ?? throw new McpException($"Forum {forum.Name} has no tag {id}. get_channel on the forum lists its tags.");
+            }
+
             if (change.Delete == true)
             {
                 list.Remove(existing ?? throw new McpException("To delete a tag give its id."));

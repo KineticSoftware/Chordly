@@ -59,20 +59,22 @@ internal static class RemoteImage
     public static async Task<byte[]> LoadBytesAsync(
         string? image, string? imageUrl, HttpMessageHandler? handler, int maxBytes, string what, CancellationToken cancellationToken, string imageName = "image", string urlName = "imageUrl")
     {
-        var hasImage = !string.IsNullOrWhiteSpace(image);
-        var hasUrl = !string.IsNullOrWhiteSpace(imageUrl);
-        if (hasImage == hasUrl)
+        var bytes = (Given(image), Given(imageUrl)) switch
         {
-            throw new McpException(hasImage
-                ? $"Provide only one of {imageName} (base64) or {urlName}, not both."
-                : $"Either {imageName} (base64) or {urlName} (an https link) must be provided.");
-        }
-
-        var bytes = hasUrl ? await DownloadAsync(imageUrl!, handler, maxBytes, what, urlName, cancellationToken) : Decode(image!, maxBytes, what);
+            ({ } text, null) => Decode(text, maxBytes, what),
+            (null, { } address) => await DownloadAsync(address, handler, maxBytes, what, urlName, cancellationToken),
+            (null, null) => throw new McpException($"Either {imageName} (base64) or {urlName} (an https link) must be provided."),
+            _ => throw new McpException($"Provide only one of {imageName} (base64) or {urlName}, not both."),
+        };
         return bytes.Length > maxBytes
             ? throw new McpException($"The image is {bytes.Length / 1024} KB; Discord allows {what} up to {maxBytes / 1024} KB. Compress or resize it.")
             : bytes;
     }
+
+    /// <summary>An argument, or null when it was left out or blank.</summary>
+    /// <param name="value">What the caller gave.</param>
+    /// <returns>The value unchanged, or null.</returns>
+    private static string? Given(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>Decodes base64 or a base64 data URI and checks the size.</summary>
     /// <param name="text">The base64 text or data URI.</param>
