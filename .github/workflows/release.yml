@@ -121,6 +121,9 @@ jobs:
           curl -fsSL -o checksums.txt "$base/registry_${MCP_PUBLISHER_VERSION}_checksums.txt"
           grep " mcp-publisher_linux_amd64.tar.gz\$" checksums.txt | sed 's# mcp-publisher_linux_amd64.tar.gz# mcp-publisher.tar.gz#' | sha256sum --check -
           tar xzf mcp-publisher.tar.gz mcp-publisher
+      # NuGet takes some minutes to validate a new package, longer than the publisher keeps retrying.
+      - name: Give NuGet 5 minutes to finish validating the package
+        run: sleep 300
       - name: Sign in with this workflow's GitHub identity and publish
         run: |
           cp src/Chordly/.mcp/server.json server.json
