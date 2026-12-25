@@ -66,6 +66,7 @@ In GitHub Actions the `Test` workflow does the same on every pull request. The r
 ## Style
 
 - Keep per-call code allocation-free where it is sensible: spans, pooled `StringBuilder`s, `SearchValues`, `FrozenDictionary`, source-generated JSON, regex and logging; no LINQ, closures or throwaway strings on paths that run on every call. Say in the pull request what you avoided.
+- Pass Discord IDs as `GuildId`, `ChannelId` and the other typed IDs (`GlobalUsings.cs`), with `.Value` where the number leaves for Discord. Do not give one to `StringBuilder.Append` or a JSON array without `.Value`: that wraps it as an object.
 - Read, change and delete are separate tools, so a client can ask for approval only on the destructive ones.
 - Messages the server returns are plain text for a model: short, factual, and they say what to do next.
 - Repository scripts are C# (`dotnet scripts/<name>.cs`) or TypeScript.

@@ -17,7 +17,7 @@ public sealed partial class EmojiTools
     /// <param name="one">ID of the sound to show, or null to list them.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text for the model.</returns>
-    private async Task<string> GetSoundsAsync(string where, string? guildId, ulong? one, CancellationToken cancellationToken)
+    private async Task<string> GetSoundsAsync(string where, string? guildId, SoundId? one, CancellationToken cancellationToken)
     {
         if (where == "application")
         {
@@ -59,7 +59,7 @@ public sealed partial class EmojiTools
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
     private async Task<string> SaveSoundAsync(
-        ulong? existing, string? guildId, string? name, string? audio, string? audioUrl, double? volume, string? emoji, string? reason, CancellationToken cancellationToken)
+        SoundId? existing, string? guildId, string? name, string? audio, string? audioUrl, double? volume, string? emoji, string? reason, CancellationToken cancellationToken)
     {
         var guild = guilds.Resolve(guildId);
         var body = Soundboard.Fields(name, volume, emoji);
@@ -94,7 +94,7 @@ public sealed partial class EmojiTools
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The answer text.</returns>
-    private async Task<string> DeleteSoundAsync(string where, string? guildId, ulong target, string? reason, CancellationToken cancellationToken)
+    private async Task<string> DeleteSoundAsync(string where, string? guildId, SoundId target, string? reason, CancellationToken cancellationToken)
     {
         if (where != "server")
         {

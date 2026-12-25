@@ -39,5 +39,5 @@ public class WebhookPostTests
     [InlineData("hi", null, null, null, 1)]
     public void Wrong_combinations_are_refused(string? message, int? nameLength, ulong? thread, string? threadName, int tagCount)
         => Assert.Throws<McpException>(() => WebhookPost.Read(
-            message, null, null, nameLength is { } length ? new string('u', length) : null, null, null, null, thread, threadName, new ulong[tagCount]));
+            message, null, null, nameLength is { } length ? new string('u', length) : null, null, null, null, thread is { } id ? new(id) : null, threadName, new ulong[tagCount]));
 }

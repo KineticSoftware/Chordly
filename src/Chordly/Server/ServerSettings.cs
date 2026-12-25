@@ -14,16 +14,16 @@ public sealed record WidgetSettings(
 {
     /// <summary>Turns the widget settings the tool was given into Discord's options, refusing a bad channel ID.</summary>
     /// <returns>The options to send.</returns>
-    internal Options ToOptions() => new(Enabled, SnowflakeParser.Optional(ChannelId, "widget.channelId"));
+    internal Options ToOptions() => new(Enabled, Common.Snowflake<Common.ChannelKind>.Optional(ChannelId, "widget.channelId"));
 
-    internal sealed record Options(bool Enabled, ulong? ChannelId)
+    internal sealed record Options(bool Enabled, Common.Snowflake<Common.ChannelKind>? ChannelId)
     {
         /// <summary>Copies the settings into Discord's edit options.</summary>
         /// <param name="options">The options to fill.</param>
         public void ApplyTo(GuildWidgetSettingsOptions options)
         {
             options.Enabled = Enabled;
-            options.ChannelId = ChannelId;
+            options.ChannelId = ChannelId?.Value;
         }
     }
 }

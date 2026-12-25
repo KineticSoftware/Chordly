@@ -49,7 +49,7 @@ internal static class Soundboard
             }
             else if (!text.AsSpan().ContainsAnyExceptInRange('0', '9'))
             {
-                body["emoji_id"] = SnowflakeParser.Require(text, nameof(emoji)).ToString(CultureInfo.InvariantCulture);
+                body["emoji_id"] = EmojiId.Require(text, nameof(emoji)).ToString(CultureInfo.InvariantCulture);
             }
             else if (text.Length <= MaxSoundName)
             {
@@ -95,7 +95,7 @@ internal static class Soundboard
     /// <param name="sounds">The default sounds.</param>
     /// <param name="id">ID of the sound.</param>
     /// <returns>The sound.</returns>
-    public static JsonNode Default(JsonArray sounds, ulong id)
+    public static JsonNode Default(JsonArray sounds, SoundId id)
     {
         var wanted = id.ToString(CultureInfo.InvariantCulture);
         for (var i = 0; i < sounds.Count; i++)
@@ -115,7 +115,7 @@ internal static class Soundboard
     /// <param name="sound">ID of the sound.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
-    public static Task<JsonNode?> GetAsync(RestClient rest, ulong guild, ulong sound, CancellationToken cancellationToken)
+    public static Task<JsonNode?> GetAsync(RestClient rest, GuildId guild, SoundId sound, CancellationToken cancellationToken)
         => RawRest.GetAsync(rest, $"/guilds/{guild}/soundboard-sounds/{sound}", cancellationToken);
 
     /// <summary>The sounds of a server.</summary>
@@ -123,7 +123,7 @@ internal static class Soundboard
     /// <param name="guild">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer, with the sounds under <c>items</c>.</returns>
-    public static Task<JsonNode?> ListAsync(RestClient rest, ulong guild, CancellationToken cancellationToken)
+    public static Task<JsonNode?> ListAsync(RestClient rest, GuildId guild, CancellationToken cancellationToken)
         => RawRest.GetAsync(rest, $"/guilds/{guild}/soundboard-sounds", cancellationToken);
 
     /// <summary>Creates a sound.</summary>
@@ -133,7 +133,7 @@ internal static class Soundboard
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new sound.</returns>
-    public static Task<JsonNode?> CreateAsync(RestClient rest, ulong guild, JsonObject body, string? reason, CancellationToken cancellationToken)
+    public static Task<JsonNode?> CreateAsync(RestClient rest, GuildId guild, JsonObject body, string? reason, CancellationToken cancellationToken)
         => RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/soundboard-sounds", body, ToolArguments.Reason(reason), cancellationToken);
 
     /// <summary>Edits a sound.</summary>
@@ -144,7 +144,7 @@ internal static class Soundboard
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The sound as it is now.</returns>
-    public static Task<JsonNode?> ModifyAsync(RestClient rest, ulong guild, ulong sound, JsonObject body, string? reason, CancellationToken cancellationToken)
+    public static Task<JsonNode?> ModifyAsync(RestClient rest, GuildId guild, SoundId sound, JsonObject body, string? reason, CancellationToken cancellationToken)
         => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/soundboard-sounds/{sound}", body, ToolArguments.Reason(reason), cancellationToken);
 
     /// <summary>Deletes a sound.</summary>
@@ -154,7 +154,7 @@ internal static class Soundboard
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The sound as it was.</returns>
-    public static async Task<JsonNode?> DeleteAsync(RestClient rest, ulong guild, ulong sound, string? reason, CancellationToken cancellationToken)
+    public static async Task<JsonNode?> DeleteAsync(RestClient rest, GuildId guild, SoundId sound, string? reason, CancellationToken cancellationToken)
     {
         var found = await GetAsync(rest, guild, sound, cancellationToken);
         await RawRest.SendEmptyAsync(rest, HttpMethod.Delete, $"/guilds/{guild}/soundboard-sounds/{sound}", ToolArguments.Reason(reason), cancellationToken);

@@ -51,7 +51,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
         {
             ToolArguments.RequireText(name, nameof(name));
             var created = await DiscordErrors.RunAsync(() => rest.CreateGuildTemplateAsync(
-                guild, new GuildTemplateProperties(name.Trim()) { Description = description }, cancellationToken: cancellationToken));
+                guild.Value, new GuildTemplateProperties(name.Trim()) { Description = description }, cancellationToken: cancellationToken));
             return $"Created template **{created.Name}** (code {created.Code}). Link: https://discord.new/{created.Code}";
         }
 
@@ -67,7 +67,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
             if (name is not null || description is not null)
             {
                 current = await rest.ModifyGuildTemplateAsync(
-                    guild,
+                    guild.Value,
                     templateCode,
                     options =>
                     {
@@ -79,7 +79,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
 
             if (sync)
             {
-                current = await rest.SyncGuildTemplateAsync(guild, templateCode, cancellationToken: cancellationToken);
+                current = await rest.SyncGuildTemplateAsync(guild.Value, templateCode, cancellationToken: cancellationToken);
             }
 
             return current ?? throw new InvalidOperationException("Neither a change nor a sync was asked for.");
@@ -106,7 +106,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         ToolArguments.RequireText(code, nameof(code));
         var templateCode = TemplateCodes.Parse(code);
-        var deleted = await DiscordErrors.RunAsync(() => rest.DeleteGuildTemplateAsync(guild, templateCode, cancellationToken: cancellationToken));
+        var deleted = await DiscordErrors.RunAsync(() => rest.DeleteGuildTemplateAsync(guild.Value, templateCode, cancellationToken: cancellationToken));
         return $"Deleted template **{deleted.Name}** (code {deleted.Code}).";
     }
 }

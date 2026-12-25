@@ -33,7 +33,7 @@ public class MessageDeletionTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Delete, $"/webhooks/123456789012345678/{FakeDiscordHandler.WebhookToken}/messages/7", "", HttpStatusCode.NoContent);
 
-        await MessageDeletion.DeleteAsync(discord.CreateClient(), MessageRoute.Parse(null, null, Webhook, allowWebhook: true), 7, 9, CancellationToken.None);
+        await MessageDeletion.DeleteAsync(discord.CreateClient(), MessageRoute.Parse(null, null, Webhook, allowWebhook: true), new(7), new(9), CancellationToken.None);
 
         Assert.EndsWith("/messages/7?thread_id=9", Assert.Single(discord.Requests).PathAndQuery, StringComparison.Ordinal);
     }

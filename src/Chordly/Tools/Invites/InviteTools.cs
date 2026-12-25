@@ -46,12 +46,12 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var age = ToolArguments.OptionalRange(maxAge, 0, MaxMaxAgeSeconds, nameof(maxAge)) ?? DefaultMaxAgeSeconds;
         var uses = ToolArguments.OptionalRange(maxUses, 0, 100, nameof(maxUses)) ?? 0;
         var targets = SnowflakeParser.List(targetUserIds, nameof(targetUserIds));
         var roles = ToolArguments.Ids(roleIds, nameof(roleIds));
-        if (roles.Contains(guild))
+        if (roles.Contains(guild.Value))
         {
             throw new McpException("The @everyone role cannot be given by an invite.");
         }
@@ -95,7 +95,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
         [Description("With inviteCode: ID of a scheduled event the invite points to, to show that event")] string? eventId = null,
         CancellationToken cancellationToken = default)
     {
-        var scheduledEvent = SnowflakeParser.Optional(eventId, nameof(eventId));
+        var scheduledEvent = ScheduledEventId.Optional(eventId, nameof(eventId));
         if (scheduledEvent is not null && string.IsNullOrWhiteSpace(inviteCode))
         {
             throw new McpException("eventId goes with inviteCode: it shows the event that one invite points to.");
@@ -112,7 +112,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
         }
 
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
 
         return InviteText.List(await DiscordErrors.RunAsync(() => InviteLookup.ListAsync(rest, guild, channel, cancellationToken)));
     }
@@ -191,10 +191,10 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="scheduledEvent">ID of a scheduled event the invite points to, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    private async Task<string> DescribeInviteAsync(string inviteCode, bool? withCounts, bool withTargetUsers, ulong? scheduledEvent, CancellationToken cancellationToken)
+    private async Task<string> DescribeInviteAsync(string inviteCode, bool? withCounts, bool withTargetUsers, ScheduledEventId? scheduledEvent, CancellationToken cancellationToken)
     {
         var code = InviteCodes.Parse(inviteCode);
-        var invite = await DiscordErrors.RunAsync(() => rest.GetInviteAsync(code, withCounts ?? true, withExpiration: true, guildScheduledEventId: scheduledEvent, cancellationToken: cancellationToken), nameof(GetInvites));
+        var invite = await DiscordErrors.RunAsync(() => rest.GetInviteAsync(code, withCounts ?? true, withExpiration: true, guildScheduledEventId: scheduledEvent?.Value, cancellationToken: cancellationToken), nameof(GetInvites));
         var targets = withTargetUsers ? await TargetUsersTextAsync(code, cancellationToken) : null;
         return InviteText.Details(invite, targets);
     }

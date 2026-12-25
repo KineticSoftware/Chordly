@@ -12,9 +12,9 @@ internal static class WebhookLookup
     /// <param name="id">ID of the webhook.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The webhook.</returns>
-    public static async Task<Webhook> FindAsync(RestClient rest, ulong guild, ulong id, CancellationToken cancellationToken)
+    public static async Task<Webhook> FindAsync(RestClient rest, GuildId guild, WebhookId id, CancellationToken cancellationToken)
     {
-        var found = await rest.GetWebhookAsync(id, cancellationToken: cancellationToken);
-        return found.GuildId is { } owner && owner != guild ? throw new McpException($"Webhook {id} was not found in server {guild}.") : found;
+        var found = await rest.GetWebhookAsync(id.Value, cancellationToken: cancellationToken);
+        return found.GuildId is { } owner && owner != guild.Value ? throw new McpException($"Webhook {id} was not found in server {guild}.") : found;
     }
 }

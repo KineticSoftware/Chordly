@@ -13,7 +13,7 @@ public class ChannelDetailsTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "talks"));
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         Assert.EndsWith("\nNo live stage.", text, StringComparison.Ordinal);
     }
@@ -28,7 +28,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", $"[{list}]");
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         Assert.Contains(expected + "1, 2, 3", text, StringComparison.Ordinal);
     }
@@ -40,7 +40,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         Assert.EndsWith("(Thread members could not be listed.)", text, StringComparison.Ordinal);
     }

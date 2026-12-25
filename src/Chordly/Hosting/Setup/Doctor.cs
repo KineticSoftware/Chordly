@@ -40,7 +40,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
         if (await SignInAsync(cancellationToken) is { } me)
         {
             await IntentsAsync(offered, cancellationToken);
-            await ServersAsync(me.Id, offered, cancellationToken);
+            await ServersAsync(new UserId(me.Id), offered, cancellationToken);
         }
 
         await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"Result: {_problems} problem(s), {_warnings} warning(s). Nothing was changed."));
@@ -85,7 +85,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
     /// <param name="own">What the bot's own role holds; authorising again replaces it, so it is asked for too.</param>
     /// <param name="guildId">The server, or null to let the person choose.</param>
     /// <returns>The authorize URL.</returns>
-    private string InviteLink(ulong me, List<ToolPermissions> offered, Permissions own, ulong? guildId)
+    private string InviteLink(UserId me, List<ToolPermissions> offered, Permissions own, GuildId? guildId)
     {
         var permissions = own;
         foreach (var tool in offered)
@@ -184,7 +184,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
     /// <param name="offered">The offered tools.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the lines are written.</returns>
-    private async Task ServersAsync(ulong me, List<ToolPermissions> offered, CancellationToken cancellationToken)
+    private async Task ServersAsync(UserId me, List<ToolPermissions> offered, CancellationToken cancellationToken)
     {
         List<RestGuild> joined;
         try
@@ -213,14 +213,14 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         foreach (var listed in policy.ListedServers)
         {
-            if (!joined.Exists(g => g.Id == listed) && !(hasDefault && listed == defaultGuild))
+            if (!joined.Exists(g => g.Id == listed.Value) && !(hasDefault && listed.Value == defaultGuild))
             {
                 await ProblemAsync($"Allowed server {listed.ToString(CultureInfo.InvariantCulture)} (CHORDLY_ALLOWED_GUILD_IDS): the bot is not in it.");
             }
         }
 
         // With a list, those servers; otherwise the default server, or every one when no default narrows it down.
-        var wanted = joined.FindAll(g => policy.LimitsServers ? policy.AllowsServer(g.Id) : !hasDefault || g.Id == defaultGuild);
+        var wanted = joined.FindAll(g => policy.LimitsServers ? policy.AllowsServer(new GuildId(g.Id)) : !hasDefault || g.Id == defaultGuild);
         // The default server first, so the limit below never leaves it out.
         if (hasDefault && wanted.FindIndex(g => g.Id == defaultGuild) is var at and > 0)
         {
@@ -231,7 +231,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
 
         for (var i = 0; i < wanted.Count && i < MaxServers; i++)
         {
-            await ServerAsync(wanted[i].Id, wanted[i].Name, me, offered, cancellationToken);
+            await ServerAsync(new GuildId(wanted[i].Id), wanted[i].Name, me, offered, cancellationToken);
         }
 
         if (wanted.Count > MaxServers)
@@ -247,7 +247,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
     /// <param name="offered">The offered tools.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>A task that finishes when the lines are written.</returns>
-    private async Task ServerAsync(ulong guildId, string name, ulong me, List<ToolPermissions> offered, CancellationToken cancellationToken)
+    private async Task ServerAsync(GuildId guildId, string name, UserId me, List<ToolPermissions> offered, CancellationToken cancellationToken)
     {
         await output.WriteLineAsync($"Server '{name}' ({guildId.ToString(CultureInfo.InvariantCulture)})");
 
@@ -255,8 +255,8 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
         GuildUser member;
         try
         {
-            guild = await rest.GetGuildAsync(guildId, cancellationToken: cancellationToken);
-            member = await rest.GetGuildUserAsync(guildId, me, cancellationToken: cancellationToken);
+            guild = await rest.GetGuildAsync(guildId.Value, cancellationToken: cancellationToken);
+            member = await rest.GetGuildUserAsync(guildId.Value, me.Value, cancellationToken: cancellationToken);
         }
         catch (Exception ex) when (ex is RestException or HttpRequestException or TaskCanceledException)
         {
@@ -264,7 +264,7 @@ internal sealed class Doctor(RestClient rest, ChordlyOptions options, AccessPoli
             return;
         }
 
-        var held = guild.Roles.TryGetValue(guildId, out var everyone) ? everyone.Permissions : 0;
+        var held = guild.Roles.TryGetValue(guildId.Value, out var everyone) ? everyone.Permissions : 0;
         Role? top = null;
         Permissions own = 0;
         foreach (var roleId in member.RoleIds)

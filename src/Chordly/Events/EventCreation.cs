@@ -22,7 +22,7 @@ internal static class EventCreation
     /// <param name="cover">The cover picture.</param>
     /// <returns>The event to create.</returns>
     public static GuildScheduledEventProperties Read(
-        string? name, DateTimeOffset? start, DateTimeOffset? end, string? entityType, string? description, ulong? channel, string? location, Picture cover)
+        string? name, DateTimeOffset? start, DateTimeOffset? end, string? entityType, string? description, ChannelId? channel, string? location, Picture cover)
     {
         ToolArguments.RequireText(name, nameof(name));
         if (start is not { } startTime)
@@ -54,7 +54,7 @@ internal static class EventCreation
         }
         else
         {
-            properties.ChannelId = channel ?? throw new McpException("channelId is required for stage and voice events.");
+            properties.ChannelId = channel?.Value ?? throw new McpException("channelId is required for stage and voice events.");
             properties.ScheduledEndTime = end;
         }
 
@@ -68,10 +68,10 @@ internal static class EventCreation
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new event.</returns>
-    public static async Task<GuildScheduledEvent> CreateAsync(RestClient rest, ulong guild, GuildScheduledEventProperties properties, string? reason, CancellationToken cancellationToken)
+    public static async Task<GuildScheduledEvent> CreateAsync(RestClient rest, GuildId guild, GuildScheduledEventProperties properties, string? reason, CancellationToken cancellationToken)
     {
         await CheckChannelAsync(rest, guild, properties, cancellationToken);
-        return await rest.CreateGuildScheduledEventAsync(guild, properties, ToolArguments.Reason(reason), cancellationToken);
+        return await rest.CreateGuildScheduledEventAsync(guild.Value, properties, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>The request body of a repeating event. NetCord cannot send a recurrence rule, so it is built by hand.</summary>
@@ -126,7 +126,7 @@ internal static class EventCreation
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
     public static async Task<JsonNode?> CreateRepeatingAsync(
-        RestClient rest, ulong guild, GuildScheduledEventProperties properties, JsonObject body, string? reason, CancellationToken cancellationToken)
+        RestClient rest, GuildId guild, GuildScheduledEventProperties properties, JsonObject body, string? reason, CancellationToken cancellationToken)
     {
         await CheckChannelAsync(rest, guild, properties, cancellationToken);
         return await RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/scheduled-events", body, ToolArguments.Reason(reason), cancellationToken);
@@ -137,11 +137,11 @@ internal static class EventCreation
     /// <param name="guild">ID of the server.</param>
     /// <param name="properties">The event.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    private static async Task CheckChannelAsync(RestClient rest, ulong guild, GuildScheduledEventProperties properties, CancellationToken cancellationToken)
+    private static async Task CheckChannelAsync(RestClient rest, GuildId guild, GuildScheduledEventProperties properties, CancellationToken cancellationToken)
     {
         if (properties.ChannelId is { } channel && properties.EntityType != GuildScheduledEventEntityType.External)
         {
-            await EventVoice.RequireAsync(rest, guild, channel, cancellationToken);
+            await EventVoice.RequireAsync(rest, guild, new ChannelId(channel), cancellationToken);
         }
     }
 }

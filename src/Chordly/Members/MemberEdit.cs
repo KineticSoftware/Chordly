@@ -31,7 +31,7 @@ internal sealed record MemberEdit
     public bool Moves { get; private init; }
 
     /// <summary>The channel to move the member to; null with <see cref="Moves"/> disconnects them.</summary>
-    public ulong? VoiceChannel { get; private init; }
+    public ChannelId? VoiceChannel { get; private init; }
 
     /// <summary>Server-mute or unmute, or null to leave it.</summary>
     public bool? Mute { get; private init; }
@@ -54,7 +54,7 @@ internal sealed record MemberEdit
     /// <param name="bypassVerification">Bypass verification, or null.</param>
     /// <returns>The edit.</returns>
     public static MemberEdit Read(
-        ulong guild, string? nickname, string? addRoleIds, string? removeRoleIds, int? timeoutMinutes, string? voiceChannelId, bool? mute, bool? deafen, bool? bypassVerification)
+        GuildId guild, string? nickname, string? addRoleIds, string? removeRoleIds, int? timeoutMinutes, string? voiceChannelId, bool? mute, bool? deafen, bool? bypassVerification)
     {
         var nick = nickname is null ? null : (string.IsNullOrWhiteSpace(nickname) ? string.Empty : nickname.Trim());
         if (nick is { Length: > MaxNicknameLength })
@@ -73,7 +73,7 @@ internal sealed record MemberEdit
         }
 
         ToolArguments.OptionalRange(timeoutMinutes, 0, MaxTimeoutMinutes, nameof(timeoutMinutes));
-        var channel = string.IsNullOrWhiteSpace(voiceChannelId) ? (ulong?)null : SnowflakeParser.Require(voiceChannelId, nameof(voiceChannelId));
+        var channel = string.IsNullOrWhiteSpace(voiceChannelId) ? (ChannelId?)null : ChannelId.Require(voiceChannelId, nameof(voiceChannelId));
         if (nick is null && add.Count == 0 && remove.Count == 0 && timeoutMinutes is null && voiceChannelId is null && mute is null && deafen is null && bypassVerification is null)
         {
             throw new McpException("Nothing to change: give at least one of nickname, addRoleIds, removeRoleIds, timeoutMinutes, voiceChannelId, mute, deafen or bypassVerification.");
@@ -105,9 +105,9 @@ internal sealed record MemberEdit
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The member as they were before, and what was changed, in words.</returns>
     public async Task<(GuildUser Member, IReadOnlyList<string> Changes)> SendAsync(
-        RestClient rest, BotUser bot, ulong guild, ulong user, string? reason, CancellationToken cancellationToken)
+        RestClient rest, BotUser bot, GuildId guild, UserId user, string? reason, CancellationToken cancellationToken)
     {
-        var target = await rest.GetGuildUserAsync(guild, user, cancellationToken: cancellationToken);
+        var target = await rest.GetGuildUserAsync(guild.Value, user.Value, cancellationToken: cancellationToken);
         var roleNames = await RoleNamesAsync(rest, guild, cancellationToken);
         if (VoiceChannel is { } channel && await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken) is not IVoiceGuildChannel)
         {
@@ -140,7 +140,7 @@ internal sealed record MemberEdit
 
         foreach (var role in AddRoles)
         {
-            await rest.AddGuildUserRoleAsync(guild, user, role, audit, cancellationToken);
+            await rest.AddGuildUserRoleAsync(guild.Value, user.Value, role, audit, cancellationToken);
         }
 
         if (AddRoles.Count > 0)
@@ -150,7 +150,7 @@ internal sealed record MemberEdit
 
         foreach (var role in RemoveRoles)
         {
-            await rest.RemoveGuildUserRoleAsync(guild, user, role, audit, cancellationToken);
+            await rest.RemoveGuildUserRoleAsync(guild.Value, user.Value, role, audit, cancellationToken);
         }
 
         if (RemoveRoles.Count > 0)
@@ -206,7 +206,7 @@ internal sealed record MemberEdit
     /// <param name="name">The tool parameter name for error messages.</param>
     /// <param name="guild">ID of the server.</param>
     /// <returns>The role IDs.</returns>
-    private static List<ulong> RoleList(string? csv, string name, ulong guild)
+    private static List<ulong> RoleList(string? csv, string name, GuildId guild)
     {
         if (string.IsNullOrWhiteSpace(csv))
         {
@@ -214,7 +214,7 @@ internal sealed record MemberEdit
         }
 
         var roles = SnowflakeParser.List(csv, name);
-        return roles.Contains(guild)
+        return roles.Contains(guild.Value)
             ? throw new McpException($"Cannot change the @everyone role with this tool. That is restricted because it applies to every member ({name}).")
             : roles;
     }
@@ -244,7 +244,7 @@ internal sealed record MemberEdit
     /// <param name="guild">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The names; empty, without asking Discord, when no role is to be changed.</returns>
-    private async Task<Dictionary<ulong, string>> RoleNamesAsync(RestClient rest, ulong guild, CancellationToken cancellationToken)
+    private async Task<Dictionary<ulong, string>> RoleNamesAsync(RestClient rest, GuildId guild, CancellationToken cancellationToken)
     {
         Dictionary<ulong, string> names = [];
         if (AddRoles.Count == 0 && RemoveRoles.Count == 0)
@@ -252,7 +252,7 @@ internal sealed record MemberEdit
             return names;
         }
 
-        foreach (var role in await rest.GetGuildRolesAsync(guild, cancellationToken: cancellationToken))
+        foreach (var role in await rest.GetGuildRolesAsync(guild.Value, cancellationToken: cancellationToken))
         {
             names[role.Id] = role.Name;
         }

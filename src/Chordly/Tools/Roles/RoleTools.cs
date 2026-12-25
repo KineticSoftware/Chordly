@@ -30,7 +30,7 @@ public sealed class RoleTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var roles = await DiscordErrors.RunAsync(() => rest.GetGuildRolesAsync(guild, cancellationToken: cancellationToken));
+        var roles = await DiscordErrors.RunAsync(() => rest.GetGuildRolesAsync(guild.Value, cancellationToken: cancellationToken));
         if (roles.Count == 0)
         {
             return "No roles found on this server.";
@@ -91,7 +91,7 @@ public sealed class RoleTools(RestClient rest, GuildResolver guilds)
             return RoleText.Saved("created", created);
         }
 
-        var role = SnowflakeParser.Require(roleId, nameof(roleId));
+        var role = RoleId.Require(roleId, nameof(roleId));
         RoleLookup.RefuseEveryone(guild, role, "edit");
         if (settings.ChangesNothing)
         {
@@ -120,13 +120,13 @@ public sealed class RoleTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var role = SnowflakeParser.Require(roleId, nameof(roleId));
+        var role = RoleId.Require(roleId, nameof(roleId));
         RoleLookup.RefuseEveryone(guild, role, "delete");
 
         var existing = await DiscordErrors.RunAsync(async () =>
         {
             var found = await RoleLookup.FindAsync(rest, guild, role, cancellationToken);
-            await rest.DeleteGuildRoleAsync(guild, role, ToolArguments.Reason(reason), cancellationToken);
+            await rest.DeleteGuildRoleAsync(guild.Value, role.Value, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 
@@ -161,9 +161,9 @@ public sealed class RoleTools(RestClient rest, GuildResolver guilds)
         for (var i = 0; i < moves.Length; i++)
         {
             var move = moves[i] ?? throw new McpException($"moves[{i}] is empty.");
-            var id = SnowflakeParser.Require(move.RoleId, $"moves[{i}].roleId");
+            var id = RoleId.Require(move.RoleId, $"moves[{i}].roleId");
             RoleLookup.RefuseEveryone(guild, id, "move");
-            positions[i] = new RolePositionProperties(id) { Position = ToolArguments.Range(move.Position, 1, int.MaxValue, $"moves[{i}].position") };
+            positions[i] = new RolePositionProperties(id.Value) { Position = ToolArguments.Range(move.Position, 1, int.MaxValue, $"moves[{i}].position") };
         }
 
         var placed = await DiscordErrors.RunAsync(() => RoleLookup.PlaceAsync(rest, guild, positions, reason, cancellationToken));

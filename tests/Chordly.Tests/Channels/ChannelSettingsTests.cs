@@ -63,7 +63,7 @@ public class ChannelSettingsTests
     {
         var (body, category) = new ChannelSettings { CategoryId = "123" }.Check().ToPatch();
 
-        Assert.Equal(123UL, category);
+        Assert.Equal(123UL, category?.Value);
         Assert.Equal("123", body["parent_id"]!.GetValue<string>());
     }
 
@@ -105,7 +105,7 @@ public class ChannelSettingsTests
     {
         var json = FakeDiscordHandler.ForumJson(ChannelId, "ideas").Replace("\"flags\":0", $"\"flags\":{flags}", StringComparison.Ordinal);
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", json);
-        var forum = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var forum = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
         System.Text.Json.Nodes.JsonObject body = [];
 
         new ChannelSettings { RequireTag = require }.Check().ApplyForumSettings(body, forum);

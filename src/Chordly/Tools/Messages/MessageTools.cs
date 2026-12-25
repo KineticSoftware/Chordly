@@ -54,7 +54,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         var (sent, channel) = await DiscordErrors.RunAsync(async () =>
         {
             var target = await route.ChannelAsync(rest, cancellationToken);
-            return (await rest.SendMessageAsync(target, message, cancellationToken: cancellationToken), target);
+            return (await rest.SendMessageAsync(target.Value, message, cancellationToken: cancellationToken), target);
         });
 
         return await OutgoingMessage.ConfirmAsync(rest, route.User, channel, sent, cancellationToken);
@@ -124,7 +124,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     {
         var route = MessageRoute.Parse(channelId, userId, webhookUrl, allowWebhook: true);
         var thread = route.WebhookThread(threadId);
-        var one = SnowflakeParser.Optional(messageId, nameof(messageId));
+        var one = MessageId.Optional(messageId, nameof(messageId));
         if ((one is null) == (messageIds is null or { Count: 0 }))
         {
             throw new McpException("Give either messageId (one message) or messageIds (2 to 100 messages).");
@@ -138,7 +138,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         var ids = MessageDeletion.BulkIds(route, messageIds);
 
-        await DiscordErrors.RunAsync(async () => await rest.DeleteMessagesAsync(await route.ChannelAsync(rest, cancellationToken), ids, ToolArguments.Reason(reason), cancellationToken));
+        await DiscordErrors.RunAsync(async () => await rest.DeleteMessagesAsync((await route.ChannelAsync(rest, cancellationToken)).Value, ids, ToolArguments.Reason(reason), cancellationToken));
         return $"Deleted {ids.Count.ToString(CultureInfo.InvariantCulture)} messages.";
     }
 
@@ -180,8 +180,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     {
         var route = MessageRoute.Parse(channelId, userId, webhookUrl, allowWebhook: true);
         var thread = route.WebhookThread(threadId);
-        var single = SnowflakeParser.Optional(messageId, nameof(messageId));
-        var repliesTo = SnowflakeParser.Optional(repliesToMessageId, nameof(repliesToMessageId));
+        var single = MessageId.Optional(messageId, nameof(messageId));
+        var repliesTo = MessageId.Optional(repliesToMessageId, nameof(repliesToMessageId));
         ToolArguments.Range(count, 1, 100, nameof(count));
 
         var modes = (single is null ? 0 : 1) + (repliesTo is null ? 0 : 1) + (pinned ? 1 : 0);
@@ -210,7 +210,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (pinned)
         {
-            var pins = await DiscordErrors.RunAsync(async () => await rest.GetChannelPinsAsync(await route.ChannelAsync(rest, cancellationToken)).Take(count).ToListAsync(cancellationToken));
+            var pins = await DiscordErrors.RunAsync(async () => await rest.GetChannelPinsAsync((await route.ChannelAsync(rest, cancellationToken)).Value).Take(count).ToListAsync(cancellationToken));
             return pins.Count == 0 ? "No pinned messages." : await contentGate.WithNoticeAsync(MessageListText.Pins(pins), cancellationToken);
         }
 
@@ -285,7 +285,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Server-wide: true to include results from age-restricted channels")] bool? includeNsfw = null,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
         var filters = MessageSearch.Parse(new MessageSearchArguments
         {
             SearchText = searchText,
@@ -349,12 +349,12 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Reason for the audit log")] string? reason = null,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
 
         await DiscordErrors.RunAsync(() => pinned
-            ? rest.PinMessageAsync(channel, message, ToolArguments.Reason(reason), cancellationToken)
-            : rest.UnpinMessageAsync(channel, message, ToolArguments.Reason(reason), cancellationToken));
+            ? rest.PinMessageAsync(channel.Value, message.Value, ToolArguments.Reason(reason), cancellationToken)
+            : rest.UnpinMessageAsync(channel.Value, message.Value, ToolArguments.Reason(reason), cancellationToken));
         return pinned ? "Message pinned." : "Message unpinned.";
     }
 
@@ -373,10 +373,10 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Discord message ID")] string messageId,
         CancellationToken cancellationToken = default)
     {
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var message = SnowflakeParser.Require(messageId, nameof(messageId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var message = MessageId.Require(messageId, nameof(messageId));
 
-        await DiscordErrors.RunAsync(() => rest.CrosspostMessageAsync(channel, message, cancellationToken: cancellationToken));
+        await DiscordErrors.RunAsync(() => rest.CrosspostMessageAsync(channel.Value, message.Value, cancellationToken: cancellationToken));
         return "Message published to the servers that follow this channel.";
     }
 }

@@ -16,8 +16,8 @@ public class EventAttendeesTests
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
-        await EventAttendees.CountsAsync(rest, GuildId, 5, [7, 8], token);
-        await EventAttendees.OfOccurrenceAsync(rest, GuildId, 5, 7, 3, token);
+        await EventAttendees.CountsAsync(rest, new(GuildId), new(5), [7, 8], token);
+        await EventAttendees.OfOccurrenceAsync(rest, new(GuildId), new(5), new(7), 3, token);
 
         Assert.EndsWith("/users/counts?guild_scheduled_event_exception_ids=7&guild_scheduled_event_exception_ids=8", discord.Requests[0].PathAndQuery, StringComparison.Ordinal);
         Assert.EndsWith("/users?limit=3", discord.Requests[1].PathAndQuery, StringComparison.Ordinal);

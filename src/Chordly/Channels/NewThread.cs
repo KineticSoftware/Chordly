@@ -18,7 +18,7 @@ namespace Chordly.Channels;
 internal sealed record NewThread(
     string Title,
     string? Content,
-    ulong? Message,
+    MessageId? Message,
     ThreadArchiveDuration? Archive,
     List<ulong>? Tags,
     ChannelType Kind,
@@ -47,7 +47,7 @@ internal sealed record NewThread(
             throw new McpException($"name is {title.Length} characters; Discord allows at most {MaxTitleLength}.");
         }
 
-        var message = SnowflakeParser.Optional(messageId, nameof(messageId));
+        var message = MessageId.Optional(messageId, nameof(messageId));
         ToolArguments.OptionalRange(slowmode, 0, 21600, nameof(slowmode));
         var archive = autoArchiveMinutes is { } minutes ? ParseArchive(minutes) : (ThreadArchiveDuration?)null;
         var tags = tagIds is null ? null : ForumTagInput.ParseIds(tagIds);
@@ -73,7 +73,7 @@ internal sealed record NewThread(
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The thread Discord created.</returns>
-    public async Task<GuildThread> CreateAsync(RestClient rest, ulong guildId, ulong channelId, string? reason, CancellationToken cancellationToken)
+    public async Task<GuildThread> CreateAsync(RestClient rest, GuildId guildId, ChannelId channelId, string? reason, CancellationToken cancellationToken)
     {
         var parent = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
         if (parent is ForumGuildChannel forum)
@@ -92,8 +92,8 @@ internal sealed record NewThread(
         }
 
         return Message is { } from
-            ? await rest.CreateGuildThreadAsync(channelId, from, new GuildThreadFromMessageProperties(Title) { AutoArchiveDuration = Archive, Slowmode = Slowmode }, ToolArguments.Reason(reason), cancellationToken)
-            : await rest.CreateGuildThreadAsync(channelId, new GuildThreadProperties(Title) { ChannelType = Kind, AutoArchiveDuration = Archive, Slowmode = Slowmode, Invitable = Invitable }, ToolArguments.Reason(reason), cancellationToken);
+            ? await rest.CreateGuildThreadAsync(channelId.Value, from.Value, new GuildThreadFromMessageProperties(Title) { AutoArchiveDuration = Archive, Slowmode = Slowmode }, ToolArguments.Reason(reason), cancellationToken)
+            : await rest.CreateGuildThreadAsync(channelId.Value, new GuildThreadProperties(Title) { ChannelType = Kind, AutoArchiveDuration = Archive, Slowmode = Slowmode, Invitable = Invitable }, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>Checks the auto-archive time is one Discord allows.</summary>

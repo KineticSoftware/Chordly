@@ -148,6 +148,6 @@ internal sealed class BotNameService(
         }
 
         var value = sub.Options is { Count: > 0 } ? sub.Options[0].Value : null;
-        return await command.RunAsync(guild, member.Permissions, member.Username, member.Id, sub.Name, value, CancellationToken.None);
+        return await command.RunAsync(new GuildId(guild), member.Permissions, member.Username, new UserId(member.Id), sub.Name, value, CancellationToken.None);
     }
 }

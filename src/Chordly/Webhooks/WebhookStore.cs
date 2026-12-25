@@ -32,10 +32,10 @@ internal static class WebhookStore
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new webhook, with its secret token.</returns>
-    public static Task<IncomingWebhook> CreateAsync(RestClient rest, ulong channel, string name, Picture picture, string? reason, CancellationToken cancellationToken)
+    public static Task<IncomingWebhook> CreateAsync(RestClient rest, ChannelId channel, string name, Picture picture, string? reason, CancellationToken cancellationToken)
     {
         var properties = new WebhookProperties(name.Trim()) { Avatar = picture.Given && !picture.Image.Data.IsEmpty ? picture.Image : null };
-        return rest.CreateWebhookAsync(channel, properties, ToolArguments.Reason(reason), cancellationToken);
+        return rest.CreateWebhookAsync(channel.Value, properties, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>Edits a webhook. What is null is left as it is.</summary>
@@ -48,13 +48,13 @@ internal static class WebhookStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The webhook as it is now.</returns>
     public static Task<Webhook> ModifyAsync(
-        RestClient rest, ulong id, string? name, ulong? channel, Picture picture, string? reason, CancellationToken cancellationToken)
+        RestClient rest, WebhookId id, string? name, ChannelId? channel, Picture picture, string? reason, CancellationToken cancellationToken)
         => rest.ModifyWebhookAsync(
-            id,
+            id.Value,
             options =>
             {
                 options.Name = name?.Trim();
-                options.ChannelId = channel;
+                options.ChannelId = channel?.Value;
                 options.Avatar = picture.ForNetCord;
             },
             ToolArguments.Reason(reason),

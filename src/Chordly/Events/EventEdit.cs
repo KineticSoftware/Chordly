@@ -27,7 +27,7 @@ internal sealed record EventEdit
     public DateTimeOffset? End { get; init; }
 
     /// <summary>The new voice or stage channel, or null.</summary>
-    public ulong? Channel { get; init; }
+    public ChannelId? Channel { get; init; }
 
     /// <summary>The new location, or null.</summary>
     public string? Location { get; init; }
@@ -57,14 +57,14 @@ internal sealed record EventEdit
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The event as it is now.</returns>
-    public async Task<GuildScheduledEvent> SendAsync(RestClient rest, ulong guild, ulong id, string? reason, CancellationToken cancellationToken)
+    public async Task<GuildScheduledEvent> SendAsync(RestClient rest, GuildId guild, ScheduledEventId id, string? reason, CancellationToken cancellationToken)
     {
         if (Channel is { } target)
         {
             await EventVoice.RequireAsync(rest, guild, target, cancellationToken);
         }
 
-        return await rest.ModifyGuildScheduledEventAsync(guild, id, Fill, ToolArguments.Reason(reason), cancellationToken);
+        return await rest.ModifyGuildScheduledEventAsync(guild.Value, id.Value, Fill, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>The fields of a request that also changes how the event repeats, which NetCord cannot send.</summary>
@@ -121,7 +121,7 @@ internal sealed record EventEdit
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
     public async Task<JsonNode?> SendRepeatingAsync(
-        RestClient rest, ulong guild, ulong id, string word, JsonObject fields, string? reason, CancellationToken cancellationToken)
+        RestClient rest, GuildId guild, ScheduledEventId id, string word, JsonObject fields, string? reason, CancellationToken cancellationToken)
     {
         if (word == "none")
         {
@@ -129,7 +129,7 @@ internal sealed record EventEdit
         }
         else
         {
-            var first = Start ?? (await rest.GetGuildScheduledEventAsync(guild, id, cancellationToken: cancellationToken)).ScheduledStartTime;
+            var first = Start ?? (await rest.GetGuildScheduledEventAsync(guild.Value, id.Value, cancellationToken: cancellationToken)).ScheduledStartTime;
             fields["recurrence_rule"] = RepeatRules.Rule(word, first);
         }
 
@@ -145,7 +145,7 @@ internal sealed record EventEdit
         options.Description = Description;
         options.ScheduledStartTime = Start;
         options.ScheduledEndTime = End;
-        options.ChannelId = Channel;
+        options.ChannelId = Channel?.Value;
         options.Metadata = Location is null ? null : new GuildScheduledEventMetadataProperties(Location.Trim());
         options.Image = Cover.ForNetCord;
     }

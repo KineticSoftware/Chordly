@@ -46,7 +46,7 @@ public class OutgoingMessageTests
         var rest = discord.CreateClient();
         var sent = await rest.GetMessageAsync(ChannelId, 7, cancellationToken: CancellationToken.None);
 
-        var text = await OutgoingMessage.ConfirmAsync(rest, null, ChannelId, sent, CancellationToken.None);
+        var text = await OutgoingMessage.ConfirmAsync(rest, null, new(ChannelId), sent, CancellationToken.None);
 
         Assert.Contains(expected, text, StringComparison.Ordinal);
     }

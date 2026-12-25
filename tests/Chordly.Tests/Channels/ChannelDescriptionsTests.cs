@@ -12,7 +12,7 @@ public class ChannelDescriptionsTests
     public async Task A_single_channel_line_names_its_type_and_id()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"));
-        var channel = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var channel = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         Assert.Equal($"- TEXT channel: general (ID: {ChannelId})", ChannelDescriptions.Line(channel));
     }
@@ -24,10 +24,10 @@ public class ChannelDescriptionsTests
             $"[{FakeDiscordHandler.ChannelJson(1, 4, GuildId, "Info")},{FakeDiscordHandler.ChannelJson(2, 0, GuildId, "General", parentId: 1)}]");
         var channels = await discord.CreateClient().GetGuildChannelsAsync(GuildId, cancellationToken: CancellationToken.None);
 
-        Assert.Equal("Retrieved 1 channels:\n- TEXT channel: General (ID: 2)", ChannelDescriptions.Filtered(channels, GuildId, "TEXT", 1, "gen"));
-        Assert.Equal("No channels match.", ChannelDescriptions.Filtered(channels, GuildId, "VOICE", null, null));
-        Assert.Equal("The server has no channels.", ChannelDescriptions.Filtered([], GuildId, null, null, null));
-        Assert.Throws<McpException>(() => ChannelDescriptions.Filtered(channels, GuildId, null, 2, null));
+        Assert.Equal("Retrieved 1 channels:\n- TEXT channel: General (ID: 2)", ChannelDescriptions.Filtered(channels, new(GuildId), "TEXT", new(1), "gen"));
+        Assert.Equal("No channels match.", ChannelDescriptions.Filtered(channels, new(GuildId), "VOICE", null, null));
+        Assert.Equal("The server has no channels.", ChannelDescriptions.Filtered([], new(GuildId), null, null, null));
+        Assert.Throws<McpException>(() => ChannelDescriptions.Filtered(channels, new(GuildId), null, new(2), null));
     }
 
     [Theory]
@@ -36,9 +36,9 @@ public class ChannelDescriptionsTests
     public async Task Changes_are_answered_by_kind(int type, string updated, string deleted)
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, type, GuildId, "c"));
-        var channel = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var channel = await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
-        Assert.Equal(updated, ChannelDescriptions.Updated(channel, "new", 9));
+        Assert.Equal(updated, ChannelDescriptions.Updated(channel, "new", new(9)));
         Assert.Equal(deleted, ChannelDescriptions.Deleted(channel));
     }
 }

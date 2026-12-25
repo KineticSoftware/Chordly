@@ -26,8 +26,8 @@ public class SoundboardTests
     {
         var sounds = JsonNode.Parse("""[{"sound_id":"5","name":"boo"}]""")!.AsArray();
 
-        Assert.Equal("boo", (string?)Soundboard.Default(sounds, 5)["name"]);
-        Assert.Equal("Discord has no default sound 6.", Assert.Throws<McpException>(() => Soundboard.Default(sounds, 6)).Message);
+        Assert.Equal("boo", (string?)Soundboard.Default(sounds, new(5))["name"]);
+        Assert.Equal("Discord has no default sound 6.", Assert.Throws<McpException>(() => Soundboard.Default(sounds, new(6))).Message);
         Assert.Throws<McpException>(() => Soundboard.DataUri([1, 2, 3, 4]));
     }
 }

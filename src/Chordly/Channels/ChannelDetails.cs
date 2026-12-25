@@ -16,7 +16,7 @@ internal static class ChannelDetails
     /// <param name="channelId">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    public static async Task<string> ReadAsync(RestClient rest, ulong guildId, ulong channelId, CancellationToken cancellationToken)
+    public static async Task<string> ReadAsync(RestClient rest, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
     {
         var channel = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
         var sb = new StringBuilder();
@@ -30,7 +30,7 @@ internal static class ChannelDetails
         if (channel.PermissionOverwrites.Count > 0)
         {
             var names = channel.PermissionOverwrites.Values.Any(o => o.Type == PermissionOverwriteType.Role)
-                ? (await rest.GetGuildRolesAsync(guildId, cancellationToken: cancellationToken)).ToDictionary(r => r.Id, r => r.Name)
+                ? (await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken)).ToDictionary(r => r.Id, r => r.Name)
                 : [];
             sb.Append(CultureInfo.InvariantCulture, $"\nPermission overwrites ({channel.PermissionOverwrites.Count}):\n");
             OverwriteText.Append(sb, channel.PermissionOverwrites.Values, names);
@@ -61,11 +61,11 @@ internal static class ChannelDetails
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="threadId">ID of the thread.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    private static async Task AppendThreadMembersAsync(StringBuilder sb, RestClient rest, ulong threadId, CancellationToken cancellationToken)
+    private static async Task AppendThreadMembersAsync(StringBuilder sb, RestClient rest, ChannelId threadId, CancellationToken cancellationToken)
     {
         try
         {
-            var members = await rest.GetGuildThreadUsersAsync(threadId).Take(MaxThreadMembersShown).ToListAsync(cancellationToken);
+            var members = await rest.GetGuildThreadUsersAsync(threadId.Value).Take(MaxThreadMembersShown).ToListAsync(cancellationToken);
             sb.Append(CultureInfo.InvariantCulture, $"\nThread members ({members.Count}{(members.Count == MaxThreadMembersShown ? "+" : string.Empty)}): ");
             for (var i = 0; i < members.Count; i++)
             {

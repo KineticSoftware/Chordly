@@ -90,7 +90,7 @@ public class BotNameServiceTests
         try
         {
             IdentityStore store = new(directory);
-            store.Update(GuildId, _ => new StoredIdentity("Aurora", null));
+            store.Update(new(GuildId), _ => new StoredIdentity("Aurora", null));
             var discord = Discord()
                 .On(HttpMethod.Get, "/users/@me", $$"""{"id":"{{FakeDiscordHandler.BotId}}","username":"carlbot","discriminator":"0","avatar":null,"bot":true}""")
                 .On(HttpMethod.Get, $"/guilds/{GuildId}/members/{FakeDiscordHandler.BotId}", FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "carlbot", null, bot: true))
@@ -135,7 +135,7 @@ public class BotNameServiceTests
         {
             await File.WriteAllTextAsync(Path.Combine(directory, IdentityStore.FileName), "{ not json", TestContext.Current.CancellationToken);
             IdentityStore store = new(directory);
-            Assert.Null(store.Get(1));
+            Assert.Null(store.Get(new(1)));
             Assert.NotNull(store.SetAsidePath);
             var discord = Discord();
             await using var server = await TestMcpServer.StartAsync(discord);

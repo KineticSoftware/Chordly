@@ -62,7 +62,7 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <param name="value">The new name or bio, when the sub-command takes one.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text to show the invoker.</returns>
-    public async Task<string> RunAsync(ulong guild, Permissions invoker, string invokerName, ulong invokerId, string subcommand, string? value, CancellationToken cancellationToken)
+    public async Task<string> RunAsync(GuildId guild, Permissions invoker, string invokerName, UserId invokerId, string subcommand, string? value, CancellationToken cancellationToken)
     {
         if (!access.AllowsServer(guild))
         {
@@ -98,7 +98,7 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The reply text.</returns>
-    private async Task<string> SetAsync(ulong guild, string? value, string reason, CancellationToken cancellationToken)
+    private async Task<string> SetAsync(GuildId guild, string? value, string reason, CancellationToken cancellationToken)
     {
         var nickname = IdentityService.ValidateNickname(value);
         if (nickname.Length == 0)
@@ -115,7 +115,7 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The reply text.</returns>
-    private async Task<string> ResetAsync(ulong guild, string reason, CancellationToken cancellationToken)
+    private async Task<string> ResetAsync(GuildId guild, string reason, CancellationToken cancellationToken)
     {
         var remembered = await identity.ResetAsync(guild, reason, cancellationToken);
         return $"The bot shows its own name again in this server.{(remembered ? string.Empty : NotSaved)}";
@@ -127,7 +127,7 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The reply text.</returns>
-    private async Task<string> BioAsync(ulong guild, string? value, string reason, CancellationToken cancellationToken)
+    private async Task<string> BioAsync(GuildId guild, string? value, string reason, CancellationToken cancellationToken)
     {
         var bio = IdentityService.ValidateBio(value);
         var remembered = await identity.SetBioAsync(guild, bio, reason, cancellationToken);
@@ -138,10 +138,10 @@ public sealed class BotNameCommand(RestClient rest, IdentityService identity, Id
     /// <param name="guild">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The reply text.</returns>
-    private async Task<string> ShowAsync(ulong guild, CancellationToken cancellationToken)
+    private async Task<string> ShowAsync(GuildId guild, CancellationToken cancellationToken)
     {
         var me = await DiscordErrors.RunAsync(() => rest.GetCurrentUserAsync(cancellationToken: cancellationToken), "EditBotIdentity");
-        var member = await DiscordErrors.RunAsync(() => rest.GetGuildUserAsync(guild, me.Id, cancellationToken: cancellationToken), "EditBotIdentity");
+        var member = await DiscordErrors.RunAsync(() => rest.GetGuildUserAsync(guild.Value, me.Id, cancellationToken: cancellationToken), "EditBotIdentity");
         var kept = store.Get(guild);
 
         return $"Shown as **{Escape(member.Nickname ?? me.GlobalName ?? me.Username)}** in this server" +

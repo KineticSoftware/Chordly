@@ -12,7 +12,7 @@ internal static class ThreadText
     /// <param name="thread">The thread or post that was created.</param>
     /// <param name="guildId">ID of the server, for the link.</param>
     /// <returns>The text.</returns>
-    public static string Created(GuildThread thread, ulong guildId)
+    public static string Created(GuildThread thread, GuildId guildId)
         => $"Created {(thread is ForumGuildThread ? "forum post" : "thread")}: **{thread.Name}** (ID: {thread.Id.ToString(CultureInfo.InvariantCulture)})\n"
             + $"Jump URL: https://discord.com/channels/{guildId.ToString(CultureInfo.InvariantCulture)}/{thread.Id.ToString(CultureInfo.InvariantCulture)}";
 
@@ -21,7 +21,7 @@ internal static class ThreadText
     /// <param name="status">The kind of threads listed.</param>
     /// <param name="guildId">ID of the server, for the links.</param>
     /// <returns>The text.</returns>
-    public static string List(ThreadListing listing, string status, ulong guildId)
+    public static string List(ThreadListing listing, string status, GuildId guildId)
     {
         var (scope, threads, channelNames) = listing;
         if (threads.Count == 0)
@@ -48,7 +48,7 @@ internal static class ThreadText
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="thread">The thread.</param>
     /// <param name="guildId">ID of the server, for the link.</param>
-    private static void AppendBlock(StringBuilder sb, GuildThread thread, ulong guildId)
+    private static void AppendBlock(StringBuilder sb, GuildThread thread, GuildId guildId)
     {
         sb.Append(CultureInfo.InvariantCulture, $"- **{thread.Name}** (ID: {thread.Id})\n");
         sb.Append(CultureInfo.InvariantCulture, $"  • Archived: {thread.Metadata.Archived}\n");

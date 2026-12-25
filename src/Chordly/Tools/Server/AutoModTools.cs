@@ -45,7 +45,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         ToolArguments.Range(limit, 1, AuditLogReader.MaxEntries, nameof(limit));
         var target = SnowflakeParser.Optional(targetId, nameof(targetId));
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var user = UserId.Optional(userId, nameof(userId));
         var cursor = SnowflakeParser.Optional(before, nameof(before));
         var action = AuditLogReader.ParseAction(actionType);
 
@@ -75,11 +75,11 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         var one = SnowflakeParser.Optional(ruleId, nameof(ruleId));
         if (one is { } id)
         {
-            var rule = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRuleAsync(guild, id, cancellationToken: cancellationToken));
+            var rule = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRuleAsync(guild.Value, id, cancellationToken: cancellationToken));
             return AutoModText.Describe(rule);
         }
 
-        var rules = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRulesAsync(guild, cancellationToken: cancellationToken));
+        var rules = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRulesAsync(guild.Value, cancellationToken: cancellationToken));
         return AutoModText.List(rules);
     }
 
@@ -151,7 +151,7 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         if (!editing)
         {
             var properties = rule.ToNewRule();
-            var created = await DiscordErrors.RunAsync(() => rest.CreateAutoModerationRuleAsync(guild, properties, ToolArguments.Reason(reason), cancellationToken));
+            var created = await DiscordErrors.RunAsync(() => rest.CreateAutoModerationRuleAsync(guild.Value, properties, ToolArguments.Reason(reason), cancellationToken));
             return $"Created auto moderation rule: {AutoModText.Describe(created)}";
         }
 
@@ -160,11 +160,11 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         rule.RequireChange();
         if (rule.DependsOnTriggerType)
         {
-            var current = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRuleAsync(guild, id, cancellationToken: cancellationToken));
+            var current = await DiscordErrors.RunAsync(() => rest.GetAutoModerationRuleAsync(guild.Value, id, cancellationToken: cancellationToken));
             rule.RequireFits(current.TriggerType);
         }
 
-        var updated = await DiscordErrors.RunAsync(() => rest.ModifyAutoModerationRuleAsync(guild, id, rule.ApplyTo, ToolArguments.Reason(reason), cancellationToken));
+        var updated = await DiscordErrors.RunAsync(() => rest.ModifyAutoModerationRuleAsync(guild.Value, id, rule.ApplyTo, ToolArguments.Reason(reason), cancellationToken));
         return $"Updated auto moderation rule: {AutoModText.Describe(updated)}";
     }
 
@@ -189,8 +189,8 @@ public sealed class AutoModTools(RestClient rest, GuildResolver guilds)
         var id = SnowflakeParser.Require(ruleId, nameof(ruleId));
         var rule = await DiscordErrors.RunAsync(async () =>
         {
-            var found = await rest.GetAutoModerationRuleAsync(guild, id, cancellationToken: cancellationToken);
-            await rest.DeleteAutoModerationRuleAsync(guild, id, ToolArguments.Reason(reason), cancellationToken);
+            var found = await rest.GetAutoModerationRuleAsync(guild.Value, id, cancellationToken: cancellationToken);
+            await rest.DeleteAutoModerationRuleAsync(guild.Value, id, ToolArguments.Reason(reason), cancellationToken);
             return found;
         });
 

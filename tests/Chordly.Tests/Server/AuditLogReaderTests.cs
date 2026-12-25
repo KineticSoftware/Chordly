@@ -39,7 +39,7 @@ public class AuditLogReaderTests
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/audit-logs", _ => (System.Net.HttpStatusCode.OK, Page(ref next)));
         var request = AuditLogReader.Request(null, null, null, 12345, 5);
 
-        var (entries, scanned, lastScanned) = await AuditLogReader.ScanAsync(discord.CreateClient(), GuildId, request, 12345, 5, TestContext.Current.CancellationToken);
+        var (entries, scanned, lastScanned) = await AuditLogReader.ScanAsync(discord.CreateClient(), new(GuildId), request, 12345, 5, TestContext.Current.CancellationToken);
 
         Assert.Empty(entries);
         Assert.Equal(AuditLogReader.MaxScan, scanned);
@@ -57,7 +57,7 @@ public class AuditLogReaderTests
         var next = 2UL;
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/audit-logs", _ => (System.Net.HttpStatusCode.OK, Page(ref next)));
         var request = AuditLogReader.Request(null, null, null, null, 1);
-        var (entries, _, _) = await AuditLogReader.ScanAsync(discord.CreateClient(), GuildId, request, null, 1, TestContext.Current.CancellationToken);
+        var (entries, _, _) = await AuditLogReader.ScanAsync(discord.CreateClient(), new(GuildId), request, null, 1, TestContext.Current.CancellationToken);
         return entries;
     }
 

@@ -20,7 +20,7 @@ public class IdentityApplierTests
         {
             using StringWriter log = new();
             await new IdentityApplier(discord.CreateClient(), new IdentityStore(Path.Combine(Path.GetTempPath(), "chordly-none-" + Guid.NewGuid().ToString("N"))), log).ApplyAsync(
-                GuildId, new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora", Bio = "Helper", AvatarPath = avatar }, TestContext.Current.CancellationToken);
+                new(GuildId), new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora", Bio = "Helper", AvatarPath = avatar }, TestContext.Current.CancellationToken);
 
             var body = JsonElement.Parse(Assert.Single(discord.Requests).Body!);
             Assert.Equal("Aurora", body.GetProperty("nick").GetString());
@@ -41,7 +41,7 @@ public class IdentityApplierTests
         using StringWriter log = new();
 
         await new IdentityApplier(discord.CreateClient(), new IdentityStore(Path.Combine(Path.GetTempPath(), "chordly-none-" + Guid.NewGuid().ToString("N"))), log).ApplyAsync(
-            GuildId, new BotIdentityOptions { Nickname = "Aurora" }, TestContext.Current.CancellationToken);
+            new(GuildId), new BotIdentityOptions { Nickname = "Aurora" }, TestContext.Current.CancellationToken);
 
         Assert.Empty(discord.Requests);
         Assert.Equal(string.Empty, log.ToString());
@@ -55,7 +55,7 @@ public class IdentityApplierTests
         using StringWriter log = new();
 
         await new IdentityApplier(discord.CreateClient(), new IdentityStore(Path.Combine(Path.GetTempPath(), "chordly-none-" + Guid.NewGuid().ToString("N"))), log).ApplyAsync(
-            GuildId, new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora" }, TestContext.Current.CancellationToken);
+            new(GuildId), new BotIdentityOptions { ApplyOnStartup = true, Nickname = "Aurora" }, TestContext.Current.CancellationToken);
 
         Assert.Contains("WARNING", log.ToString(), StringComparison.Ordinal);
     }
@@ -67,7 +67,7 @@ public class IdentityApplierTests
         using StringWriter log = new();
 
         await new IdentityApplier(discord.CreateClient(), new IdentityStore(Path.Combine(Path.GetTempPath(), "chordly-none-" + Guid.NewGuid().ToString("N"))), log).ApplyAsync(
-            GuildId, new BotIdentityOptions { ApplyOnStartup = true, AvatarPath = Path.Combine(Path.GetTempPath(), "does-not-exist.png") }, TestContext.Current.CancellationToken);
+            new(GuildId), new BotIdentityOptions { ApplyOnStartup = true, AvatarPath = Path.Combine(Path.GetTempPath(), "does-not-exist.png") }, TestContext.Current.CancellationToken);
 
         Assert.Contains("WARNING", log.ToString(), StringComparison.Ordinal);
         Assert.Empty(discord.Requests);

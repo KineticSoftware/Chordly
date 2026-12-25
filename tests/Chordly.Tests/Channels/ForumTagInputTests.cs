@@ -21,7 +21,7 @@ public class ForumTagInputTests
     public async Task A_tag_the_forum_does_not_have_is_named()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ForumJson(ChannelId, "ideas"));
-        var forum = (ForumGuildChannel)await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var forum = (ForumGuildChannel)await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         Assert.Null(Record.Exception(() => ForumTagInput.RequireKnown(forum, [FakeDiscordHandler.BugTag])));
         var ex = Assert.Throws<McpException>(() => ForumTagInput.RequireKnown(forum, [FakeDiscordHandler.BugTag, 5]));
@@ -32,7 +32,7 @@ public class ForumTagInputTests
     public async Task An_unknown_tag_after_a_new_one_is_still_named()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ForumJson(ChannelId, "ideas"));
-        var forum = (ForumGuildChannel)await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        var forum = (ForumGuildChannel)await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
 
         var ex = Assert.Throws<McpException>(() => ForumTagInput.Merge(forum, [new ForumTagInput { Name = "new" }, new ForumTagInput { Id = "5", Name = "gone" }]));
 

@@ -43,7 +43,7 @@ public class ChannelMoveTests
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", $"[{FakeDiscordHandler.ChannelJson(1, 0, GuildId, "a")}]");
         var channels = await discord.CreateClient().GetGuildChannelsAsync(GuildId, cancellationToken: CancellationToken.None);
 
-        var ex = Assert.Throws<McpException>(() => ChannelMove.RequireInGuild(ChannelMove.ToPositions([new("1", 0), new("2", 1)]), channels, GuildId));
+        var ex = Assert.Throws<McpException>(() => ChannelMove.RequireInGuild(ChannelMove.ToPositions([new("1", 0), new("2", 1)]), channels, new(GuildId)));
 
         Assert.Equal($"Channel 2 was not found in server {GuildId}.", ex.Message);
     }

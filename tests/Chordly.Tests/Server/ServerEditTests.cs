@@ -42,10 +42,10 @@ public class ServerEditTests
     [Fact]
     public void The_answer_names_the_server_when_known_and_says_what_was_not_applied()
     {
-        Assert.Equal("Updated server (ID: 7): widget.", ServerEdit.Updated(null, 7, ["widget"], null));
-        Assert.Equal("Updated server **Den** (ID: 7): name, locale.", ServerEdit.Updated("Den", 7, ["name", "locale"], []));
+        Assert.Equal("Updated server (ID: 7): widget.", ServerEdit.Updated(null, new(7), ["widget"], null));
+        Assert.Equal("Updated server **Den** (ID: 7): name, locale.", ServerEdit.Updated("Den", new(7), ["name", "locale"], []));
         Assert.Equal(
             "Updated server (ID: 7): server banner. Discord did not apply the a (needs x) or the b (needs y); the server probably lacks what it needs.",
-            ServerEdit.Updated(null, 7, ["server banner"], ["a (needs x)", "b (needs y)"]));
+            ServerEdit.Updated(null, new(7), ["server banner"], ["a (needs x)", "b (needs y)"]));
     }
 }

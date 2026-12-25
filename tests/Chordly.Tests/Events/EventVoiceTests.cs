@@ -16,7 +16,7 @@ public class EventVoiceTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/channels/5", FakeDiscordHandler.ChannelJson(5, type, GuildId, "room"));
 
-        var check = () => EventVoice.RequireAsync(discord.CreateClient(), GuildId, 5, TestContext.Current.CancellationToken);
+        var check = () => EventVoice.RequireAsync(discord.CreateClient(), new(GuildId), new(5), TestContext.Current.CancellationToken);
 
         if (allowed)
         {

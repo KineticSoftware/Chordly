@@ -15,7 +15,7 @@ internal static class EventAttendees
     /// <param name="exceptions">IDs of the changed occurrences.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
-    public static Task<JsonNode?> CountsAsync(RestClient rest, ulong guild, ulong scheduled, List<ulong> exceptions, CancellationToken cancellationToken)
+    public static Task<JsonNode?> CountsAsync(RestClient rest, GuildId guild, ScheduledEventId scheduled, List<ulong> exceptions, CancellationToken cancellationToken)
     {
         var query = StringBuilders.Rent();
         for (var i = 0; i < exceptions.Count; i++)
@@ -34,7 +34,7 @@ internal static class EventAttendees
     /// <param name="limit">How many to ask for.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer.</returns>
-    public static Task<JsonNode?> OfOccurrenceAsync(RestClient rest, ulong guild, ulong scheduled, ulong exception, int limit, CancellationToken cancellationToken)
+    public static Task<JsonNode?> OfOccurrenceAsync(RestClient rest, GuildId guild, ScheduledEventId scheduled, EventExceptionId exception, int limit, CancellationToken cancellationToken)
         => RawRest.GetAsync(
             rest, $"/guilds/{guild}/scheduled-events/{scheduled}/{exception}/users", cancellationToken, string.Create(CultureInfo.InvariantCulture, $"?limit={limit}"));
 }

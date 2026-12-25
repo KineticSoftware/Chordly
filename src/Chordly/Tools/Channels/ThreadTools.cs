@@ -51,7 +51,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
         var request = NewThread.Read(name, content, messageId, slowmode, autoArchiveMinutes, tagIds, visibility, invitable);
 
         var thread = await DiscordErrors.RunAsync(() => request.CreateAsync(rest, guild, channel, reason, cancellationToken));
@@ -99,7 +99,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Optional(channelId, nameof(channelId));
+        var channel = ChannelId.Optional(channelId, nameof(channelId));
         if (search is not null || tagIds is not null || sortBy is not null || tagSetting is not null || sortOrder is not null || minId is not null || maxId is not null || offset is not null)
         {
             return await SearchAsync(guild, channel, status, new ThreadSearch(search, tagIds, sortBy, tagSetting, sortOrder, minId, maxId, offset, limit), cancellationToken);
@@ -117,7 +117,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <param name="find">What to search for.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text for the model: the posts found, or when to try again while Discord builds its index.</returns>
-    private async Task<string> SearchAsync(ulong guild, ulong? channel, string? status, ThreadSearch find, CancellationToken cancellationToken)
+    private async Task<string> SearchAsync(GuildId guild, ChannelId? channel, string? status, ThreadSearch find, CancellationToken cancellationToken)
     {
         var (forum, tags, query) = find.ToQuery(channel, status);
         var answer = await DiscordErrors.RunAsync(() => ThreadSearch.SendAsync(rest, guild, forum, tags, query, cancellationToken), nameof(ListThreads));
@@ -142,19 +142,19 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var thread = SnowflakeParser.Require(threadId, nameof(threadId));
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var thread = ChannelId.Require(threadId, nameof(threadId));
+        var user = UserId.Optional(userId, nameof(userId));
 
         await DiscordErrors.RunAsync(async () =>
         {
             await ChannelOps.RequireThreadAsync(rest, guild, thread, cancellationToken);
             if (user is { } member)
             {
-                await rest.AddGuildThreadUserAsync(thread, member, cancellationToken: cancellationToken);
+                await rest.AddGuildThreadUserAsync(thread.Value, member.Value, cancellationToken: cancellationToken);
             }
             else
             {
-                await rest.JoinGuildThreadAsync(thread, cancellationToken: cancellationToken);
+                await rest.JoinGuildThreadAsync(thread.Value, cancellationToken: cancellationToken);
             }
         });
 
@@ -179,19 +179,19 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var thread = SnowflakeParser.Require(threadId, nameof(threadId));
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var thread = ChannelId.Require(threadId, nameof(threadId));
+        var user = UserId.Optional(userId, nameof(userId));
 
         await DiscordErrors.RunAsync(async () =>
         {
             await ChannelOps.RequireThreadAsync(rest, guild, thread, cancellationToken);
             if (user is { } member)
             {
-                await rest.DeleteGuildThreadUserAsync(thread, member, cancellationToken: cancellationToken);
+                await rest.DeleteGuildThreadUserAsync(thread.Value, member.Value, cancellationToken: cancellationToken);
             }
             else
             {
-                await rest.LeaveGuildThreadAsync(thread, cancellationToken: cancellationToken);
+                await rest.LeaveGuildThreadAsync(thread.Value, cancellationToken: cancellationToken);
             }
         });
 

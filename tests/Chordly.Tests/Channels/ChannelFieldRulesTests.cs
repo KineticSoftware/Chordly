@@ -15,7 +15,7 @@ public class ChannelFieldRulesTests
     private static async Task<IGuildChannel> ChannelAsync(string json)
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", json);
-        return await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), GuildId, ChannelId, CancellationToken.None);
+        return await ChannelDescriptions.GetInGuildAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
     }
 
     private static string Kind(int type) => FakeDiscordHandler.ChannelJson(ChannelId, type, GuildId, "c");

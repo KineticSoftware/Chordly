@@ -24,7 +24,7 @@ public class AllocationTests
                 (ulong)(900000000000000000 + i), ChannelId, $"message number {i} with `some` text", extra: null,
                 attachments: """[{"id":"5","filename":"cat.png","size":2048,"url":"https://cdn.example/cat.png","proxy_url":"https://cdn.example/cat.png","content_type":"image/png"}]"""))) + "]";
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", json);
-        return await MessageReader.ScanRecentAsync(discord.CreateClient(), ChannelId, count, "test", TestContext.Current.CancellationToken);
+        return await MessageReader.ScanRecentAsync(discord.CreateClient(), new(ChannelId), count, "test", TestContext.Current.CancellationToken);
     }
 
     // The lowest of several rounds, because the counter can read high: when a background GC finishes marking, the runtime takes

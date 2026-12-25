@@ -20,7 +20,7 @@ internal static partial class WebhookUrl
     /// <summary>Splits a webhook address into its ID and token, refusing any other host or path.</summary>
     /// <param name="url">The webhook address.</param>
     /// <returns>The webhook ID and token.</returns>
-    public static (ulong Id, string Token) Parse(string? url)
+    public static (WebhookId Id, string Token) Parse(string? url)
     {
         if (string.IsNullOrWhiteSpace(url))
         {
@@ -36,16 +36,16 @@ internal static partial class WebhookUrl
             throw new McpException("webhookUrl must look like https://discord.com/api/webhooks/<id>/<token>.");
         }
 
-        return (id, match.Groups["token"].Value);
+        return (new WebhookId(id), match.Groups["token"].Value);
     }
 
     /// <summary>The webhook's address without its token.</summary>
     /// <param name="id">The webhook ID.</param>
     /// <returns>The address with the token replaced by a marker.</returns>
-    public static string Masked(ulong id) => $"https://discord.com/api/webhooks/{id}/<token hidden>";
+    public static string Masked(WebhookId id) => $"https://discord.com/api/webhooks/{id}/<token hidden>";
 
     /// <summary>Adds the same text as <see cref="Masked"/> to a builder, without making a string for it.</summary>
     /// <param name="sb">The builder.</param>
     /// <param name="id">ID of the webhook.</param>
-    public static void AppendMasked(StringBuilder sb, ulong id) => sb.Append("https://discord.com/api/webhooks/").Append(id).Append("/<token hidden>");
+    public static void AppendMasked(StringBuilder sb, WebhookId id) => sb.Append("https://discord.com/api/webhooks/").Append(id.Value).Append("/<token hidden>");
 }

@@ -32,9 +32,9 @@ public class EventExceptionsTests
         var rest = discord.CreateClient();
         var token = TestContext.Current.CancellationToken;
 
-        await EventExceptions.SendAsync(rest, GuildId, 5, null, [], token);
-        await EventExceptions.SendAsync(rest, GuildId, 5, 7, [], token);
-        await EventExceptions.DeleteAsync(rest, GuildId, 5, 7, token);
+        await EventExceptions.SendAsync(rest, new(GuildId), new(5), null, [], token);
+        await EventExceptions.SendAsync(rest, new(GuildId), new(5), new(7), [], token);
+        await EventExceptions.DeleteAsync(rest, new(GuildId), new(5), new(7), token);
 
         Assert.Equal([HttpMethod.Post, HttpMethod.Patch, HttpMethod.Delete], discord.Requests.Select(r => r.Method));
     }

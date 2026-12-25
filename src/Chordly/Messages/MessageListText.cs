@@ -17,12 +17,12 @@ internal static class MessageListText
     /// <param name="scanned">The messages posted after it.</param>
     /// <param name="target">ID of the message.</param>
     /// <returns>The text.</returns>
-    public static string Replies(List<RestMessage> scanned, ulong target)
+    public static string Replies(List<RestMessage> scanned, MessageId target)
     {
         List<RestMessage> replies = [];
         foreach (var candidate in scanned)
         {
-            if (candidate.MessageReference?.MessageId == target)
+            if (candidate.MessageReference?.MessageId == target.Value)
             {
                 replies.Add(candidate);
             }

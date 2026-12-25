@@ -41,12 +41,12 @@ internal static class ExpressionStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The emoji as it is now.</returns>
     public static async Task<CustomEmoji> ModifyEmojiAsync(
-        RestClient rest, bool application, ulong owner, ulong emoji, string? name, List<ulong>? roles, string? reason, CancellationToken cancellationToken)
+        RestClient rest, bool application, ulong owner, EmojiId emoji, string? name, List<ulong>? roles, string? reason, CancellationToken cancellationToken)
         => application
-            ? await rest.ModifyApplicationEmojiAsync(owner, emoji, options => options.Name = name, ToolArguments.Reason(reason), cancellationToken)
+            ? await rest.ModifyApplicationEmojiAsync(owner, emoji.Value, options => options.Name = name, ToolArguments.Reason(reason), cancellationToken)
             : await rest.ModifyGuildEmojiAsync(
                 owner,
-                emoji,
+                emoji.Value,
                 options =>
                 {
                     options.Name = name;
@@ -64,17 +64,17 @@ internal static class ExpressionStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The emoji as it was.</returns>
     public static async Task<CustomEmoji> DeleteEmojiAsync(
-        RestClient rest, bool application, ulong owner, ulong emoji, string? reason, CancellationToken cancellationToken)
+        RestClient rest, bool application, ulong owner, EmojiId emoji, string? reason, CancellationToken cancellationToken)
     {
         if (application)
         {
-            var owned = await rest.GetApplicationEmojiAsync(owner, emoji, cancellationToken: cancellationToken);
-            await rest.DeleteApplicationEmojiAsync(owner, emoji, ToolArguments.Reason(reason), cancellationToken);
+            var owned = await rest.GetApplicationEmojiAsync(owner, emoji.Value, cancellationToken: cancellationToken);
+            await rest.DeleteApplicationEmojiAsync(owner, emoji.Value, ToolArguments.Reason(reason), cancellationToken);
             return owned;
         }
 
-        var found = await rest.GetGuildEmojiAsync(owner, emoji, cancellationToken: cancellationToken);
-        await rest.DeleteGuildEmojiAsync(owner, emoji, ToolArguments.Reason(reason), cancellationToken);
+        var found = await rest.GetGuildEmojiAsync(owner, emoji.Value, cancellationToken: cancellationToken);
+        await rest.DeleteGuildEmojiAsync(owner, emoji.Value, ToolArguments.Reason(reason), cancellationToken);
         return found;
     }
 
@@ -89,11 +89,11 @@ internal static class ExpressionStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new sticker.</returns>
     public static Task<GuildSticker> CreateStickerAsync(
-        RestClient rest, ulong guild, string name, string? description, byte[] image, string[] tags, string? reason, CancellationToken cancellationToken)
+        RestClient rest, GuildId guild, string name, string? description, byte[] image, string[] tags, string? reason, CancellationToken cancellationToken)
     {
         var format = ExpressionRules.StickerFormatOf(image);
         return rest.CreateGuildStickerAsync(
-            guild,
+            guild.Value,
             new GuildStickerProperties(new AttachmentProperties(name, new MemoryStream(image)) { Description = description }, format, tags),
             ToolArguments.Reason(reason),
             cancellationToken);
@@ -110,10 +110,10 @@ internal static class ExpressionStore
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The sticker as it is now.</returns>
     public static Task<GuildSticker> ModifyStickerAsync(
-        RestClient rest, ulong guild, ulong sticker, string? name, string? description, string[]? tags, string? reason, CancellationToken cancellationToken)
+        RestClient rest, GuildId guild, StickerId sticker, string? name, string? description, string[]? tags, string? reason, CancellationToken cancellationToken)
         => rest.ModifyGuildStickerAsync(
-            guild,
-            sticker,
+            guild.Value,
+            sticker.Value,
             options =>
             {
                 options.Name = name;
@@ -130,10 +130,10 @@ internal static class ExpressionStore
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The sticker as it was.</returns>
-    public static async Task<GuildSticker> DeleteStickerAsync(RestClient rest, ulong guild, ulong sticker, string? reason, CancellationToken cancellationToken)
+    public static async Task<GuildSticker> DeleteStickerAsync(RestClient rest, GuildId guild, StickerId sticker, string? reason, CancellationToken cancellationToken)
     {
-        var found = await rest.GetGuildStickerAsync(guild, sticker, cancellationToken: cancellationToken);
-        await rest.DeleteGuildStickerAsync(guild, sticker, ToolArguments.Reason(reason), cancellationToken);
+        var found = await rest.GetGuildStickerAsync(guild.Value, sticker.Value, cancellationToken: cancellationToken);
+        await rest.DeleteGuildStickerAsync(guild.Value, sticker.Value, ToolArguments.Reason(reason), cancellationToken);
         return found;
     }
 }

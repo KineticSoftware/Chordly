@@ -17,7 +17,7 @@ internal static class InviteCreation
     /// <param name="reason">Reason for the audit log, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new invite.</returns>
-    public static async Task<RestInvite> CreateAsync(RestClient rest, ulong guild, ulong channel, InviteProperties properties, string? reason, CancellationToken cancellationToken)
+    public static async Task<RestInvite> CreateAsync(RestClient rest, GuildId guild, ChannelId channel, InviteProperties properties, string? reason, CancellationToken cancellationToken)
     {
         var target = await ChannelDescriptions.GetInGuildAsync(rest, guild, channel, cancellationToken);
         if (target is CategoryGuildChannel)
@@ -25,6 +25,6 @@ internal static class InviteCreation
             throw new McpException("This channel type does not support invites.");
         }
 
-        return await rest.CreateGuildChannelInviteAsync(channel, properties, ToolArguments.Reason(reason), cancellationToken);
+        return await rest.CreateGuildChannelInviteAsync(channel.Value, properties, ToolArguments.Reason(reason), cancellationToken);
     }
 }

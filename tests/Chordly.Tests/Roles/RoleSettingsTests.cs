@@ -65,7 +65,7 @@ public class RoleSettingsTests
             .On(HttpMethod.Patch, $"/guilds/{GuildId}/roles/{Role}", FakeDiscordHandler.RoleJson(Role, "Mods"), HttpStatusCode.OK);
         var settings = await ReadAsync(emoji: string.Empty);
 
-        var role = await settings.ModifyAsync(discord.CreateClient(), GuildId, Role, null, TestContext.Current.CancellationToken);
+        var role = await settings.ModifyAsync(discord.CreateClient(), new(GuildId), new(Role), null, TestContext.Current.CancellationToken);
 
         Assert.Equal("Mods", role.Name);
         Assert.Equal("""{"unicode_emoji":null}""", Assert.Single(discord.Requests, r => r.Method == HttpMethod.Patch).Body);

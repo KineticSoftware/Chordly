@@ -25,7 +25,7 @@ internal static class RoleMembers
     /// <param name="after">Only members with an ID after this one, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text for the model: the holders found, the role's total and where to continue.</returns>
-    public static async Task<string> ListAsync(RestClient rest, ulong guild, ulong role, int limit, ulong? after, CancellationToken cancellationToken)
+    public static async Task<string> ListAsync(RestClient rest, GuildId guild, RoleId role, int limit, UserId? after, CancellationToken cancellationToken)
     {
         var name = await NameAsync(rest, guild, role, cancellationToken);
         var counts = await RawRest.GetAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken);
@@ -38,19 +38,19 @@ internal static class RoleMembers
 
         var found = new List<GuildUser>(Math.Min(limit, total));
         var scanned = 0;
-        ulong last = after ?? 0;
+        var last = after ?? default;
         var more = false;
         var pages = MemberLookup.Members(rest, guild, after, MemberLookup.MaxMembers);
         await foreach (var member in pages.WithCancellation(cancellationToken))
         {
             scanned++;
-            last = member.Id;
+            last = new UserId(member.Id);
             if (scanned % MemberLookup.MaxMembers == 0 && CallProgress.WantsReport(cancellationToken))
             {
                 await CallProgress.ReportAsync(scanned, MaxScan, $"Scanned {scanned} members, {found.Count} have the role so far", cancellationToken);
             }
 
-            if (member.RoleIds.Contains(role))
+            if (member.RoleIds.Contains(role.Value))
             {
                 if (found.Count == limit)
                 {
@@ -87,7 +87,7 @@ internal static class RoleMembers
     /// continues after the last holder shown.
     /// </param>
     /// <returns>The text.</returns>
-    internal static string Describe(IReadOnlyList<GuildUser> found, string label, int total, ulong? after, int scanned, ulong? last)
+    internal static string Describe(IReadOnlyList<GuildUser> found, string label, int total, UserId? after, int scanned, UserId? last)
     {
         var sb = StringBuilders.Rent();
         if (found.Count == 0)
@@ -124,12 +124,12 @@ internal static class RoleMembers
     /// <param name="role">ID of the role.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The name.</returns>
-    private static async Task<string> NameAsync(RestClient rest, ulong guild, ulong role, CancellationToken cancellationToken)
+    private static async Task<string> NameAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
     {
-        var roles = await rest.GetGuildRolesAsync(guild, cancellationToken: cancellationToken);
+        var roles = await rest.GetGuildRolesAsync(guild.Value, cancellationToken: cancellationToken);
         for (var i = 0; i < roles.Count; i++)
         {
-            if (roles[i].Id == role)
+            if (roles[i].Id == role.Value)
             {
                 return roles[i].Name;
             }

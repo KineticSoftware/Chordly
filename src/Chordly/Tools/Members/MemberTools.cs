@@ -47,8 +47,8 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
-        var after_ = SnowflakeParser.Optional(after, nameof(after));
+        var user = UserId.Optional(userId, nameof(userId));
+        var after_ = UserId.Optional(after, nameof(after));
         var text = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
         ToolArguments.Range(limit, 1, MemberLookup.MaxMembers, nameof(limit));
         if (user is not null && text is not null)
@@ -61,13 +61,13 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
             throw new McpException("includeVoiceState needs userId.");
         }
 
-        var role = SnowflakeParser.Optional(roleId, nameof(roleId));
+        var role = RoleId.Optional(roleId, nameof(roleId));
         if (role is not null && (user is not null || text is not null))
         {
             throw new McpException("Give roleId on its own (with limit and after); it cannot be combined with userId or query.");
         }
 
-        if (role == guild)
+        if (role?.Value == guild.Value)
         {
             throw new McpException("Every member has the @everyone role; leave roleId out to list a page of members.");
         }
@@ -125,7 +125,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var user = SnowflakeParser.Require(userId, nameof(userId));
+        var user = UserId.Require(userId, nameof(userId));
         var edit = MemberEdit.Read(guild, nickname, addRoleIds, removeRoleIds, timeoutMinutes, voiceChannelId, mute, deafen, bypassVerification);
 
         var (member, changes) = await DiscordErrors.RunAsync(() => edit.SendAsync(rest, bot, guild, user, reason, cancellationToken));
@@ -154,8 +154,8 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
         CancellationToken cancellationToken = default)
     {
         var guild = guilds.Resolve(guildId);
-        var channel = SnowflakeParser.Require(channelId, nameof(channelId));
-        var user = SnowflakeParser.Optional(userId, nameof(userId));
+        var channel = ChannelId.Require(channelId, nameof(channelId));
+        var user = UserId.Optional(userId, nameof(userId));
 
         await DiscordErrors.RunAsync(async () =>
         {
@@ -166,11 +166,11 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
 
             if (user is { } member)
             {
-                await rest.ModifyGuildUserVoiceStateAsync(guild, channel, member, o => o.Suppress = suppress, cancellationToken: cancellationToken);
+                await rest.ModifyGuildUserVoiceStateAsync(guild.Value, channel.Value, member.Value, o => o.Suppress = suppress, cancellationToken: cancellationToken);
             }
             else
             {
-                await rest.ModifyCurrentGuildUserVoiceStateAsync(guild, o => { o.ChannelId = channel; o.Suppress = suppress; }, cancellationToken: cancellationToken);
+                await rest.ModifyCurrentGuildUserVoiceStateAsync(guild.Value, o => { o.ChannelId = channel.Value; o.Suppress = suppress; }, cancellationToken: cancellationToken);
             }
         });
 

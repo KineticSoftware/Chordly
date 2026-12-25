@@ -35,7 +35,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <param name="Guild">The server, or null.</param>
     /// <param name="Direct">True for a direct message or group.</param>
     /// <param name="User">The other user of a direct message.</param>
-    private sealed record Owner(ulong? Guild, bool Direct = false, ulong? User = null);
+    private sealed record Owner(GuildId? Guild, bool Direct = false, UserId? User = null);
 
     /// <summary>Puts the guard in front of a handler, unless nothing is limited.</summary>
     /// <param name="inner">Sends the requests.</param>
@@ -97,14 +97,14 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
                 return Allowed;
 
             case RouteTarget.Server:
-                RequireServer(route.Id);
+                RequireServer(new GuildId(route.Id));
                 return Allowed;
 
             case RouteTarget.Channel when route.BodyChannel is null:
-                return CheckChannelAsync(route.Id, address, start, cancellationToken);
+                return CheckChannelAsync(new ChannelId(route.Id), address, start, cancellationToken);
 
             case RouteTarget.Channel:
-                return CheckBothAsync(CheckChannelAsync(route.Id, address, start, cancellationToken), request, route.BodyChannel, start, cancellationToken);
+                return CheckBothAsync(CheckChannelAsync(new ChannelId(route.Id), address, start, cancellationToken), request, route.BodyChannel, start, cancellationToken);
 
             case RouteTarget.ChannelInBody:
                 return CheckBodyChannelAsync(request, route.BodyChannel ?? throw new McpException(Unplaced), start, cancellationToken);
@@ -114,24 +114,24 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
 
             // The rest only matter when servers are limited.
             case RouteTarget.Webhook when policy.LimitsServers:
-                var webhook = CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(IdOf(json, "guild_id")), cancellationToken);
+                var webhook = CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(GuildOf(json, "guild_id")), cancellationToken);
                 return route.BodyChannel is null ? webhook : CheckBothAsync(webhook, request, route.BodyChannel, start, cancellationToken);
 
             case RouteTarget.Invite when policy.LimitsServers:
-                return CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(IdOf(json, "guild_id") ?? IdOf(Child(json, "guild"), "id")), cancellationToken);
+                return CheckOwnerAsync(address, start, path[..route.LookUpLength], static json => new Owner(GuildOf(json, "guild_id") ?? GuildOf(Child(json, "guild"), "id")), cancellationToken);
 
             case RouteTarget.Entitlement when policy.LimitsServers:
                 return CheckOwnerAsync(
                     address,
                     start,
                     path[..route.LookUpLength],
-                    static json => new Owner(IdOf(json, "guild_id"), Direct: IdOf(json, "guild_id") is null),
+                    static json => new Owner(GuildOf(json, "guild_id"), Direct: GuildOf(json, "guild_id") is null),
                     cancellationToken,
                     userOwnedIsFine: true);
 
             case RouteTarget.EntitlementList when policy.LimitsServers:
-                RequireServer(QueryId(pathAndQuery.AsSpan(start + length), "guild_id")
-                    ?? throw new McpException("With CHORDLY_ALLOWED_GUILD_IDS set, entitlements can only be listed for one server: give its guildId."));
+                RequireServer(new GuildId(QueryId(pathAndQuery.AsSpan(start + length), "guild_id")
+                    ?? throw new McpException("With CHORDLY_ALLOWED_GUILD_IDS set, entitlements can only be listed for one server: give its guildId.")));
                 return Allowed;
 
             case RouteTarget.NewEntitlement when policy.LimitsServers:
@@ -148,7 +148,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <summary>Refuses a server that is not on the list.</summary>
     /// <param name="guildId">The server.</param>
     /// <exception cref="McpException">The server is not allowed.</exception>
-    private void RequireServer(ulong guildId)
+    private void RequireServer(GuildId guildId)
     {
         if (!policy.AllowsServer(guildId))
         {
@@ -162,7 +162,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <param name="pathStart">Where the path after the API version starts in it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Null when allowed, or Discord's answer when the look-up failed.</returns>
-    private Task<HttpResponseMessage?> CheckChannelAsync(ulong channelId, Uri address, int pathStart, CancellationToken cancellationToken)
+    private Task<HttpResponseMessage?> CheckChannelAsync(ChannelId channelId, Uri address, int pathStart, CancellationToken cancellationToken)
     {
         // Formatted by hand: an interpolated write boxes the number until the method is optimised.
         const string Prefix = "channels/";
@@ -179,11 +179,12 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
                 var type = json.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetInt32() : -1;
                 if (type is not (1 or 3))
                 {
-                    return new Owner(IdOf(json, "guild_id"));
+                    return new Owner(GuildOf(json, "guild_id"));
                 }
 
-                ulong? user = type == 1 && json.TryGetProperty("recipients", out var people) && people.ValueKind == JsonValueKind.Array && people.GetArrayLength() == 1
-                    ? IdOf(people[0], "id")
+                UserId? user = type == 1 && json.TryGetProperty("recipients", out var people) && people.ValueKind == JsonValueKind.Array && people.GetArrayLength() == 1
+                    && IdOf(people[0], "id") is { } person
+                    ? new UserId(person)
                     : null;
                 return new Owner(null, Direct: true, user);
             },
@@ -219,7 +220,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             }
         }
 
-        return channel is { } id ? await CheckChannelAsync(id, request.Address(), pathStart, cancellationToken) : null;
+        return channel is { } id ? await CheckChannelAsync(new ChannelId(id), request.Address(), pathStart, cancellationToken) : null;
     }
 
     /// <summary>Checks who a new direct message is with.</summary>
@@ -235,7 +236,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             body?.TryFindId(null, "recipient_id", out recipient);
         }
 
-        return policy.AllowsDirectMessage(recipient) ? null : throw new McpException(DirectRefused);
+        return policy.AllowsDirectMessage(recipient is { } user ? new UserId(user) : null) ? null : throw new McpException(DirectRefused);
     }
 
     /// <summary>Checks who a new test entitlement is for.</summary>
@@ -251,7 +252,7 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
         if (body is not null && body.TryFindId(null, "owner_type", out var type) && type == 1)
         {
             body.TryFindId(null, "owner_id", out var owner);
-            RequireServer(owner ?? throw new McpException(Unplaced));
+            RequireServer(new GuildId(owner ?? throw new McpException(Unplaced)));
         }
 
         return null;
@@ -381,6 +382,12 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             _ => null,
         };
     }
+
+    /// <summary>A property that holds a server's ID.</summary>
+    /// <param name="json">The object.</param>
+    /// <param name="name">The property.</param>
+    /// <returns>The ID, or null.</returns>
+    private static GuildId? GuildOf(JsonElement? json, string name) => IdOf(json, name) is { } id ? new GuildId(id) : null;
 
     /// <summary>An ID from the address's query.</summary>
     /// <param name="query">The query, with or without its question mark.</param>

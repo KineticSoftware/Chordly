@@ -18,7 +18,7 @@ public class WebhookUrlTests
     {
         var (id, token) = WebhookUrl.Parse($"https://canary.discord.com/api/v10/webhooks/{WebhookId}/{FakeDiscordHandler.WebhookToken}");
 
-        Assert.Equal(WebhookId, id);
+        Assert.Equal(WebhookId, id.Value);
         Assert.Equal(FakeDiscordHandler.WebhookToken, token);
         Assert.DoesNotContain("token", WebhookUrl.Masked(id).Replace("<token hidden>", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
     }

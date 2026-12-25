@@ -17,8 +17,8 @@ public class RoleLookupTests
     {
         var rest = Server().CreateClient();
 
-        var found = await RoleLookup.FindAsync(rest, GuildId, 5, TestContext.Current.CancellationToken);
-        var error = await Assert.ThrowsAsync<McpException>(() => RoleLookup.FindAsync(rest, GuildId, 6, TestContext.Current.CancellationToken));
+        var found = await RoleLookup.FindAsync(rest, new(GuildId), new(5), TestContext.Current.CancellationToken);
+        var error = await Assert.ThrowsAsync<McpException>(() => RoleLookup.FindAsync(rest, new(GuildId), new(6), TestContext.Current.CancellationToken));
 
         Assert.Equal("Mods", found.Name);
         Assert.Equal($"Role 6 was not found in server {GuildId}.", error.Message);
@@ -30,7 +30,7 @@ public class RoleLookupTests
         var discord = Server();
 
         var error = await Assert.ThrowsAsync<McpException>(
-            () => RoleLookup.PlaceAsync(discord.CreateClient(), GuildId, [new RolePositionProperties(5), new RolePositionProperties(6)], null, TestContext.Current.CancellationToken));
+            () => RoleLookup.PlaceAsync(discord.CreateClient(), new(GuildId), [new RolePositionProperties(5), new RolePositionProperties(6)], null, TestContext.Current.CancellationToken));
 
         Assert.Equal($"Role 6 was not found in server {GuildId}.", error.Message);
         Assert.Single(discord.Requests);
@@ -39,9 +39,9 @@ public class RoleLookupTests
     [Fact]
     public void Only_the_everyone_role_is_refused()
     {
-        RoleLookup.RefuseEveryone(GuildId, 5, "move");
+        RoleLookup.RefuseEveryone(new(GuildId), new(5), "move");
 
-        var error = Assert.Throws<McpException>(() => RoleLookup.RefuseEveryone(GuildId, GuildId, "move"));
+        var error = Assert.Throws<McpException>(() => RoleLookup.RefuseEveryone(new(GuildId), new(GuildId), "move"));
 
         Assert.StartsWith("Cannot move the @everyone role", error.Message, StringComparison.Ordinal);
     }

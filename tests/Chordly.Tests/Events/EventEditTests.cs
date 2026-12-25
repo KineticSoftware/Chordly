@@ -26,7 +26,7 @@ public class EventEditTests
     public void Only_what_was_given_becomes_a_field()
     {
         var at = new DateTimeOffset(2027, 1, 15, 18, 0, 0, TimeSpan.Zero);
-        var edit = new EventEdit { Name = " New ", Channel = 7, Start = at, End = at.AddHours(1), Location = " Hall ", Status = GuildScheduledEventStatus.Active };
+        var edit = new EventEdit { Name = " New ", Channel = new(7), Start = at, End = at.AddHours(1), Location = " Hall ", Status = GuildScheduledEventStatus.Active };
 
         Assert.Equal(
             """{"name":"New","scheduled_start_time":"2027-01-15T18:00:00Z","scheduled_end_time":"2027-01-15T19:00:00Z","channel_id":"7","entity_metadata":{"location":"Hall"},"status":2}""",
@@ -40,7 +40,7 @@ public class EventEditTests
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, "/channels/7", FakeDiscordHandler.ChannelJson(7, 0, GuildId, "general"));
 
-        await Assert.ThrowsAsync<McpException>(() => new EventEdit { Channel = 7 }.SendAsync(discord.CreateClient(), GuildId, 5, null, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<McpException>(() => new EventEdit { Channel = new(7) }.SendAsync(discord.CreateClient(), new(GuildId), new(5), null, TestContext.Current.CancellationToken));
 
         Assert.Equal(HttpMethod.Get, Assert.Single(discord.Requests).Method);
     }
@@ -52,7 +52,7 @@ public class EventEditTests
         var at = new DateTimeOffset(2027, 1, 15, 18, 0, 0, TimeSpan.Zero);
         var edit = new EventEdit { Name = " New ", Description = "about", Start = at, End = at.AddHours(1), Location = " Hall " };
 
-        await edit.SendAsync(discord.CreateClient(), GuildId, 5, null, TestContext.Current.CancellationToken);
+        await edit.SendAsync(discord.CreateClient(), new(GuildId), new(5), null, TestContext.Current.CancellationToken);
 
         var body = System.Text.Json.JsonElement.Parse(Assert.Single(discord.Requests).Body!);
         Assert.Equal("New", body.GetProperty("name").GetString());
@@ -70,7 +70,7 @@ public class EventEditTests
             .On(HttpMethod.Patch, Route, FakeDiscordHandler.EventJson(5, "Picnic"));
         var edit = new EventEdit();
 
-        await edit.SendRepeatingAsync(discord.CreateClient(), GuildId, 5, "daily", edit.ToFields(), null, TestContext.Current.CancellationToken);
+        await edit.SendRepeatingAsync(discord.CreateClient(), new(GuildId), new(5), "daily", edit.ToFields(), null, TestContext.Current.CancellationToken);
 
         Assert.Contains("\"start\":\"2027-01-15T18:00:00Z\"", discord.Requests[^1].Body, StringComparison.Ordinal);
     }
@@ -81,7 +81,7 @@ public class EventEditTests
         var discord = new FakeDiscordHandler().On(HttpMethod.Patch, Route, FakeDiscordHandler.EventJson(5, "Picnic"));
         var edit = new EventEdit();
 
-        await edit.SendRepeatingAsync(discord.CreateClient(), GuildId, 5, "none", edit.ToFields(), null, TestContext.Current.CancellationToken);
+        await edit.SendRepeatingAsync(discord.CreateClient(), new(GuildId), new(5), "none", edit.ToFields(), null, TestContext.Current.CancellationToken);
 
         Assert.Equal("""{"recurrence_rule":null}""", Assert.Single(discord.Requests).Body);
     }
