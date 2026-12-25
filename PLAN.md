@@ -293,7 +293,7 @@ Smaller items that were already open. Each is its own change.
 - Typed ID wrappers in place of bare `ulong` values.
 - Done: no `!` operators are left in the server's code. The tests still use them.
 - A live check of `review_join_request`.
-- A gitleaks allow-list for the two placeholder tokens in tests.
+- Done: `.gitleaks.toml` lets through the made-up tokens and server ID in the tests.
 
 ### Decided by the owner (2026-12-22)
 

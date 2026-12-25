@@ -1,0 +1,8 @@
+# The tests use made-up tokens and a made-up server ID, which gitleaks reports. Only these exact values are let through.
+# There is no path rule on purpose: gitleaks 8.30's "dir" scan skips every file under an allowed path, whatever the values are.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Made-up tokens and server ID used by the tests"
+regexes = ['''^0123456789abcdef(0123|-secret)$''', '''^123456789012345678$''']
