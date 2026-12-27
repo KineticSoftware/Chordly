@@ -88,24 +88,8 @@ public class GuardAllocationTests
             using var response = handler.SendAsync(request, CancellationToken.None).GetAwaiter().GetResult();
         }
 
-        for (var i = 0; i < 100; i++)
-        {
-            Send(); // warm-up: JIT, pools and what the guard remembers
-        }
-
-        var lowest = long.MaxValue;
-        for (var round = 0; round < 5; round++)
-        {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < Calls; i++)
-            {
-                Send();
-            }
-
-            lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
-
-        return lowest;
+        // The warm-up covers the JIT, pools and what the guard remembers.
+        return AllocationMeter.CheapestRound(Send, Calls, warmUp: 100);
     }
 
     /// <summary>Stands for the connection: it reads the address and the body, as sending would, and answers at once.</summary>
