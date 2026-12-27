@@ -78,7 +78,7 @@ chordly/
 └─ tests/Chordly.Tests/        # xUnit v3; fake Discord handler, in-memory MCP client
    ├─ (same folders as src)       # one test class per class (the tools run against the fake Discord handler);
    │                              # Hosting/ProgramTests runs the built server as a child process
-   ├─ Benchmarks/                 # the report the benchmarks put on a pull request
+   ├─ Benchmarks/                 # the made-up server the benchmarks use, and the report they put on a pull request
    ├─ Protocol/                   # the MCP protocol end to end
    ├─ Repository/                 # docs and package metadata kept in step with the code
    └─ Support/                    # fake Discord handler, in-memory server, shared helpers

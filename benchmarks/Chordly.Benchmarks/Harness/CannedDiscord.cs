@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using NetCord;
 using NetCord.Rest;
@@ -6,8 +7,9 @@ using NetCord.Rest.RateLimits;
 namespace Chordly.Benchmarks.Harness;
 
 /// <summary>
-/// Stands for Discord and the network: it reads the request as sending would and answers from <see cref="Fixtures"/>. It costs as
-/// little as it can, so what is measured is NetCord and Chordly. Real HTTP, TLS and rate-limit headers are not part of it.
+/// Stands for Discord and the network: it reads the request as sending would and answers for the server described at
+/// <see cref="Fixtures"/>, page by page where Discord does. An answer is the same array every time, and reading the request makes no
+/// strings, so what is measured is NetCord and Chordly. Real HTTP, TLS and rate-limit headers are not part of it.
 /// </summary>
 internal sealed class CannedDiscord : IRestRequestHandler
 {
@@ -36,33 +38,41 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
     private static byte[] Answer(HttpRequestMessage request)
     {
-        var uri = request.RequestUri!;
-        var path = uri.AbsolutePath;
+        // Cut from the address as NetCord wrote it: the parts Uri would give are new strings, and would be counted as the server's.
+        var address = request.RequestUri!.OriginalString.AsSpan();
+        var question = address.IndexOf('?');
+        var path = question < 0 ? address : address[..question];
+        var query = question < 0 ? default : address[(question + 1)..];
         if (path.EndsWith("/messages/search", StringComparison.Ordinal))
         {
-            return Fixtures.SearchPage;
+            return MessageFixtures.SearchPage((int)Number(query, "offset", 0), (int)Number(query, "limit", 25));
         }
 
-        if (path.EndsWith("/messages", StringComparison.Ordinal))
+        if (path.EndsWith("/channels/333333333333333333/messages", StringComparison.Ordinal))
         {
-            return request.Method != HttpMethod.Get ? Fixtures.OneMessage
-                : uri.Query.EndsWith("limit=10", StringComparison.Ordinal) ? Fixtures.SmallMessagePage
-                : Fixtures.MessagePage;
+            return request.Method != HttpMethod.Get
+                ? MessageFixtures.One
+                : MessageFixtures.Page(Number(Only(query, "before"), "before", 0), (int)Number(query, "limit", 50));
         }
 
         if (path.EndsWith("/channels", StringComparison.Ordinal))
         {
-            return Fixtures.ChannelList;
+            return ChannelFixtures.All;
         }
 
         if (path.EndsWith("/roles", StringComparison.Ordinal))
         {
-            return Fixtures.RoleList;
+            return RoleFixtures.All;
+        }
+
+        if (path.EndsWith("/roles/member-counts", StringComparison.Ordinal))
+        {
+            return RoleFixtures.MemberCounts;
         }
 
         if (path.EndsWith("/members", StringComparison.Ordinal))
         {
-            return Fixtures.MemberPage;
+            return MemberFixtures.Page(Number(Only(query, "after"), "after", 0), (int)Number(query, "limit", 1));
         }
 
         if (path.EndsWith("/applications/@me", StringComparison.Ordinal))
@@ -73,7 +83,7 @@ internal sealed class CannedDiscord : IRestRequestHandler
         if (path.Contains("/messages/", StringComparison.Ordinal))
         {
             // Adding a reaction has no body in its answer; editing a message gives the message back.
-            return path.Contains("/reactions/", StringComparison.Ordinal) ? [] : Fixtures.OneMessage;
+            return path.Contains("/reactions/", StringComparison.Ordinal) ? [] : MessageFixtures.One;
         }
 
         if (path.EndsWith("/guilds/444444444444444444", StringComparison.Ordinal))
@@ -83,11 +93,49 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
         if (path.EndsWith("/users/222222222222222222", StringComparison.Ordinal))
         {
-            return Fixtures.User;
+            return Fixtures.Owner;
         }
 
         return path.EndsWith("/channels/333333333333333333", StringComparison.Ordinal)
-            ? Fixtures.OneChannel
-            : throw new InvalidOperationException($"No canned answer for {request.Method} {path}.");
+            ? ChannelFixtures.One
+            : throw new InvalidOperationException($"No canned answer for {request.Method} {address}.");
+    }
+
+    /// <summary>The query, once it is sure that it pages the one way there are canned pages for.</summary>
+    /// <param name="query">The query, without its question mark.</param>
+    /// <param name="direction">The paging parameter that is answered: <c>before</c> or <c>after</c>.</param>
+    /// <returns>The same query.</returns>
+    private static ReadOnlySpan<char> Only(ReadOnlySpan<char> query, string direction)
+    {
+        foreach (var part in query.Split('&'))
+        {
+            var name = query[part];
+            name = name[..Math.Max(name.IndexOf('='), 0)];
+            if (name is "before" or "after" or "around" && !name.SequenceEqual(direction))
+            {
+                throw new InvalidOperationException($"No canned pages for {query}.");
+            }
+        }
+
+        return query;
+    }
+
+    /// <summary>The number a query gives for a name.</summary>
+    /// <param name="query">The query, without its question mark.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="otherwise">The number when the query does not have the name: Discord's default.</param>
+    /// <returns>The number.</returns>
+    private static ulong Number(ReadOnlySpan<char> query, string name, ulong otherwise)
+    {
+        foreach (var part in query.Split('&'))
+        {
+            var pair = query[part];
+            if (pair.StartsWith(name, StringComparison.Ordinal) && pair.Length > name.Length && pair[name.Length] == '=')
+            {
+                return ulong.Parse(pair[(name.Length + 1)..], CultureInfo.InvariantCulture);
+            }
+        }
+
+        return otherwise;
     }
 }

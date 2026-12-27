@@ -34,7 +34,7 @@ public class LayerBenchmarks
     public async Task Setup()
     {
         _messages = await FetchMessages();
-        _scanned = [.. Enumerable.Range(0, 5).SelectMany(_ => _messages)];
+        _scanned = await FetchMessages(500);
         _channels = await FetchChannels();
         _roles = await FetchRoles();
         _members = await FetchMembers();
@@ -42,8 +42,7 @@ public class LayerBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("messages_100")]
-    public async Task<List<RestMessage>> FetchMessages()
-        => await _rest.GetMessagesAsync(Fixtures.ChannelId, new PaginationProperties<ulong> { BatchSize = 100 }).Take(100).ToListAsync();
+    public Task<List<RestMessage>> FetchMessages() => FetchMessages(100);
 
     [Benchmark]
     [BenchmarkCategory("messages_100")]
@@ -55,19 +54,19 @@ public class LayerBenchmarks
     }
 
     [Benchmark]
-    [BenchmarkCategory("channels_100")]
+    [BenchmarkCategory("channels_500")]
     public async Task<IReadOnlyList<IGuildChannel>> FetchChannels() => await _rest.GetGuildChannelsAsync(Fixtures.GuildId);
 
     [Benchmark]
-    [BenchmarkCategory("channels_100")]
+    [BenchmarkCategory("channels_500")]
     public string FormatChannels() => ChannelDescriptions.Filtered(_channels, _guild, null, null, null);
 
     [Benchmark]
-    [BenchmarkCategory("roles_50")]
+    [BenchmarkCategory("roles_150")]
     public async Task<IReadOnlyList<NetCord.Role>> FetchRoles() => await _rest.GetGuildRolesAsync(Fixtures.GuildId);
 
     [Benchmark]
-    [BenchmarkCategory("roles_50")]
+    [BenchmarkCategory("roles_150")]
     public string FormatRoles() => RoleText.List(_roles);
 
     [Benchmark]
@@ -81,15 +80,21 @@ public class LayerBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("search_channel_500")]
-    public string MatchScanned() => MessageListText.Matches(_scanned, "green");
+    public string MatchScanned() => MessageListText.Matches(_scanned, MessageFixtures.Searched);
+
+    private async Task<List<RestMessage>> FetchMessages(int count)
+        => await _rest.GetMessagesAsync(Fixtures.ChannelId, new PaginationProperties<ulong> { BatchSize = 100 }).Take(count).ToListAsync();
 }
 
 /// <summary>Chordly's own work on every tool call, and the server-wide search, which reads Discord's JSON itself.</summary>
 [MemoryDiagnoser]
 public class PerCallBenchmarks
 {
+    /// <summary>One page of Discord's search, which is also what the tool asks for when no limit is given.</summary>
+    private const int SearchHits = 25;
+
     private readonly RestClient _rest = CannedDiscord.CreateClient();
-    private readonly MessageSearch _search = MessageSearch.Parse(new MessageSearchArguments { SearchText = "green" });
+    private readonly MessageSearch _search = MessageSearch.Parse(new MessageSearchArguments { SearchText = MessageFixtures.Searched });
     private Dictionary<string, JsonElement> _arguments = null!;
 
     [GlobalSetup]
@@ -102,10 +107,10 @@ public class PerCallBenchmarks
     public string LogArguments() => ToolCallLog.FormatArguments(_arguments);
 
     [Benchmark]
-    public Task SearchFetch() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), Fixtures.SearchHits, CancellationToken.None);
+    public Task SearchFetch() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None);
 
     /// <summary>With the fetch, because the JSON becomes objects when it is first read: formatting one page again and again would not show that.</summary>
     [Benchmark]
     public async Task<string> SearchFetchAndFormat()
-        => MessageListText.Found(await _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), Fixtures.SearchHits, CancellationToken.None), "green", 0);
+        => MessageListText.Found(await _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None), MessageFixtures.Searched, 0);
 }

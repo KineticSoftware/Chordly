@@ -1,71 +1,89 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Chordly.Benchmarks.Harness;
 
-/// <summary>Discord answers of a mid-sized server, built once and served as the same bytes on every request.</summary>
+/// <summary>
+/// One very large, made-up server, as large as Discord lets some of its parts become: 100,000 members with up to 30 roles each, 150
+/// roles, 500 channels with up to 20 permission overwrites each, 500 emojis, 60 stickers, and messages by hundreds of authors that
+/// run from two characters to 2,000, some with embeds, files, mentions, replies and reactions. The parts are in the other
+/// <c>*Fixtures</c> classes. Everything follows from the number of the item, so every run and every build sees the same bytes. An
+/// answer is built when it is first asked for, which is the call that checks a scenario before it is measured, and then kept.
+/// </summary>
 internal static class Fixtures
 {
     public const ulong GuildId = 444444444444444444;
     public const ulong ChannelId = 333333333333333333;
     public const ulong BotId = 111111111111111111;
     public const ulong MessageId = 900000000000000000;
-    public const ulong AuthorId = 222222222222222222;
+    public const ulong OwnerId = 222222222222222222;
 
-    public const int Channels = 100;
-    public const int Roles = 50;
-    public const int Members = 100;
-    public const int Messages = 100;
-    public const int SearchHits = 25;
+    // What Discord allows at the highest boost level: 250 still and 250 animated emojis, and 60 stickers.
+    public const int Emojis = 500;
+    public const int Stickers = 60;
+
+    // Leaves apostrophes, backticks and accents as they are; the default writes them as \u0060, which costs the reader extra.
+    private static readonly JsonSerializerOptions s_plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>A well-formed bot token that belongs to no one.</summary>
     public static string Token { get; } =
         Convert.ToBase64String(Encoding.UTF8.GetBytes(BotId.ToString(CultureInfo.InvariantCulture))).TrimEnd('=') + ".abcdef.0123456789012345678901234567";
 
-    public static byte[] MessagePage { get; } = List(Messages, Message);
-
-    public static byte[] SmallMessagePage { get; } = List(10, Message);
-
-    public static byte[] OneMessage { get; } = Utf8(Message(0));
-
-    public static byte[] ChannelList { get; } = List(Channels, static i => Channel(800000000000000000UL + (ulong)i, i % 10 == 0 ? 4 : 0, $"channel-{i}", Channels - i));
-
-    public static byte[] OneChannel { get; } = Utf8(Channel(ChannelId, 0, "general", 1));
-
-    public static byte[] RoleList { get; } = List(Roles, static i =>
-        $$"""{"id":"{{700000000000000000 + i}}","name":"role {{i}}","color":255,"colors":{"primary_color":255,"secondary_color":null,"tertiary_color":null},"hoist":false,"position":{{i}},"permissions":"1071698660929","managed":false,"mentionable":true,"flags":0}""");
-
-    /// <summary>After <see cref="RoleList"/>, which it holds.</summary>
+    /// <summary>The server itself, which holds its roles, emojis and stickers.</summary>
     public static byte[] Guild { get; } = Utf8(
-        $$"""{"id":"{{GuildId}}","name":"Test Server","icon":null,"splash":null,"discovery_splash":null,"owner_id":"{{AuthorId}}","afk_channel_id":null,"afk_timeout":300,"verification_level":0,"default_message_notifications":0,"explicit_content_filter":0,"roles":{{Encoding.UTF8.GetString(RoleList)}},"emojis":[],"features":["COMMUNITY"],"mfa_level":0,"application_id":null,"system_channel_id":null,"system_channel_flags":0,"rules_channel_id":null,"vanity_url_code":null,"description":"A place to talk","banner":null,"premium_tier":2,"premium_subscription_count":7,"preferred_locale":"en-US","public_updates_channel_id":null,"nsfw_level":0,"premium_progress_bar_enabled":false,"stickers":[],"approximate_member_count":420,"safety_alerts_channel_id":null}""");
+        $$"""{"id":"{{GuildId}}","name":"Test Server","icon":"{{Hash(1)}}","splash":null,"discovery_splash":null,"owner_id":"{{OwnerId}}","afk_channel_id":null,"afk_timeout":300,"verification_level":2,"default_message_notifications":1,"explicit_content_filter":2"""
+        + $$""","roles":{{Encoding.UTF8.GetString(RoleFixtures.All)}},"emojis":[{{Join(0, Emojis, Emoji)}}],"stickers":[{{Join(0, Stickers, Sticker)}}]"""
+        + $$""","features":["COMMUNITY","NEWS","DISCOVERABLE","ANIMATED_ICON","BANNER","ROLE_ICONS","VANITY_URL","MORE_EMOJI","MORE_STICKERS","MEMBER_PROFILES"],"mfa_level":1,"application_id":null,"system_channel_id":"{{ChannelId}}","rules_channel_id":"{{ChannelId}}","system_channel_flags":0"""
+        + $$""","vanity_url_code":"test","description":"A place to talk","banner":null,"premium_tier":3,"premium_subscription_count":120,"preferred_locale":"en-US","public_updates_channel_id":"{{ChannelId}}","nsfw_level":0,"premium_progress_bar_enabled":true"""
+        + $$""","max_members":500000,"max_video_channel_users":25,"max_stage_video_channel_users":300,"approximate_member_count":{{MemberFixtures.Total}},"approximate_presence_count":21500,"safety_alerts_channel_id":null}""");
 
-    public static byte[] User { get; } = Utf8($$"""{"id":"{{AuthorId}}","username":"alice","discriminator":"0","global_name":"Alice","avatar":null}""");
-
-    public static byte[] MemberPage { get; } = List(Members, static i =>
-        $$"""{"user":{"id":"{{200000000000000000 + i}}","username":"member{{i}}","discriminator":"0","global_name":"Member {{i}}","avatar":null,"bot":false},"nick":"nick {{i}}","roles":["700000000000000001","700000000000000002"],"joined_at":"2026-01-01T00:00:00.000000+00:00","deaf":false,"mute":false,"flags":0}""");
-
-    public static byte[] SearchPage { get; } = Utf8(
-        $$"""{"total_results":{{SearchHits}},"doing_deep_historical_index":false,"messages":[{{string.Join(',', Enumerable.Range(0, SearchHits).Select(static i => $"[{Message(i)}]"))}}]}""");
+    public static byte[] Owner { get; } = Utf8($$"""{"id":"{{OwnerId}}","username":"alice","discriminator":"0","global_name":"Alice","avatar":null}""");
 
     /// <summary>The bot's application, with the message content intent on.</summary>
     public static byte[] Application { get; } = Utf8($$"""{"id":"{{BotId}}","name":"bench","description":"","bot_public":false,"bot_require_code_grant":false,"verify_key":"0","flags":524288}""");
 
-    private static string Message(int i)
+    /// <summary>A number that looks random but is always the same for the same item.</summary>
+    /// <param name="item">The number of the item.</param>
+    /// <param name="what">Tells apart the choices made for one item.</param>
+    /// <param name="bound">The result is below this.</param>
+    /// <returns>A number from 0 up to, not including, <paramref name="bound"/>.</returns>
+    public static int Pick(int item, int what, int bound) => (int)(Mix(((ulong)(uint)item << 32) | (uint)what) % (ulong)bound);
+
+    /// <summary>A picture's name as Discord gives it: 32 hexadecimal digits.</summary>
+    /// <param name="item">The number of the item the picture belongs to.</param>
+    /// <returns>The name.</returns>
+    public static string Hash(int item) => $"{Mix((ulong)item):x16}{Mix(~(ulong)item):x16}";
+
+    /// <summary>Text as a JSON string, quotes included.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The JSON.</returns>
+    public static string Json(string text) => JsonSerializer.Serialize(text, s_plain);
+
+    /// <summary>Items as the inside of a JSON array.</summary>
+    /// <param name="start">The number of the first item.</param>
+    /// <param name="count">How many items.</param>
+    /// <param name="item">Gives the JSON of one item.</param>
+    /// <returns>The JSON, without the brackets.</returns>
+    public static string Join(int start, int count, Func<int, string> item) => string.Join(',', Enumerable.Range(start, count).Select(item));
+
+    public static byte[] List(int start, int count, Func<int, string> item) => Utf8($"[{Join(start, count, item)}]");
+
+    public static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
+
+    private static string Emoji(int i)
+        => $$"""{"id":"{{750000000000000000 + (ulong)i * 1_000_003}}","name":"emoji_{{i}}","roles":[],"require_colons":true,"managed":false,"animated":{{(i >= Emojis / 2 ? "true" : "false")}},"available":true}""";
+
+    private static string Sticker(int i)
+        => $$"""{"id":"{{760000000000000000 + (ulong)i * 1_000_003}}","name":"sticker {{i}}","tags":"wave","type":2,"format_type":1,"description":"Sticker number {{i}}","asset":"","available":true,"guild_id":"{{GuildId}}"}""";
+
+    /// <summary>The last step of SplitMix64: spreads neighbouring numbers over the whole range.</summary>
+    private static ulong Mix(ulong value)
     {
-        var content = $"message number {i}: the build is green again, see `dotnet test` output, and thanks for looking into it";
-        var attachments = i % 5 == 0
-            ? """[{"id":"5","filename":"cat.png","size":20480,"url":"https://cdn.example/cat.png","proxy_url":"https://cdn.example/cat.png","content_type":"image/png"}]"""
-            : "[]";
-
-        // IDs go down because Discord sends the newest first.
-        return $$"""{"id":"{{MessageId - (ulong)i}}","channel_id":"{{ChannelId}}","author":{"id":"{{AuthorId}}","username":"alice","discriminator":"0","avatar":null},"content":{{JsonSerializer.Serialize(content)}},"timestamp":"2026-12-15T12:00:00.000000+00:00","edited_timestamp":null,"tts":false,"mention_everyone":false,"mentions":[],"mention_roles":[],"attachments":{{attachments}},"embeds":[],"pinned":false,"type":0}""";
+        value += 0x9E3779B97F4A7C15;
+        value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9;
+        value = (value ^ (value >> 27)) * 0x94D049BB133111EB;
+        return value ^ (value >> 31);
     }
-
-    private static string Channel(ulong id, int type, string name, int position)
-        => $$"""{"id":"{{id}}","type":{{type}},"guild_id":"{{GuildId}}","name":"{{name}}","position":{{position}},"parent_id":null,"topic":"Talk about {{name}} here","nsfw":false,"rate_limit_per_user":0,"bitrate":64000,"user_limit":0,"permission_overwrites":[]}""";
-
-    private static byte[] List(int count, Func<int, string> item) => Utf8("[" + string.Join(',', Enumerable.Range(0, count).Select(item)) + "]");
-
-    private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 }

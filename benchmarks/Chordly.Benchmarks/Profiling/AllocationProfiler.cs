@@ -23,25 +23,28 @@ internal static class AllocationProfiler
             .Append("Bytes a call is exact. Retained is the change of the heap after a full collection, over all the calls of the scenario.\n\n")
             .Append("| Scenario | Bytes a call | Answer bytes | Retained |\n| --- | ---: | ---: | ---: |\n");
         var details = new StringBuilder();
-        await Measurement.ForEachAsync(filters, (name, call, answer) => ProfileAsync(name, call, answer, folder, summary, details));
+        await Measurement.ForEachAsync(filters, measured => ProfileAsync(measured, folder, summary, details));
 
         var report = Path.Combine(folder, "report.md");
         await File.WriteAllTextAsync(report, summary.Append('\n').Append(details).ToString());
         Console.WriteLine($"Report: {report}");
     }
 
-    private static async Task ProfileAsync(string name, Func<ValueTask<long>> call, long answer, string folder, StringBuilder summary, StringBuilder details)
+    private static async Task ProfileAsync(MeasuredCall measured, string folder, StringBuilder summary, StringBuilder details)
     {
+        var name = measured.Name;
         var heapBefore = GC.GetTotalMemory(forceFullCollection: true);
-        var perCall = await Measurement.BytesPerCallAsync(call);
-        var calls = (int)Math.Clamp(SampledBytes / Math.Max(perCall, 1), 1_000, 100_000);
+        var perCall = await Measurement.BytesPerCallAsync(measured);
+
+        // A large call reaches the bytes to sample soon, so it needs no more calls than one round has.
+        var calls = (int)Math.Clamp(SampledBytes / Math.Max(perCall, 1), measured.CallsPerRound, 100_000);
 
         var trace = Path.Combine(folder, name.Replace(':', '_') + ".nettrace");
         await SampleAsync(trace, async () =>
         {
             for (var i = 0; i < calls; i++)
             {
-                await call();
+                await measured.Call();
             }
         });
 
@@ -49,7 +52,7 @@ internal static class AllocationProfiler
         var retained = GC.GetTotalMemory(forceFullCollection: true) - heapBefore;
         var samples = AllocationTrace.Read(trace);
 
-        summary.Append(CultureInfo.InvariantCulture, $"| {name} | {perCall:N0} | {answer:N0} | {retained:N0} |\n");
+        summary.Append(CultureInfo.InvariantCulture, $"| {name} | {perCall:N0} | {measured.AnswerBytes:N0} | {retained:N0} |\n");
         details.Append(CultureInfo.InvariantCulture, $"## {name}\n\n{calls:N0} calls sampled, {samples.Count:N0} samples, {perCall:N0} bytes a call.\n\n");
         samples.AppendReport(details, perCall);
     }
