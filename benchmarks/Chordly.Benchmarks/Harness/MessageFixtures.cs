@@ -54,6 +54,16 @@ internal static class MessageFixtures
     /// <returns>The page's bytes.</returns>
     public static byte[] SearchPage(int offset, int limit) => s_search.Get(offset, limit);
 
+    /// <summary>The ID of a search hit by its number.</summary>
+    /// <param name="i">The hit's number, below <see cref="SearchHits"/>.</param>
+    /// <returns>The ID.</returns>
+    public static ulong HitId(int i) => Fixtures.MessageId - ((ulong)i * Step * 7);
+
+    /// <summary>Whether a message of the channel has the word <see cref="Searched"/>.</summary>
+    /// <param name="i">The message's number, 0 for the newest.</param>
+    /// <returns>True for about 1 message in 3.</returns>
+    public static bool Matches(int i) => Fixtures.Pick(i, 1, 3) == 0;
+
     /// <summary>Text made of words, with a line break now and then.</summary>
     /// <param name="seed">Chooses the words.</param>
     /// <param name="length">How many characters it has.</param>
@@ -78,15 +88,15 @@ internal static class MessageFixtures
     }
 
     private static string ChannelMessage(int i)
-        => Message(i, Fixtures.MessageId - ((ulong)i * Step), Fixtures.ChannelId, matches: Fixtures.Pick(i, 1, 3) == 0, inSearch: false);
+        => Message(i, Fixtures.MessageId - ((ulong)i * Step), Fixtures.ChannelId, Matches(i), inSearch: false);
 
     /// <summary>A hit: like a message, but from any channel and without reactions, which Discord leaves out of a search.</summary>
     private static string SearchHit(int i)
-        => Message(InChannel + i, Fixtures.MessageId - ((ulong)i * Step * 7), ChannelFixtures.Id(ChannelFixtures.Categories + Fixtures.Pick(i, 20, ChannelFixtures.Total - ChannelFixtures.Categories)), matches: true, inSearch: true);
+        => Message(InChannel + i, HitId(i), ChannelFixtures.Id(ChannelFixtures.Categories + Fixtures.Pick(i, 20, ChannelFixtures.Total - ChannelFixtures.Categories)), matches: true, inSearch: true);
 
     private static string Message(int seed, ulong id, ulong channel, bool matches, bool inSearch, bool repliedTo = false)
     {
-        // The longest word is 35 characters, so a text of 50 holds its second word whole.
+        // No word is longer than 40 characters, so a text of 50 holds its second word whole.
         var length = Math.Max(matches ? 50 : 2, Fixtures.Pick(seed, 2, 100) switch
         {
             < 60 => 2 + Fixtures.Pick(seed, 3, 118),

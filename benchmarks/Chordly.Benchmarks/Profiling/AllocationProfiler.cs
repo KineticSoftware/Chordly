@@ -36,7 +36,7 @@ internal static class AllocationProfiler
         var heapBefore = GC.GetTotalMemory(forceFullCollection: true);
         var perCall = await Measurement.BytesPerCallAsync(measured);
 
-        // A large call reaches the bytes to sample soon, so it needs no more calls than one round has.
+        // At least one round. A large call reaches the bytes to sample after a few calls.
         var calls = (int)Math.Clamp(SampledBytes / Math.Max(perCall, 1), measured.CallsPerRound, 100_000);
 
         var trace = Path.Combine(folder, name.Replace(':', '_') + ".nettrace");

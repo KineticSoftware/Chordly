@@ -106,7 +106,7 @@ public sealed class CannedDiscordTests : IDisposable
     [Fact]
     public async Task Message_pages_go_back_in_time_and_the_messages_vary()
     {
-        var messages = await _rest.GetMessagesAsync(Fixtures.ChannelId, new PaginationProperties<ulong> { BatchSize = 100 }).Take(1000).ToListAsync(TestContext.Current.CancellationToken);
+        var messages = await Messages(from: null, batch: 100).Take(1000).ToListAsync(TestContext.Current.CancellationToken);
 
         Assert.True(messages.Zip(messages.Skip(1)).All(p => p.First.Id > p.Second.Id));
         Assert.InRange(messages.Select(m => m.Author.Id).Distinct().Count(), 200, 300);
@@ -135,19 +135,42 @@ public sealed class CannedDiscordTests : IDisposable
         Assert.All(hits, h => Assert.False(h.TryGetProperty("reactions", out _)));
     }
 
-    [Theory]
-    [InlineData("messages", "after")]
-    [InlineData("messages", "around")]
-    public async Task Paging_that_has_no_canned_answer_fails(string list, string direction)
+    [Fact]
+    public async Task Message_pages_join_without_a_gap_whatever_their_size()
     {
-        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await _rest.SendRequestAsync(HttpMethod.Get, $"/channels/{Fixtures.ChannelId}/{list}", $"?limit=10&{direction}=5", cancellationToken: TestContext.Current.CancellationToken));
+        var all = await Messages(from: null, batch: 100).Take(300).ToListAsync(TestContext.Current.CancellationToken);
+        var small = await Messages(from: null, batch: 30).Take(300).ToListAsync(TestContext.Current.CancellationToken);
+        var older = await Messages(all[99].Id, batch: 100).FirstAsync(TestContext.Current.CancellationToken);
+        var between = await Messages(all[99].Id - 1, batch: 100).FirstAsync(TestContext.Current.CancellationToken);
 
-        Assert.Contains($"{direction}=5", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(all.Select(m => m.Id), small.Select(m => m.Id));
+        Assert.Single(all.Zip(all.Skip(1), (newer, next) => newer.Id - next.Id).Distinct());
+        Assert.Equal(all[100].Id, older.Id);
+        Assert.Equal(all[100].Id, between.Id);
+    }
+
+    [Theory]
+    [InlineData("channels/333333333333333333/messages?limit=10&after=5")]
+    [InlineData("channels/333333333333333333/messages?limit=10&around=5")]
+    [InlineData("channels/333333333333333333/messages?limit=101")]
+    [InlineData("guilds/444444444444444444/members?limit=10&before=5")]
+    [InlineData("guilds/444444444444444444/members?limit=1001")]
+    [InlineData("guilds/444444444444444444/messages/search?content=green&limit=26")]
+    [InlineData("guilds/444444444444444444/messages/search?content=green&limit=0")]
+    [InlineData("guilds/444444444444444444/bans")]
+    public async Task A_request_without_a_canned_answer_fails(string request)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, "https://discord.com/api/v10/" + request);
+        using var discord = new CannedDiscord();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => discord.SendAsync(message, TestContext.Current.CancellationToken));
     }
 
     private IAsyncEnumerable<GuildUser> Members(ulong? from, int batch)
         => _rest.GetGuildUsersAsync(Fixtures.GuildId, new PaginationProperties<ulong> { From = from, Direction = from is null ? null : PaginationDirection.After, BatchSize = batch });
+
+    private IAsyncEnumerable<RestMessage> Messages(ulong? from, int batch)
+        => _rest.GetMessagesAsync(Fixtures.ChannelId, new PaginationProperties<ulong> { From = from, Direction = PaginationDirection.Before, BatchSize = batch });
 
     private async Task<JsonElement> SearchAsync(int offset)
     {

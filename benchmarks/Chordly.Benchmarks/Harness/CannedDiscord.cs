@@ -45,14 +45,14 @@ internal sealed class CannedDiscord : IRestRequestHandler
         var query = question < 0 ? default : address[(question + 1)..];
         if (path.EndsWith("/messages/search", StringComparison.Ordinal))
         {
-            return MessageFixtures.SearchPage((int)Number(query, "offset", 0), (int)Number(query, "limit", 25));
+            return MessageFixtures.SearchPage((int)Number(query, "offset", 0), Limit(query, otherwise: 25, most: 25));
         }
 
         if (path.EndsWith("/channels/333333333333333333/messages", StringComparison.Ordinal))
         {
             return request.Method != HttpMethod.Get
                 ? MessageFixtures.One
-                : MessageFixtures.Page(Number(Only(query, "before"), "before", 0), (int)Number(query, "limit", 50));
+                : MessageFixtures.Page(Number(Only(query, "before"), "before", 0), Limit(query, otherwise: 50, most: 100));
         }
 
         if (path.EndsWith("/channels", StringComparison.Ordinal))
@@ -72,7 +72,7 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
         if (path.EndsWith("/members", StringComparison.Ordinal))
         {
-            return MemberFixtures.Page(Number(Only(query, "after"), "after", 0), (int)Number(query, "limit", 1));
+            return MemberFixtures.Page(Number(Only(query, "after"), "after", 0), Limit(query, otherwise: 1, most: 1000));
         }
 
         if (path.EndsWith("/applications/@me", StringComparison.Ordinal))
@@ -119,6 +119,16 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
         return query;
     }
+
+    /// <summary>How many items a query asks for, which has to be a number Discord takes.</summary>
+    /// <param name="query">The query, without its question mark.</param>
+    /// <param name="otherwise">Discord's default.</param>
+    /// <param name="most">The most Discord gives.</param>
+    /// <returns>The number of items.</returns>
+    private static int Limit(ReadOnlySpan<char> query, int otherwise, int most)
+        => Number(query, "limit", (ulong)otherwise) is var limit && limit >= 1 && limit <= (ulong)most
+            ? (int)limit
+            : throw new InvalidOperationException($"Discord takes a limit of 1 to {most} here: {query}.");
 
     /// <summary>The number a query gives for a name.</summary>
     /// <param name="query">The query, without its question mark.</param>

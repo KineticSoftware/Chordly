@@ -19,7 +19,7 @@ Run from the repository root. Everything is written under `artifacts/benchmarks/
 | Messages | 300 authors; 2 to 2,000 characters; some with embeds, files, mentions, a replied-to message and reactions |
 | Server-wide search | 10,000 hits, 25 a page |
 
-`CannedDiscord` honours `limit`, `after`, `before` and `offset`, and fails for a request it has no answer to. A page is built when it is first asked for, which is the call that checks a scenario before it is measured, and is the same array after that. The check also looks for text that shows the size, such as "Stopped after scanning 20000 members". Tests are in `tests/Chordly.Tests/Benchmarks/`.
+`CannedDiscord` honours `limit`, `after`, `before` and `offset`, and fails for a request it has no answer to or Discord would refuse. A page is built when it is first asked for, which is the call that checks a scenario before it is measured, and is the same array after that. The check also looks for text that shows the size and the last page, such as "Stopped after scanning 20000 members (up to ID ...)". Tests are in `tests/Chordly.Tests/Benchmarks/`.
 
 Changing the server changes every figure, so do it in a pull request of its own.
 
