@@ -10,8 +10,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The one part of the benchmarks that is plain logic. The project itself would bring BenchmarkDotNet along. -->
+    <!-- The parts of the benchmarks that are plain logic. The project itself would bring BenchmarkDotNet along. -->
     <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Profiling\AllocationReport.cs" LinkBase="Benchmarks" />
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\CannedDiscord.cs" LinkBase="Benchmarks" />
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\*Fixtures.cs" LinkBase="Benchmarks" />
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\PageCache.cs" LinkBase="Benchmarks" />
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\Scenarios.cs" LinkBase="Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

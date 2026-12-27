@@ -6,6 +6,23 @@ The benchmarks use server GC, as the server does, with a fixed number of heaps. 
 
 Run from the repository root. Everything is written under `artifacts/benchmarks/`.
 
+## The made-up server
+
+`Harness/*Fixtures.cs` describe one very large server, within Discord's limits, so that costs that grow with a server show:
+
+| What | How much |
+| --- | --- |
+| Members | 100,000, in order of ID; 0 to 30 roles each, about 8 on average |
+| Roles | 150, one of them held by 1 member in 50 |
+| Channels | 500 of every type, 20 of them categories; 0 to 20 permission overwrites each, for roles and for members |
+| Emojis and stickers | 500 and 60 |
+| Messages | 300 authors; 2 to 2,000 characters; some with embeds, files, mentions, a replied-to message and reactions |
+| Server-wide search | 10,000 hits, 25 a page |
+
+`CannedDiscord` honours `limit`, `after`, `before` and `offset`, and fails for a request it has no answer to or Discord would refuse. A page is built when it is first asked for, which is the call that checks a scenario before it is measured, and is the same array after that. The check also looks for text that shows the size and the last page, such as "Stopped after scanning 20000 members (up to ID ...)". Tests are in `tests/Chordly.Tests/Benchmarks/`.
+
+Changing the server changes every figure, so do it in a pull request of its own.
+
 ## Benchmarks (time and bytes per operation)
 
 ```powershell
@@ -27,7 +44,7 @@ Add `--job short` for a quicker run with rougher times. The allocation column st
 dotnet run -c Release --project benchmarks/Chordly.Benchmarks -- allocations
 ```
 
-Prints the bytes a call for every scenario in about a minute. `--json <file>` keeps the figures, and `--baseline <file>` shows the change against figures kept earlier. The Test workflow runs it on a pull request and on its base branch, and puts both in the pull request's report comment. Each side is measured with its own benchmark code, so a changed scenario or canned answer shows as a change too.
+Prints the bytes a call for every scenario in about a minute. Three runs agree to within 0.5%; the largest calls are repeated less often, as set in `Harness/Scenarios.cs`. `--json <file>` keeps the figures, and `--baseline <file>` shows the change against figures kept earlier. The Test workflow runs it on a pull request and on its base branch, and puts both in the pull request's report comment. Each side is measured with its own benchmark code, so a changed scenario or canned answer shows as a change too.
 
 ## Allocation profile (which code and which types)
 

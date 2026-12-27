@@ -28,7 +28,7 @@ internal static class AllocationTable
         }
 
         var bytes = new Dictionary<string, long>(StringComparer.Ordinal);
-        await Measurement.ForEachAsync([], async (name, call, _) => bytes[name] = await Measurement.BytesPerCallAsync(call));
+        await Measurement.ForEachAsync([], async measured => bytes[measured.Name] = await Measurement.BytesPerCallAsync(measured));
 
         // No baseline file means the other build had nothing to measure with, so the table stands alone.
         var before = baseline is not null && File.Exists(baseline)
