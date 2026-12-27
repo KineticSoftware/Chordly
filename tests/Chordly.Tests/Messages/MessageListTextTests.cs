@@ -1,4 +1,5 @@
-using System.Text.Json.Nodes;
+using System.Text;
+using Chordly.Common;
 using Chordly.Messages;
 using Chordly.Tests.Support;
 using NetCord.Rest;
@@ -42,16 +43,22 @@ public class MessageListTextTests
     [InlineData("apple", "No messages found for 'apple'.")]
     [InlineData(null, "No messages found for those filters.")]
     public void An_empty_search_says_what_was_looked_for(string? searchText, string expected)
-        => Assert.Equal(expected, MessageListText.Found(new SearchPage([], 0, false), searchText, 0));
+    {
+        using var page = new SearchPage(25);
+
+        Assert.Equal(expected, MessageListText.Found(page, searchText, 0));
+    }
 
     [Theory]
-    [InlineData(null, 0, "**Found 1 messages:** \n")]
-    [InlineData(2, 0, "**Found 1 messages (Discord counts 2 in all):** \n")]
-    [InlineData(2, 1, "**Found 1 messages:** \n")]
-    public void The_total_is_given_only_when_there_are_more(int? total, int offset, string header)
+    [InlineData("null", 0, "**Found 1 messages:** \n")]
+    [InlineData("2", 0, "**Found 1 messages (Discord counts 2 in all):** \n")]
+    [InlineData("2", 1, "**Found 1 messages:** \n")]
+    public async Task The_total_is_given_only_when_there_are_more(string total, int offset, string header)
     {
-        var hit = JsonNode.Parse("""{"id":"5","channel_id":"6","content":"hi","timestamp":"2026-12-15T12:00:00+00:00","author":{"id":"7","username":"a"}}""")!;
+        var answer = $$"""{"total_results":{{total}},"messages":[[{"author":{"id":"7","username":"a"},"id":"5","channel_id":"6","content":"hi","timestamp":"2026-12-15T12:00:00+00:00"}]]}""";
+        using var page = new SearchPage(25);
+        page.Add(await PooledJson.ReadAsync(new MemoryStream(Encoding.UTF8.GetBytes(answer)), TestContext.Current.CancellationToken));
 
-        Assert.StartsWith(header, MessageListText.Found(new SearchPage([hit], total, false), "hi", offset), StringComparison.Ordinal);
+        Assert.StartsWith(header, MessageListText.Found(page, "hi", offset), StringComparison.Ordinal);
     }
 }

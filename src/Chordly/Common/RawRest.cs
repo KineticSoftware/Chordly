@@ -46,6 +46,18 @@ internal static class RawRest
         return await ParseAsync(response, cancellationToken);
     }
 
+    /// <summary>Like <see cref="GetAsync"/>, for a large answer: it is read in place from pooled memory instead of becoming objects.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="route">The route, with its IDs as format arguments so NetCord can tell the rate-limit bucket.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
+    /// <returns>Discord's answer, for the caller to dispose, or null when it has no body.</returns>
+    public static async Task<PooledJson?> GetPooledAsync(RestClient rest, FormattableString route, CancellationToken cancellationToken, string? query = null)
+    {
+        await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, cancellationToken: cancellationToken);
+        return await PooledJson.ReadAsync(response, cancellationToken);
+    }
+
     /// <summary>Sends a request with a JSON body through the REST client, so rate limits and error handling still apply.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="method">The HTTP method.</param>

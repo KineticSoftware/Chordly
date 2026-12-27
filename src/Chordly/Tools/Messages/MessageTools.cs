@@ -323,7 +323,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         filters.RequireSearchable();
         var guild = guilds.Resolve(guildId);
         var wanted = ToolArguments.Range(limit ?? 25, 1, 100, nameof(limit));
-        var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken));
+        using var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken));
 
         return page is { Messages.Count: 0, Indexing: true }
             ? MessageListText.StillIndexing
