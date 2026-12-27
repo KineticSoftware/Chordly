@@ -10,6 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The one part of the benchmarks that is plain logic. The project itself would bring BenchmarkDotNet along. -->
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Profiling\AllocationReport.cs" LinkBase="Benchmarks" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <!-- Reads the server's source to check that every method has an XML comment (DocCommentTests). -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />

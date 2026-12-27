@@ -66,6 +66,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Chordly.Tests" />
+    <InternalsVisibleTo Include="Chordly.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

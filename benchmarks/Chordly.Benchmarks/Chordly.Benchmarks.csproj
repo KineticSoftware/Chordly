@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Benchmarks and the allocation profiler; see README.md in this folder. Not packed, not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- Relative file paths given to "dotnet run" are read from the repository root, not from this folder. -->
+    <RunWorkingDirectory>$(MSBuildThisFileDirectory)../..</RunWorkingDirectory>
+    <!-- Server GC, as the server itself runs, but with a fixed number of heaps. On .NET 10 the runtime leaves the bytes of heaps
+         it has retired out of GC.GetTotalAllocatedBytes, which BenchmarkDotNet and the allocation table read, so with a changing
+         number of heaps the figures are wrong (dotnet/runtime#118826, fixed in .NET 11). What a call allocates is not affected. -->
+    <GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>
+    <!-- Benchmark methods have to be instance methods, and their state is released by BenchmarkDotNet's cleanup. -->
+    <NoWarn>$(NoWarn);CA1822;CA1001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Chordly\Chordly.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <!-- The profiler records this process's own allocation events and reads their call stacks. -->
+    <PackageReference Include="Microsoft.Diagnostics.NETCore.Client" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
+  </ItemGroup>
+
+</Project>

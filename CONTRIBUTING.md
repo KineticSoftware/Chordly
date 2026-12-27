@@ -14,6 +14,8 @@ dotnet format Chordly.slnx
 
 The build treats warnings as errors. Tests run the real tools against a fake Discord HTTP layer (`tests/Chordly.Tests/Support`), so a new tool or option needs a test there. They need no token or network. A few also run the built server as a child process (command-line flags, stdio, an HTTP server on a free port) with the start-up check skipped. Run `dotnet format Chordly.slnx --verify-no-changes` before you push; CI checks it.
 
+`benchmarks/` holds the benchmarks and the allocation profiler; see [its README](benchmarks/Chordly.Benchmarks/README.md) before and after a change to a path that runs on every call.
+
 ## How the code is laid out
 
 The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`, `Messages`, `Members`, `Roles`, `Server` and so on). A tool class and its argument records go there. What tools are built from (formatting, parsing, look-ups, services) goes in the folder for its subject outside `Tools/`, such as `Messages/` or `Channels/`. `Common/` holds the small things several folders use, `Configuration/` the settings, and `Hosting/` puts the application together. Tools use that code, never the other way round, and folders never depend on each other in a circle. Tests mirror the folders. PLAN.md describes the layout and the reasons for it.

@@ -99,6 +99,15 @@ internal static class ServiceCollectionExtensions
             .AddHostedService(sp => sp.GetRequiredService<BotNameService>());
     }
 
+    /// <summary>Registers the MCP server with its instructions and every tool; the caller adds the transport. The benchmarks use this too, so they measure the real wiring.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The server's configuration.</param>
+    /// <returns>The MCP server builder.</returns>
+    internal static IMcpServerBuilder AddChordlyMcpServer(this IServiceCollection services, IConfiguration configuration)
+        => services
+            .AddMcpServer(options => options.ServerInstructions = InstructionsFor(configuration))
+            .WithDiscordTools();
+
     /// <summary>Adds every tool, with the operator's tool filter and the per-call time limit. Tests use this too, so they run the real wiring.</summary>
     /// <param name="builder">The MCP server builder.</param>
     /// <returns>The same builder.</returns>

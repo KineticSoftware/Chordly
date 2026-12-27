@@ -56,6 +56,7 @@ chordly/
 ├─ .github/workflows/             # build.yml, test.yml, format.yml, container.yml
 ├─ docs/                          # REQUIREMENTS, FINDINGS, TOOLS, PERMISSIONS (generated)
 ├─ scripts/gen-permissions.cs     # regenerates docs/PERMISSIONS.md
+├─ benchmarks/Chordly.Benchmarks/  # time and allocations per call against canned Discord answers, and the allocation profiler
 ├─ src/Chordly/
 │  ├─ Program.cs                  # arguments → stdio or http host
 │  ├─ persona.md                  # the shipped writing voice (optional)
@@ -77,6 +78,7 @@ chordly/
 └─ tests/Chordly.Tests/        # xUnit v3; fake Discord handler, in-memory MCP client
    ├─ (same folders as src)       # one test class per class (the tools run against the fake Discord handler);
    │                              # Hosting/ProgramTests runs the built server as a child process
+   ├─ Benchmarks/                 # the report the benchmarks put on a pull request
    ├─ Protocol/                   # the MCP protocol end to end
    ├─ Repository/                 # docs and package metadata kept in step with the code
    └─ Support/                    # fake Discord handler, in-memory server, shared helpers

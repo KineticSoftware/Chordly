@@ -132,9 +132,8 @@ static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<s
     builder.Services.AddChordlyCore();
     builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Stdio, Console.Error);
     builder.Services
-        .AddMcpServer(options => options.ServerInstructions = ServiceCollectionExtensions.InstructionsFor(builder.Configuration))
-        .WithStdioServerTransport()
-        .WithDiscordTools();
+        .AddChordlyMcpServer(builder.Configuration)
+        .WithStdioServerTransport();
 
     using var host = builder.Build();
     return await VerifyAndRunAsync(host, launch, () => host.RunAsync());
@@ -168,9 +167,8 @@ static async Task<int> RunHttpAsync(string[] args, LaunchOptions launch, Func<st
     builder.Services.AddChordlyCore();
     builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Http, Console.Error);
     builder.Services
-        .AddMcpServer(options => options.ServerInstructions = ServiceCollectionExtensions.InstructionsFor(builder.Configuration))
-        .WithHttpTransport(options => options.Stateless = true)
-        .WithDiscordTools();
+        .AddChordlyMcpServer(builder.Configuration)
+        .WithHttpTransport(options => options.Stateless = true);
 
     await using var app = builder.Build();
 
