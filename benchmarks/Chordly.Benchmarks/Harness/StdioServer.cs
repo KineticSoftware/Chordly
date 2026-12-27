@@ -54,6 +54,7 @@ internal sealed class StdioServer : IAsyncDisposable
                 return length;
             }
 
+            ThrowIfEnded(read);
             length += read.Buffer.Length;
             output.AdvanceTo(read.Buffer.End);
         }
@@ -80,8 +81,17 @@ internal sealed class StdioServer : IAsyncDisposable
                 return Encoding.UTF8.GetString(answer.ToArray());
             }
 
+            ThrowIfEnded(read);
             answer.Write(read.Buffer.ToArray());
             output.AdvanceTo(read.Buffer.End);
+        }
+    }
+
+    private static void ThrowIfEnded(ReadResult read)
+    {
+        if (read.IsCompleted)
+        {
+            throw new InvalidOperationException("The server stopped before it answered.");
         }
     }
 

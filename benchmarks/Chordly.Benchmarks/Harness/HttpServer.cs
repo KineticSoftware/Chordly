@@ -11,7 +11,8 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 namespace Chordly.Benchmarks.Harness;
 
 /// <summary>
-/// The server on stateless HTTP, set up as Program.cs sets it up, listening on a loopback port. Requests go over one kept-alive
+/// The server on stateless HTTP, listening on a loopback port. The guard and the endpoint repeat what Program.cs does; the health
+/// check and the tools page are left out. Requests go over one kept-alive
 /// socket with bytes built in advance, so the client side allocates almost nothing.
 /// </summary>
 internal sealed class HttpServer : IAsyncDisposable
@@ -66,7 +67,7 @@ internal sealed class HttpServer : IAsyncDisposable
     /// <summary>Sends one request and reads its whole answer.</summary>
     /// <returns>The length of the answer in bytes, headers included.</returns>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
-    public async ValueTask<int> ExchangeAsync(byte[] request)
+    public async ValueTask<long> ExchangeAsync(byte[] request)
     {
         await _socket.SendAsync(request.AsMemory(), SocketFlags.None);
         var total = 0;
@@ -86,7 +87,7 @@ internal sealed class HttpServer : IAsyncDisposable
         }
     }
 
-    public async Task<string> AnswerAsync(byte[] request) => Encoding.UTF8.GetString(_buffer, 0, await ExchangeAsync(request));
+    public async Task<string> AnswerAsync(byte[] request) => Encoding.UTF8.GetString(_buffer, 0, (int)await ExchangeAsync(request));
 
     public async ValueTask DisposeAsync()
     {

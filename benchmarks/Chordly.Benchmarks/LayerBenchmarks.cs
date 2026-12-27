@@ -91,16 +91,12 @@ public class PerCallBenchmarks
     private readonly RestClient _rest = CannedDiscord.CreateClient();
     private readonly MessageSearch _search = MessageSearch.Parse(new MessageSearchArguments { SearchText = "green" });
     private Dictionary<string, JsonElement> _arguments = null!;
-    private SearchPage _page = null!;
 
     [GlobalSetup]
-    public async Task Setup()
-    {
-        _arguments = JsonElement.Parse("""{"channelId":"333333333333333333","content":"hello there, this is a message of moderate length","count":100}""")
+    public void Setup()
+        => _arguments = JsonElement.Parse("""{"channelId":"333333333333333333","content":"hello there, this is a message of moderate length","count":100}""")
             .EnumerateObject()
             .ToDictionary(p => p.Name, p => p.Value);
-        _page = await _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), Fixtures.SearchHits, CancellationToken.None);
-    }
 
     [Benchmark]
     public string LogArguments() => ToolCallLog.FormatArguments(_arguments);
@@ -108,6 +104,8 @@ public class PerCallBenchmarks
     [Benchmark]
     public Task SearchFetch() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), Fixtures.SearchHits, CancellationToken.None);
 
+    /// <summary>With the fetch, because the JSON becomes objects when it is first read: formatting one page again and again would not show that.</summary>
     [Benchmark]
-    public string SearchFormat() => MessageListText.Found(_page, "green", 0);
+    public async Task<string> SearchFetchAndFormat()
+        => MessageListText.Found(await _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), Fixtures.SearchHits, CancellationToken.None), "green", 0);
 }

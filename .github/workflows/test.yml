@@ -72,20 +72,23 @@ jobs:
   allocations:
     name: Allocations
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # On a pull request this is a merge of it into the base branch, and its first parent is that base.
+          fetch-depth: 2
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      # A base branch that cannot be measured leaves the table without a comparison; it does not stop this build's figures.
+      # The base is the commit the pull request was merged with here, not the one the event names, which can be older: other
+      # changes merged since would show as this one's. A base that cannot be measured leaves the table without a comparison; it
+      # does not stop this build's figures.
       - name: Measure the base branch
         if: ${{ github.event_name == 'pull_request' }}
         continue-on-error: true
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          git worktree add "$RUNNER_TEMP/base" "HEAD^1"
           cd "$RUNNER_TEMP/base"
           if [ -d benchmarks/Chordly.Benchmarks ]; then
             dotnet run --configuration Release --project benchmarks/Chordly.Benchmarks -- allocations --json "$RUNNER_TEMP/base.json"
@@ -126,16 +129,17 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           marker='<!-- chordly-report -->'
+          section() {
+            if [ -f "parts/$1" ]; then cat "parts/$1"; else echo "**$2:** no figures. See the run."; fi
+            echo
+          }
           {
             echo "$marker"
             echo '## Test report'
             echo
-            for part in parts/tests-ubuntu-latest.md parts/tests-windows-latest.md parts/allocations.md; do
-              if [ -f "$part" ]; then
-                cat "$part"
-                echo
-              fi
-            done
+            section tests-ubuntu-latest.md "Unit tests, ubuntu-latest"
+            section tests-windows-latest.md "Unit tests, windows-latest"
+            section allocations.md "Allocations"
             echo "For commit $COMMIT. [The run]($RUN_URL)."
           } > comment.md
           # tail, not head: head would close the pipe before gh has finished.

@@ -3,14 +3,20 @@ using System.Text.Json;
 namespace Chordly.Benchmarks.Profiling;
 
 /// <summary>
-/// The command behind the table CI puts on a pull request: bytes a call for every scenario, beside another build's when given. No sampling and no timings, which a shared runner cannot measure well.
+/// The command behind the table CI puts on a pull request: bytes a call for every scenario, beside another build's when given. No
+/// sampling and no timings, which a shared runner cannot measure well.
 /// </summary>
 internal static class AllocationTable
 {
     public static async Task RunAsync(string[] args)
     {
+        if (args.Length % 2 != 0)
+        {
+            throw new ArgumentException($"{args[^1]} has no value, or is not an option. The options are --json, --baseline and --markdown, each with a file.");
+        }
+
         string? json = null, baseline = null, markdown = null;
-        for (var i = 0; i + 1 < args.Length; i += 2)
+        for (var i = 0; i < args.Length; i += 2)
         {
             switch (args[i])
             {

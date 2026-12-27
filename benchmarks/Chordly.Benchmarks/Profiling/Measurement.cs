@@ -12,7 +12,7 @@ internal static class Measurement
 
     private static readonly string[] HttpScenarios = [Scenarios.Ping, "list_roles_50", "read_messages_100"];
 
-    /// <summary>Starts a server for each scenario whose name holds one of the filters, checks it answers, and hands over its call.</summary>
+    /// <summary>Starts a server for each scenario whose name holds one of the filters and hands over its call. The answer is checked before and after.</summary>
     public static async Task ForEachAsync(string[] filters, Func<string, Func<ValueTask<long>>, long, Task> measure)
     {
         var names = Scenarios.Names.Concat(HttpScenarios.Select(n => Http + n))
@@ -25,7 +25,8 @@ internal static class Measurement
                 await using var server = await HttpServer.StartAsync();
                 var request = server.Request(name[Http.Length..]);
                 Answers.Checked(name, await server.AnswerAsync(request));
-                await WarmAsync(name, async () => await server.ExchangeAsync(request), measure);
+                await WarmAsync(name, () => server.ExchangeAsync(request), measure);
+                Answers.Checked(name, await server.AnswerAsync(request));
             }
             else
             {
@@ -33,6 +34,7 @@ internal static class Measurement
                 var request = Scenarios.Line(name);
                 Answers.Checked(name, await server.AnswerAsync(request));
                 await WarmAsync(name, () => server.ExchangeAsync(request), measure);
+                Answers.Checked(name, await server.AnswerAsync(request));
             }
         }
     }

@@ -4,8 +4,12 @@
 // Usage: dotnet scripts/test-report.cs <system name> <results.trx> [<Summary.json from reportgenerator>]
 // The coverage minimum comes from the MIN_LINE_COVERAGE environment variable.
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+
+// Windows would otherwise write names outside its code page as question marks.
+Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
 if (args.Length < 2)
 {
@@ -49,7 +53,7 @@ if (args.Length > 2 && File.Exists(args[2]))
 
 if (failed.Count > 0)
 {
-    // A fence longer than any in a test name, so a name cannot end it.
+    // Each name is put on one line and starts with its class, so none can end the fence.
     Console.WriteLine("\nFailed:\n\n~~~~text");
     foreach (var name in failed.Take(MostFailuresNamed))
     {

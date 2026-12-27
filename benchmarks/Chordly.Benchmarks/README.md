@@ -1,6 +1,6 @@
 # Benchmarks and allocation profiling
 
-Both run the real tools, filters and logging against canned Discord answers (`Harness/`). No token or network is needed. The server is registered by the same code `Program.cs` uses, so a change there is measured too. Left out: real HTTP to Discord, TLS, rate limits, and the gateway connection behind the bot's status. A `Discord__` setting in the environment stops the run, since it would change the figures.
+Both run the real tools, filters and logging against canned Discord answers (`Harness/`). No token or network is needed. The services, tools and filters are registered by the methods `Program.cs` uses, so a change there is measured too. The HTTP guard and endpoint are set up again in `Harness/HttpServer.cs`; keep that in step with `Program.cs`. Left out: real HTTP to Discord, TLS, rate limits, and the gateway connection behind the bot's status. A `Discord__` setting in the environment stops the run, since it would change the figures.
 
 The benchmarks use server GC, as the server does, with a fixed number of heaps. With a changing number, which is the default, .NET 10 miscounts allocated bytes ([dotnet/runtime#118826](https://github.com/dotnet/runtime/issues/118826)) and BenchmarkDotNet's Allocated column is wrong.
 

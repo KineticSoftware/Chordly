@@ -61,5 +61,5 @@ public class HttpToolCallBenchmarks
     public async Task Cleanup() => await _server.DisposeAsync();
 
     [Benchmark]
-    public ValueTask<int> Call() => _server.ExchangeAsync(_request);
+    public ValueTask<long> Call() => _server.ExchangeAsync(_request);
 }
