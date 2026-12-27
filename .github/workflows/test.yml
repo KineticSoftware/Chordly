@@ -24,6 +24,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Hand-written code (generated code is left out of the report). Raise it when coverage rises; never lower it to get a build through.
+      MIN_LINE_COVERAGE: "97"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -33,7 +36,7 @@ jobs:
         env:
           # The whole suite runs here, so the end-of-run check that every covered API operation was really requested can run too (R-095).
           API_ROUTE_CHECK: "1"
-        run: dotnet test --solution Chordly.slnx --configuration Release --coverage --coverage-output-format cobertura --coverage-settings "${{ github.workspace }}/tests/coverage.settings.xml" --report-gh --results-directory "${{ runner.temp }}/test-results"
+        run: dotnet test --solution Chordly.slnx --configuration Release --coverage --coverage-output-format cobertura --coverage-settings "${{ github.workspace }}/tests/coverage.settings.xml" --report-gh --report-xunit-trx --report-xunit-trx-filename unit.trx --results-directory "${{ runner.temp }}/test-results"
       - name: Build the coverage report
         if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         shell: bash
@@ -45,9 +48,6 @@ jobs:
       - name: Check the coverage minimum
         if: ${{ success() && matrix.os == 'ubuntu-latest' }}
         shell: bash
-        env:
-          # Hand-written code (generated code is left out of the report). Raise it when coverage rises; never lower it to get a build through.
-          MIN_LINE_COVERAGE: "95"
         run: |
           dotnet scripts/check-coverage.cs "${{ runner.temp }}/coverage-report/Summary.json"
       - name: Upload the coverage report (open index.html)
@@ -56,3 +56,92 @@ jobs:
         with:
           name: coverage-report
           path: ${{ runner.temp }}/coverage-report
+      - name: Write this system's part of the pull request report
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          mkdir -p "${{ runner.temp }}/report-part"
+          dotnet scripts/test-report.cs "${{ matrix.os }}" "${{ runner.temp }}/test-results/unit.trx" "${{ runner.temp }}/coverage-report/Summary.json" > "${{ runner.temp }}/report-part/tests-${{ matrix.os }}.md"
+      - name: Keep the part for the report job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-part-tests-${{ matrix.os }}
+          path: ${{ runner.temp }}/report-part
+
+  allocations:
+    name: Allocations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # A base branch that cannot be measured leaves the table without a comparison; it does not stop this build's figures.
+      - name: Measure the base branch
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          cd "$RUNNER_TEMP/base"
+          if [ -d benchmarks/Chordly.Benchmarks ]; then
+            dotnet run --configuration Release --project benchmarks/Chordly.Benchmarks -- allocations --json "$RUNNER_TEMP/base.json"
+          fi
+      - name: Measure this build
+        run: |
+          mkdir -p "$RUNNER_TEMP/report-part"
+          dotnet run --configuration Release --project benchmarks/Chordly.Benchmarks -- allocations --baseline "$RUNNER_TEMP/base.json" --markdown "$RUNNER_TEMP/report-part/allocations.md"
+          cat "$RUNNER_TEMP/report-part/allocations.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the part for the report job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-part-allocations
+          path: ${{ runner.temp }}/report-part
+
+  # One comment on the pull request, updated on each push. This is the only job with a token that can write, so it checks out
+  # no code: it posts the text the other jobs wrote. A pull request from a fork gets a read-only token whatever is asked for
+  # here, so its figures are on the run page only.
+  report:
+    name: Pull request report
+    needs: [unit-tests, allocations]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-part-*
+          path: parts
+          merge-multiple: true
+      - name: Post or update the comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- chordly-report -->'
+          {
+            echo "$marker"
+            echo '## Test report'
+            echo
+            for part in parts/tests-ubuntu-latest.md parts/tests-windows-latest.md parts/allocations.md; do
+              if [ -f "$part" ]; then
+                cat "$part"
+                echo
+              fi
+            done
+            echo "For commit $COMMIT. [The run]($RUN_URL)."
+          } > comment.md
+          # tail, not head: head would close the pipe before gh has finished.
+          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)"
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi
