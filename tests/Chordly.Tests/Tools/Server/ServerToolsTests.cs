@@ -52,7 +52,7 @@ public class ServerToolsTests
     }
 
     // Counted from what Discord sends, whatever the server does with it. Types: 0 text, 2 voice, 4 category, 5 announcement,
-    // 10 to 12 threads, 13 stage, 14 directory, 15 forum, 16 media, 99 one that does not exist yet.
+    // 10 to 12 threads, 13 stage, 14 directory, 15 forum, 16 media, 21 application, 99 one that does not exist yet.
     [Theory]
     [InlineData(0, 1, 0, 0)]
     [InlineData(2, 0, 1, 0)]
@@ -65,6 +65,7 @@ public class ServerToolsTests
     [InlineData(14, 0, 0, 0)]
     [InlineData(15, 0, 0, 0)]
     [InlineData(16, 0, 0, 0)]
+    [InlineData(21, 1, 0, 0)]
     [InlineData(99, 0, 0, 0)]
     public async Task Only_plain_text_voice_and_category_channels_are_counted(int type, int text, int voice, int categories)
     {

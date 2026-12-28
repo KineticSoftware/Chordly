@@ -6,9 +6,9 @@ using NetCord.Rest;
 namespace Chordly.Common;
 
 /// <summary>
-/// Raw JSON requests for the few cases NetCord's typed options cannot express: setting a field to an explicit
-/// <c>null</c> (for example removing a channel from its category, ending a timeout, or clearing a nickname).
-/// Everything else uses the typed client.
+/// Raw JSON requests, for two cases. One is what NetCord's typed options cannot express: setting a field to an explicit
+/// <c>null</c> (for example removing a channel from its category, ending a timeout, or clearing a nickname). The other is
+/// long answers that would cost too much memory as objects. Everything else uses the typed client.
 /// </summary>
 internal static class RawRest
 {

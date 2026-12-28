@@ -8,7 +8,7 @@ namespace Chordly.Server;
 /// <summary>
 /// How many channels of the main types a server has. Announcement, stage, forum and media channels are in none of the three.
 /// </summary>
-/// <param name="Text">Plain text channels.</param>
+/// <param name="Text">Plain text channels, application channels included.</param>
 /// <param name="Voice">Voice channels.</param>
 /// <param name="Categories">Categories.</param>
 internal readonly record struct ChannelCounts(int Text, int Voice, int Categories)
@@ -37,6 +37,7 @@ internal readonly record struct ChannelCounts(int Text, int Voice, int Categorie
             switch ((ChannelType)channel.GetProperty("type"u8).GetInt32())
             {
                 case ChannelType.TextGuildChannel:
+                case ChannelType.ApplicationGuildChannel: // NetCord makes it a kind of text channel, and list_channels shows it as one.
                     text++;
                     break;
                 case ChannelType.VoiceGuildChannel:
