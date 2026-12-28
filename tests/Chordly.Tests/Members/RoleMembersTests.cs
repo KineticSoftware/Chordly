@@ -1,8 +1,7 @@
+using System.Net;
 using Chordly.Members;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
-using NetCord;
-using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Members;
@@ -14,14 +13,12 @@ public class RoleMembersTests
 
     private const ulong UserId = 222222222222222222;
 
-    private static async Task<GuildUser> MemberAsync()
-        => await new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/members/{UserId}", FakeDiscordHandler.MemberJson(UserId, "dana")).CreateClient()
-            .GetGuildUserAsync(GuildId, UserId, cancellationToken: TestContext.Current.CancellationToken);
+    private static MemberSummary Member { get; } = new(new(UserId), "dana", null, null, IsBot: false);
 
     [Fact]
-    public async Task A_list_cut_at_the_limit_continues_after_the_last_holder_shown()
+    public void A_list_cut_at_the_limit_continues_after_the_last_holder_shown()
     {
-        var text = RoleMembers.Describe([await MemberAsync()], "Mods (ID: 1)", total: 3, after: null, scanned: 2, last: null);
+        var text = RoleMembers.Describe([Member], "Mods (ID: 1)", total: 3, after: null, scanned: 2, last: null);
 
         Assert.StartsWith("Retrieved 1 members with the role Mods (ID: 1):\n- dana", text, StringComparison.Ordinal);
         Assert.EndsWith($"\n3 members have this role in total.\nThere are more: call again with after={UserId}.", text, StringComparison.Ordinal);
@@ -46,5 +43,73 @@ public class RoleMembersTests
         var error = await Assert.ThrowsAsync<McpException>(() => RoleMembers.ListAsync(discord.CreateClient(), new(GuildId), new(Role), 10, null, TestContext.Current.CancellationToken));
 
         Assert.Equal($"Role {Role} was not found in server {GuildId}.", error.Message);
+    }
+
+    /// <summary>A server where each request for members gets the next of these pages.</summary>
+    private static FakeDiscordHandler Server(int total, params string[] pages)
+    {
+        var next = 0;
+        return new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(Role, "Mods")}]")
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/roles/member-counts", $$"""{"{{Role}}":{{total}}}""")
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/members", _ => (HttpStatusCode.OK, pages[next++]));
+    }
+
+    /// <summary>A page of members with IDs from <paramref name="first"/> on, of whom those in <paramref name="holders"/> have the role.</summary>
+    private static string Page(ulong first, int count, params ulong[] holders)
+        => $"[{string.Join(',', Enumerable.Range(0, count).Select(i => first + (ulong)i).Select(id => FakeDiscordHandler.MemberJson(id, $"user{id}", roles: holders.Contains(id) ? $"\"9\",\"{Role}\"" : "\"9\"")))}]";
+
+    private static async Task<(string Text, string[] Pages)> ScanAsync(FakeDiscordHandler discord, int limit, ulong? after = null)
+    {
+        var text = await RoleMembers.ListAsync(discord.CreateClient(), new(GuildId), new(Role), limit, after is { } id ? new(id) : null, TestContext.Current.CancellationToken);
+        return (text, [.. discord.Requests.Select(r => r.PathAndQuery).Where(p => p.Contains("/members", StringComparison.Ordinal)).Select(p => p[p.IndexOf('?')..])]);
+    }
+
+    [Fact]
+    public async Task A_scan_asks_for_the_next_page_after_the_last_member_and_ends_at_a_page_that_is_not_full()
+    {
+        var (text, pages) = await ScanAsync(Server(total: 3, Page(1, 1000, 1000), Page(1001, 2, 1001)), limit: 10);
+
+        Assert.Equal(["?limit=1000", "?limit=1000&after=1000"], pages);
+        Assert.StartsWith($"Retrieved 2 members with the role Mods (ID: {Role}):\n- user1000 (ID: 1000)", text, StringComparison.Ordinal);
+        Assert.EndsWith("- user1001 (ID: 1001) global name: none, nickname: none\n3 members have this role in total.", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("")]
+    public async Task An_empty_page_after_a_full_one_ends_the_scan(string empty)
+    {
+        var (text, pages) = await ScanAsync(Server(total: 3, Page(1, 1000), empty), limit: 10);
+
+        Assert.Equal(2, pages.Length);
+        Assert.Equal($"None of the 1000 members scanned have the role Mods (ID: {Role}).\n3 members have this role in total.", text);
+    }
+
+    [Fact]
+    public async Task A_scan_from_the_start_ends_once_every_holder_is_found()
+    {
+        var (text, pages) = await ScanAsync(Server(total: 2, Page(1, 1000, 3, 4)), limit: 10);
+
+        Assert.Single(pages);
+        Assert.StartsWith("Retrieved 2 members", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_scan_from_a_cursor_does_not_end_at_the_total_because_earlier_holders_are_not_seen()
+    {
+        var (text, pages) = await ScanAsync(Server(total: 1, Page(501, 1000, 600), Page(1501, 1)), limit: 10, after: 500);
+
+        Assert.Equal(["?limit=1000&after=500", "?limit=1000&after=1500"], pages);
+        Assert.StartsWith("Retrieved 1 members", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_holder_past_the_limit_on_a_later_page_ends_the_scan()
+    {
+        var (text, pages) = await ScanAsync(Server(total: 5, Page(1, 1000, 7), Page(1001, 1000, 1002)), limit: 1);
+
+        Assert.Equal(2, pages.Length);
+        Assert.EndsWith("There are more: call again with after=7.", text, StringComparison.Ordinal);
     }
 }

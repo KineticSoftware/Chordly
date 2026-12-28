@@ -51,10 +51,14 @@ internal static class RawRest
     /// <param name="route">The route, with its IDs as format arguments so NetCord can tell the rate-limit bucket.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
+    /// <param name="resource">
+    /// The server or channel the route is about, or null. Give it for a route NetCord has a method for, so both share one rate limit.
+    /// </param>
     /// <returns>Discord's answer, for the caller to dispose, or null when it has no body.</returns>
-    public static async Task<PooledJson?> GetPooledAsync(RestClient rest, FormattableString route, CancellationToken cancellationToken, string? query = null)
+    public static async Task<PooledJson?> GetPooledAsync(
+        RestClient rest, FormattableString route, CancellationToken cancellationToken, string? query = null, TopLevelResourceInfo? resource = null)
     {
-        await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, cancellationToken: cancellationToken);
+        await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, resource, cancellationToken: cancellationToken);
         return await PooledJson.ReadAsync(response, cancellationToken);
     }
 

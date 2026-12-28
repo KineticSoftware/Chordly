@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
@@ -41,4 +42,16 @@ internal static class JsonElements
         text = buffer[..reader.CopyString(buffer)];
         return true;
     }
+
+    /// <summary>A JSON string's text as a string of its own.</summary>
+    /// <param name="element">The string, or a missing field or <c>null</c>.</param>
+    /// <returns>The text, or null when there is no value.</returns>
+    public static string? TextOrNull(this JsonElement element) => element.HasValue() ? element.GetString() : null;
+
+    /// <summary>Reads a Discord ID, which is a number sent as a string, without making the string.</summary>
+    /// <param name="element">The ID.</param>
+    /// <returns>The number.</returns>
+    /// <exception cref="FormatException">The element is not an ID.</exception>
+    public static ulong GetId(this JsonElement element)
+        => ulong.Parse(JsonMarshal.GetRawUtf8Value(element).Trim((byte)'"'), NumberStyles.None, CultureInfo.InvariantCulture);
 }

@@ -1,7 +1,8 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using ModelContextProtocol;
-using NetCord;
 using NetCord.Rest;
 
 namespace Chordly.Members;
@@ -28,52 +29,57 @@ internal static class RoleMembers
     public static async Task<string> ListAsync(RestClient rest, GuildId guild, RoleId role, int limit, UserId? after, CancellationToken cancellationToken)
     {
         var name = await NameAsync(rest, guild, role, cancellationToken);
-        var counts = await RawRest.GetAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken);
-        var total = counts?[role.ToString(CultureInfo.InvariantCulture)]?.GetValue<int>() ?? 0;
+        var total = await TotalAsync(rest, guild, role, cancellationToken);
         var label = $"{name} (ID: {role})";
         if (total == 0)
         {
             return $"No members have the role {label}.";
         }
 
-        var found = new List<GuildUser>(Math.Min(limit, total));
+        var found = new List<MemberSummary>(Math.Min(limit, total));
         var scanned = 0;
         var last = after ?? default;
-        var more = false;
-        var pages = MemberLookup.Members(rest, guild, after, MemberLookup.MaxMembers);
-        await foreach (var member in pages.WithCancellation(cancellationToken))
+        var from = after;
+        while (true)
         {
-            scanned++;
-            last = new UserId(member.Id);
-            if (scanned % MemberLookup.MaxMembers == 0 && CallProgress.WantsReport(cancellationToken))
+            // Read in place: a page is about 600 KB, and only the few members with the role are wanted from it.
+            using var page = await PageAsync(rest, guild, from, cancellationToken);
+            var count = page?.Root.GetArrayLength() ?? 0;
+            for (var members = page?.Root.EnumerateArray() ?? default; members.MoveNext();)
             {
-                await CallProgress.ReportAsync(scanned, MaxScan, $"Scanned {scanned} members, {found.Count} have the role so far", cancellationToken);
-            }
-
-            if (member.RoleIds.Contains(role.Value))
-            {
-                if (found.Count == limit)
+                var member = members.Current;
+                scanned++;
+                last = new UserId(member.GetProperty("user"u8).GetProperty("id"u8).GetId());
+                if (scanned % MemberLookup.MaxMembers == 0 && CallProgress.WantsReport(cancellationToken))
                 {
-                    more = true;
-                    break;
+                    await CallProgress.ReportAsync(scanned, MaxScan, $"Scanned {scanned} members, {found.Count} have the role so far", cancellationToken);
                 }
 
-                found.Add(member);
-
-                // Scanning from the start, so every holder has been seen once as many were found as the role has.
-                if (after is null && found.Count == total && found.Count <= limit)
+                if (HasRole(member, role))
                 {
-                    break;
+                    if (found.Count == limit)
+                    {
+                        return Describe(found, label, total, after, scanned, last: null);
+                    }
+
+                    found.Add(MemberSummary.Read(member));
+
+                    // Scanning from the start, so every holder has been seen once as many were found as the role has.
+                    if (after is null && found.Count == total)
+                    {
+                        return Describe(found, label, total, after, scanned, last);
+                    }
                 }
             }
 
-            if (scanned >= MaxScan)
+            // A page that is not full is the end of the member list.
+            if (scanned >= MaxScan || count < MemberLookup.MaxMembers)
             {
-                break;
+                return Describe(found, label, total, after, scanned, last);
             }
+
+            from = last;
         }
-
-        return Describe(found, label, total, after, scanned, more ? null : last);
     }
 
     /// <summary>The text for what a scan found.</summary>
@@ -87,7 +93,7 @@ internal static class RoleMembers
     /// continues after the last holder shown.
     /// </param>
     /// <returns>The text.</returns>
-    internal static string Describe(IReadOnlyList<GuildUser> found, string label, int total, UserId? after, int scanned, UserId? last)
+    internal static string Describe(IReadOnlyList<MemberSummary> found, string label, int total, UserId? after, int scanned, UserId? last)
     {
         var sb = StringBuilders.Rent();
         if (found.Count == 0)
@@ -118,6 +124,50 @@ internal static class RoleMembers
         return StringBuilders.ToStringAndReturn(sb);
     }
 
+    /// <summary>One page of the member list, in order of ID.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="after">Only members with an ID after this one, or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Discord's answer, for the caller to dispose.</returns>
+    private static Task<PooledJson?> PageAsync(RestClient rest, GuildId guild, UserId? after, CancellationToken cancellationToken)
+        => RawRest.GetPooledAsync(
+            rest,
+            $"/guilds/{guild}/members",
+            cancellationToken,
+            after is { } id ? $"?limit={MemberLookup.MaxMembers}&after={id}" : $"?limit={MemberLookup.MaxMembers}",
+            new TopLevelResourceInfo(guild.Value));
+
+    /// <summary>Whether a member has a role.</summary>
+    /// <param name="member">The member as Discord sent it.</param>
+    /// <param name="role">ID of the role.</param>
+    /// <returns>True when the member has it.</returns>
+    private static bool HasRole(JsonElement member, RoleId role)
+    {
+        foreach (var id in member.GetProperty("roles"u8).EnumerateArray())
+        {
+            if (id.GetId() == role.Value)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>How many members have a role, as Discord counts them.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="role">ID of the role.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The number, 0 when Discord does not list the role.</returns>
+    private static async Task<int> TotalAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
+    {
+        using var counts = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken);
+        var count = counts?.Root.Field(Encoding.UTF8.GetBytes(role.ToString(CultureInfo.InvariantCulture))) ?? default;
+        return count.HasValue() ? count.GetInt32() : 0;
+    }
+
     /// <summary>The name of one of the server's roles.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="guild">ID of the server.</param>
@@ -126,12 +176,12 @@ internal static class RoleMembers
     /// <returns>The name.</returns>
     private static async Task<string> NameAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
     {
-        var roles = await rest.GetGuildRolesAsync(guild.Value, cancellationToken: cancellationToken);
-        for (var i = 0; i < roles.Count; i++)
+        using var roles = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles", cancellationToken, resource: new TopLevelResourceInfo(guild.Value));
+        for (var each = roles?.Root.EnumerateArray() ?? default; each.MoveNext();)
         {
-            if (roles[i].Id == role.Value)
+            if (each.Current.GetProperty("id"u8).GetId() == role.Value)
             {
-                return roles[i].Name;
+                return each.Current.GetProperty("name"u8).GetString()!;
             }
         }
 
