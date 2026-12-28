@@ -4,7 +4,7 @@ using NetCord.Rest;
 
 namespace Chordly.Messages;
 
-/// <summary>The answers of the reads and searches that pick messages out: replies, pins and matches.</summary>
+/// <summary>The answers of the reads and searches that pick messages out: replies, pins and the hits of a server-wide search.</summary>
 internal static class MessageListText
 {
     /// <summary>How many messages after one are checked for replies to it.</summary>
@@ -54,32 +54,6 @@ internal static class MessageListText
         var sb = StringBuilders.Rent();
         sb.Append(CultureInfo.InvariantCulture, $"**{pins.Count} pinned messages:** \n");
         MessageFormatter.AppendAll(sb, messages);
-        return StringBuilders.ToStringAndReturn(sb);
-    }
-
-    /// <summary>The messages of a channel scan that contain the text, ignoring case.</summary>
-    /// <param name="scanned">The messages scanned.</param>
-    /// <param name="searchText">The text looked for.</param>
-    /// <returns>The text.</returns>
-    public static string Matches(List<RestMessage> scanned, string searchText)
-    {
-        List<RestMessage> matches = [];
-        foreach (var candidate in scanned)
-        {
-            if (candidate.Content.Contains(searchText, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add(candidate);
-            }
-        }
-
-        if (matches.Count == 0)
-        {
-            return $"No messages containing '{searchText}' in the {scanned.Count.ToString(CultureInfo.InvariantCulture)} most recent messages.";
-        }
-
-        var sb = StringBuilders.Rent();
-        sb.Append(CultureInfo.InvariantCulture, $"**Found {matches.Count} matching messages (scanned {scanned.Count}):** \n");
-        MessageFormatter.AppendAll(sb, matches);
         return StringBuilders.ToStringAndReturn(sb);
     }
 

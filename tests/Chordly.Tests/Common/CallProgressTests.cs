@@ -44,16 +44,18 @@ public class CallProgressTests
         });
     }
 
-    [Fact]
-    public async Task A_message_scan_reports_progress_to_a_client_that_asked_for_it()
+    [Theory]
+    [InlineData("search_messages", "searchText", "zzz", 500)]
+    [InlineData("read_messages", "repliesToMessageId", "5", MessageListText.ReplyScanDepth)]
+    public async Task A_message_scan_reports_progress_to_a_client_that_asked_for_it(string tool, string argument, string value, int total)
     {
         var discord = SlowSecondPage();
         await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
         var progress = new Collector();
 
         var result = await server.Client.CallToolAsync(
-            "search_messages",
-            new Dictionary<string, object?> { ["searchText"] = "zzz", ["channelId"] = ChannelId.ToString(), ["limit"] = 200 },
+            tool,
+            new Dictionary<string, object?> { [argument] = value, ["channelId"] = ChannelId.ToString() },
             progress,
             cancellationToken: TestContext.Current.CancellationToken);
 
@@ -61,7 +63,7 @@ public class CallProgressTests
         Assert.NotEmpty(progress.Values);
         var first = progress.Values[0];
         Assert.Equal(100, first.Progress);
-        Assert.Equal(200, first.Total);
+        Assert.Equal(total, first.Total);
         Assert.Equal("Read 100 messages", first.Message);
     }
 
@@ -121,7 +123,7 @@ public class CallProgressTests
     }
 
     [Fact]
-    public async Task A_cancelled_call_stops_a_message_scan_before_it_asks_discord_for_more()
+    public async Task A_cancelled_call_stops_a_channel_search_before_it_asks_discord_for_more()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", Page(1));
         var rest = discord.CreateClient();
@@ -129,13 +131,15 @@ public class CallProgressTests
         await cancelled.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => MessageReader.ScanRecentAsync(rest, new(ChannelId), 500, "test", cancelled.Token));
+            () => ChannelSearch.RunAsync(rest, new(ChannelId), "zzz", 500, cancelled.Token));
 
         Assert.True(discord.Requests.Count <= 1);
     }
 
-    [Fact]
-    public async Task Cancelling_between_pages_ends_the_scan_without_reading_the_rest()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelling_between_pages_ends_a_scan_without_reading_the_rest(bool search)
     {
         using var cancel = new CancellationTokenSource();
         var pages = 0;
@@ -151,7 +155,9 @@ public class CallProgressTests
         });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => MessageReader.ScanRecentAsync(discord.CreateClient(), new(ChannelId), 1000, "test", cancel.Token));
+            async () => _ = search
+                ? await ChannelSearch.RunAsync(discord.CreateClient(), new(ChannelId), "zzz", 1000, cancel.Token)
+                : (object)await MessageReader.ScanAfterAsync(discord.CreateClient(), new(ChannelId), new(5), 1000, "test", cancel.Token));
 
         Assert.True(pages <= 3, $"the scan went on to page {pages}");
     }

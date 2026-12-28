@@ -23,6 +23,18 @@ public class StringBuilderPoolTests
     }
 
     [Fact]
+    public void A_first_line_known_only_at_the_end_costs_no_second_buffer()
+    {
+        var letters = new string('x', 40_000);
+        var text = string.Empty;
+
+        var bytes = AllocationMeter.PerCall(() => text = _pool.ToStringAndReturn(_pool.Rent().Append(letters), "40000 letters: "));
+
+        Assert.Equal("40000 letters: " + letters, text);
+        Assert.True(bytes <= (text.Length * sizeof(char)) + 64, $"a text of {text.Length} characters allocated {bytes} bytes per call");
+    }
+
+    [Fact]
     public void A_builder_returned_on_a_thread_that_has_ended_is_used_by_another()
     {
         StringBuilder? first = null;

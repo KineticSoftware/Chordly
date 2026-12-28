@@ -17,7 +17,7 @@ internal sealed class StringBuilderPool(int maxKept, int maxCapacity)
     private readonly StringBuilder?[] _kept = new StringBuilder?[maxKept];
 
     /// <summary>Takes a kept builder (emptied) or makes a new one.</summary>
-    /// <returns>An empty builder that nothing else uses until it is given back with <see cref="ToStringAndReturn"/>.</returns>
+    /// <returns>An empty builder that nothing else uses until it is given back with <see cref="ToStringAndReturn(StringBuilder)"/>.</returns>
     public StringBuilder Rent()
     {
         for (var i = 0; i < _kept.Length; i++)
@@ -41,9 +41,33 @@ internal sealed class StringBuilderPool(int maxKept, int maxCapacity)
     public string ToStringAndReturn(StringBuilder sb)
     {
         var text = sb.ToString();
+        Return(sb);
+        return text;
+    }
+
+    /// <summary>Like <see cref="ToStringAndReturn(StringBuilder)"/>, for a text whose first line is known only at the end.</summary>
+    /// <remarks>Inserting that line would split the builder, and joining the pieces costs its next use a whole new buffer.</remarks>
+    /// <param name="sb">The builder from <see cref="Rent"/>.</param>
+    /// <param name="before">What comes before the builder's text.</param>
+    /// <returns>Both as one text.</returns>
+    public string ToStringAndReturn(StringBuilder sb, string before)
+    {
+        var text = string.Create(before.Length + sb.Length, (Before: before, After: sb), static (span, parts) =>
+        {
+            parts.Before.CopyTo(span);
+            parts.After.CopyTo(0, span[parts.Before.Length..], parts.After.Length);
+        });
+        Return(sb);
+        return text;
+    }
+
+    /// <summary>Keeps a builder for the next use, unless it grew too large or enough are kept.</summary>
+    /// <param name="sb">The builder.</param>
+    private void Return(StringBuilder sb)
+    {
         if (sb.Capacity > maxCapacity)
         {
-            return text;
+            return;
         }
 
         for (var i = 0; i < _kept.Length; i++)
@@ -53,7 +77,5 @@ internal sealed class StringBuilderPool(int maxKept, int maxCapacity)
                 break;
             }
         }
-
-        return text;
     }
 }

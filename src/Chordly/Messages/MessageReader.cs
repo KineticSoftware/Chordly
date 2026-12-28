@@ -67,18 +67,6 @@ internal static class MessageReader
         return StringBuilders.ToStringAndReturn(sb);
     }
 
-    /// <summary>Scans the newest <paramref name="maxMessages"/> messages, newest first.</summary>
-    /// <param name="rest">The Discord REST client.</param>
-    /// <param name="channelId">ID of the channel.</param>
-    /// <param name="maxMessages">How many messages to scan at most.</param>
-    /// <param name="tool">The calling tool's method name, for error hints.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The messages, newest first.</returns>
-    public static async Task<List<RestMessage>> ScanRecentAsync(RestClient rest, ChannelId channelId, int maxMessages, string tool, CancellationToken cancellationToken)
-        => await DiscordErrors.RunAsync(
-            async () => await CollectAsync(rest.GetMessagesAsync(channelId.Value, new PaginationProperties<ulong> { BatchSize = PageSize }), maxMessages, cancellationToken),
-            tool);
-
     /// <summary>Scans up to <paramref name="maxMessages"/> messages posted after <paramref name="afterId"/>, oldest first.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="channelId">ID of the channel.</param>

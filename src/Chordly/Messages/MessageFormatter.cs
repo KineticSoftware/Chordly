@@ -76,12 +76,13 @@ internal static class MessageFormatter
     }
 
     /// <summary>
-    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The server-wide search is a raw request, so its
-    /// hits are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
+    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The searches read their messages in place, so
+    /// these are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
     /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="message">The message as Discord sent it.</param>
-    public static void AppendJson(StringBuilder sb, JsonElement message)
+    /// <param name="sentAt">The time to show, or null for the one in the message's own <c>timestamp</c> field.</param>
+    public static void AppendJson(StringBuilder sb, JsonElement message, DateTimeOffset? sentAt = null)
     {
         // Every text below is written here and used before the next one replaces it.
         var buffer = ArrayPool<char>.Shared.Rent(message.MaxTextLength());
@@ -91,7 +92,7 @@ internal static class MessageFormatter
             sb.Append("- (ID: ").Append(TextOr(message.Field("id"u8), buffer, string.Empty)).Append(") **[");
             AppendName(sb, TextOr(author.Field("username"u8), buffer, "unknown"));
             sb.Append("]** (Author ID: ").Append(TextOr(author.Field("id"u8), buffer, string.Empty)).Append(") `");
-            if (DateTimeOffset.TryParse(TextOr(message.Field("timestamp"u8), buffer, string.Empty), CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
+            if (sentAt is { } when || DateTimeOffset.TryParse(TextOr(message.Field("timestamp"u8), buffer, string.Empty), CultureInfo.InvariantCulture, DateTimeStyles.None, out when))
             {
                 AppendTimestamp(sb, when);
             }
