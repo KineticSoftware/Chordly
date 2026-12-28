@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Chordly.Common;
@@ -36,9 +37,24 @@ public class PooledJsonTests
         var id = json!.Root.GetProperty("id");
 
         json.Dispose();
-        json.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => id.GetString());
+    }
+
+    [Fact]
+    public async Task Disposing_twice_gives_the_memory_back_once()
+    {
+        var json = await PooledJson.ReadAsync(new MemoryStream("5"u8.ToArray()), Cancel);
+
+        json!.Dispose();
+        json.Dispose();
+
+        // Given back twice, the pool would hand the same array to two users.
+        var first = ArrayPool<byte>.Shared.Rent(32 * 1024);
+        var second = ArrayPool<byte>.Shared.Rent(32 * 1024);
+        Assert.NotSame(first, second);
+        ArrayPool<byte>.Shared.Return(first);
+        ArrayPool<byte>.Shared.Return(second);
     }
 
     /// <summary>A body that comes in small pieces, as from a network.</summary>

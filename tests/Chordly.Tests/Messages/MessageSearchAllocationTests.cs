@@ -29,7 +29,7 @@ public sealed class MessageSearchAllocationTests : IDisposable
             }
         });
 
-        // Was about 714,000 bytes, most of it the JSON nodes and a string for every field.
+        // Was about 700,000 bytes, most of it the JSON nodes and a string for every field.
         Assert.True(bytes <= 64, $"AppendJson(100 hits) allocated {bytes} bytes per call");
     }
 
@@ -46,7 +46,7 @@ public sealed class MessageSearchAllocationTests : IDisposable
             },
             calls: 50);
 
-        // Was about 493,000 bytes, most of it copies of the four answers. What is left is four requests.
-        Assert.True(bytes <= 9_000, $"RunAsync(100 hits) allocated {bytes} bytes per call");
+        // Was about 493,000 bytes, most of it copies of the four answers. What is left is four requests: 8,032 bytes, or 9,072 in a Debug build.
+        Assert.True(bytes <= 12_000, $"RunAsync(100 hits) allocated {bytes} bytes per call");
     }
 }

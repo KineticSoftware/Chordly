@@ -5,7 +5,8 @@ namespace Chordly.Common;
 
 /// <summary>
 /// A JSON answer read into pooled memory, for answers too large to turn into objects on every call. Its elements point into that
-/// memory, so they can be used only until this is disposed.
+/// memory, so they can be used only until this is disposed. <see cref="JsonDocument"/> pools the memory of a stream too, but it fails
+/// on an empty one, which Discord sends with a 204.
 /// </summary>
 internal sealed class PooledJson : IDisposable
 {
