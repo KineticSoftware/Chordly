@@ -51,23 +51,21 @@ public class ServerToolsTests
         Assert.Contains("Description: A test", text, StringComparison.Ordinal);
     }
 
-    // Counted from what Discord sends, whatever the server does with it. Types: 0 text, 2 voice, 4 category, 5 announcement,
-    // 10 to 12 threads, 13 stage, 14 directory, 15 forum, 16 media, 21 application, 99 one that does not exist yet.
     [Theory]
-    [InlineData(0, 1, 0, 0)]
-    [InlineData(2, 0, 1, 0)]
-    [InlineData(4, 0, 0, 1)]
-    [InlineData(5, 0, 0, 0)]
-    [InlineData(10, 0, 0, 0)]
-    [InlineData(11, 0, 0, 0)]
-    [InlineData(12, 0, 0, 0)]
-    [InlineData(13, 0, 0, 0)]
-    [InlineData(14, 0, 0, 0)]
-    [InlineData(15, 0, 0, 0)]
-    [InlineData(16, 0, 0, 0)]
-    [InlineData(21, 1, 0, 0)]
-    [InlineData(99, 0, 0, 0)]
-    public async Task Only_plain_text_voice_and_category_channels_are_counted(int type, int text, int voice, int categories)
+    [InlineData(0, "Text")]
+    [InlineData(21, "Text")] // an application channel, which NetCord makes a kind of text channel
+    [InlineData(5, "Announcement")]
+    [InlineData(15, "Forum")]
+    [InlineData(16, "Media")]
+    [InlineData(2, "Voice")]
+    [InlineData(13, "Stage")]
+    [InlineData(4, "Categories")]
+    [InlineData(10, null)] // the three types of thread, which Discord leaves out of this list
+    [InlineData(11, null)]
+    [InlineData(12, null)]
+    [InlineData(14, null)] // a directory, which only student hubs have
+    [InlineData(99, null)] // a type that does not exist yet
+    public async Task Each_type_of_channel_has_its_own_count(int type, string? counted)
     {
         var discord = WithGuild().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", $"[{FakeDiscordHandler.ChannelJson(8, type, GuildId, "c")}]");
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
@@ -75,7 +73,9 @@ public class ServerToolsTests
         var (isError, answer) = await CallAsync(server, "get_server");
 
         Assert.False(isError, answer);
-        Assert.Contains($" - Text: {text}\n - Voice: {voice}\n - Categories: {categories}\n", answer.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        string[] names = ["Text", "Announcement", "Forum", "Media", "Voice", "Stage", "Categories"];
+        var expected = string.Concat(names.Select(name => $" - {name}: {(name == counted ? 1 : 0)}\n"));
+        Assert.Contains($"Channels:\n{expected}Boosts:", answer.ReplaceLineEndings("\n"), StringComparison.Ordinal);
     }
 
     [Fact]
