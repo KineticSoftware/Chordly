@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Chordly.Common;
 using NetCord;
 using NetCord.Rest;
 
@@ -18,63 +19,105 @@ internal static class ChannelDetails
     /// <returns>The text.</returns>
     public static async Task<string> ReadAsync(RestClient rest, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
     {
+        // Everything is fetched before the text is built: the shared builder must not be held across an await.
         var channel = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
-        var sb = new StringBuilder();
-        sb.Append(ChannelDescriptions.Info(channel));
+        var roles = HasRoleOverwrite(channel) ? await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken) : [];
+        var stage = channel is StageGuildChannel ? await ChannelOps.FindStageAsync(rest, channelId, cancellationToken) : null;
+        var members = channel is GuildThread ? await FindThreadMembersAsync(rest, channelId, cancellationToken) : null;
+        return Text(channel, roles, stage, members);
+    }
+
+    /// <summary>Builds the text from what was fetched.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <param name="roles">The server's roles, or none when no role has an overwrite.</param>
+    /// <param name="stage">The live stage of a stage channel, or null when none is live.</param>
+    /// <param name="members">The first members of a thread, or null when they could not be listed.</param>
+    /// <returns>The text.</returns>
+    private static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members)
+    {
+        var sb = StringBuilders.Rent();
+        ChannelDescriptions.AppendInfo(sb, channel);
 
         if (channel is ForumGuildChannel forum)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"\nTags ({forum.AvailableTags.Count}):\n{ChannelDescriptions.TagLines(forum)}");
+            sb.Append(CultureInfo.InvariantCulture, $"\nTags ({forum.AvailableTags.Count}):\n");
+            ChannelDescriptions.AppendTagLines(sb, forum);
         }
 
         if (channel.PermissionOverwrites.Count > 0)
         {
-            var names = channel.PermissionOverwrites.Values.Any(o => o.Type == PermissionOverwriteType.Role)
-                ? (await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken)).ToDictionary(r => r.Id, r => r.Name)
-                : [];
             sb.Append(CultureInfo.InvariantCulture, $"\nPermission overwrites ({channel.PermissionOverwrites.Count}):\n");
-            OverwriteText.Append(sb, channel.PermissionOverwrites.Values, names);
+            OverwriteText.Append(sb, channel.PermissionOverwrites.Values, roles);
         }
 
         if (channel is StageGuildChannel)
         {
-            if (await ChannelOps.FindStageAsync(rest, channelId, cancellationToken) is { } stage)
+            if (stage is null)
             {
-                sb.Append(CultureInfo.InvariantCulture, $"\nLive stage: {stage.Topic} ({stage.PrivacyLevel})");
+                sb.Append("\nNo live stage.");
             }
             else
             {
-                sb.Append("\nNo live stage.");
+                sb.Append(CultureInfo.InvariantCulture, $"\nLive stage: {stage.Topic} ({stage.PrivacyLevel})");
             }
         }
 
         if (channel is GuildThread)
         {
-            await AppendThreadMembersAsync(sb, rest, channelId, cancellationToken);
+            AppendThreadMembers(sb, members);
         }
 
-        return sb.ToString();
+        return StringBuilders.ToStringAndReturn(sb);
+    }
+
+    /// <summary>Whether any overwrite of the channel is for a role, so that the roles' names are needed.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>True when one is.</returns>
+    private static bool HasRoleOverwrite(IGuildChannel channel)
+    {
+        foreach (var overwrite in channel.PermissionOverwrites.Values)
+        {
+            if (overwrite.Type == PermissionOverwriteType.Role)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Fetches the first members of a thread.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="threadId">ID of the thread.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The members, or null when Discord does not let the bot list them.</returns>
+    private static async Task<List<ThreadUser>?> FindThreadMembersAsync(RestClient rest, ChannelId threadId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await rest.GetGuildThreadUsersAsync(threadId.Value).Take(MaxThreadMembersShown).ToListAsync(cancellationToken);
+        }
+        catch (RestException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Adds the first members of a thread.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="rest">The Discord REST client.</param>
-    /// <param name="threadId">ID of the thread.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    private static async Task AppendThreadMembersAsync(StringBuilder sb, RestClient rest, ChannelId threadId, CancellationToken cancellationToken)
+    /// <param name="members">The members, or null when they could not be listed.</param>
+    private static void AppendThreadMembers(StringBuilder sb, List<ThreadUser>? members)
     {
-        try
-        {
-            var members = await rest.GetGuildThreadUsersAsync(threadId.Value).Take(MaxThreadMembersShown).ToListAsync(cancellationToken);
-            sb.Append(CultureInfo.InvariantCulture, $"\nThread members ({members.Count}{(members.Count == MaxThreadMembersShown ? "+" : string.Empty)}): ");
-            for (var i = 0; i < members.Count; i++)
-            {
-                sb.Append(i == 0 ? string.Empty : ", ").Append(CultureInfo.InvariantCulture, $"{members[i].Id}");
-            }
-        }
-        catch (RestException)
+        if (members is null)
         {
             sb.Append("\n(Thread members could not be listed.)");
+            return;
+        }
+
+        sb.Append(CultureInfo.InvariantCulture, $"\nThread members ({members.Count}{(members.Count == MaxThreadMembersShown ? "+" : string.Empty)}): ");
+        for (var i = 0; i < members.Count; i++)
+        {
+            sb.Append(i == 0 ? string.Empty : ", ").Append(members[i].Id);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Text;
 using Chordly.Access;
 using Chordly.Tests.Support;
 using NetCord;
@@ -35,6 +36,20 @@ public class PermissionCatalogTests
             var all = tool.Required | tool.Optional;
             Assert.Equal(System.Numerics.BitOperations.PopCount((ulong)all), PermissionCatalog.Labels(all).Count);
         }
+    }
+
+    [Theory]
+    [InlineData(0UL)]
+    [InlineData((ulong)Permissions.ViewChannel)]
+    [InlineData((ulong)(Permissions.ViewChannel | Permissions.SendMessages | Permissions.BypassSlowmode))]
+    [InlineData(ulong.MaxValue)]
+    public void Appended_labels_are_the_list_of_labels_separated_by_commas(ulong permissions)
+    {
+        var sb = new StringBuilder();
+
+        PermissionCatalog.AppendLabels(sb, (Permissions)permissions);
+
+        Assert.Equal(string.Join(", ", PermissionCatalog.Labels((Permissions)permissions)), sb.ToString());
     }
 
     [Fact]

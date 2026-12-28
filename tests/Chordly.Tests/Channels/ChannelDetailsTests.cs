@@ -44,4 +44,57 @@ public class ChannelDetailsTests
 
         Assert.EndsWith("(Thread members could not be listed.)", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Overwrites_name_their_role_and_spell_out_both_permission_sets()
+    {
+        var overwrites = """
+            [{"id":"7","type":0,"allow":"3072","deny":"0"},{"id":"8","type":0,"allow":"0","deny":"9007199254740992"},{"id":"9","type":1,"allow":"0","deny":"0"}]
+            """;
+        var channel = FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general").Replace("\"permission_overwrites\":[]", $"\"permission_overwrites\":{overwrites}", StringComparison.Ordinal);
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", channel)
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(6, "Other")},{FakeDiscordHandler.RoleJson(7, "Mods")}]");
+
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        // Role 8 is not in the server's list, and no label is known for its bit.
+        Assert.EndsWith(
+            "\nPermission overwrites (3):\n"
+            + "- Role Mods (ID: 7)\n    Allow: View Channels, Send Messages (3072)\n    Deny: none\n"
+            + "- Role (unknown) (ID: 8)\n    Allow: none\n    Deny:  (9007199254740992)\n"
+            + "- Member (ID: 9)\n    Allow: none\n    Deny: none",
+            text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Roles_are_not_fetched_when_only_members_have_overwrites()
+    {
+        var channel = FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general")
+            .Replace("\"permission_overwrites\":[]", "\"permission_overwrites\":[{\"id\":\"9\",\"type\":1,\"allow\":\"1024\",\"deny\":\"0\"}]", StringComparison.Ordinal);
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", channel);
+
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        Assert.EndsWith("\n- Member (ID: 9)\n    Allow: View Channels (1024)\n    Deny: none", text, StringComparison.Ordinal);
+        Assert.Single(discord.Requests);
+    }
+
+    [Fact]
+    public async Task A_forum_lists_its_tags_one_to_a_line()
+    {
+        var tags = """[{"id":"1","name":"Bug","moderated":false,"emoji_id":null,"emoji_name":null},{"id":"2","name":"Done","moderated":true,"emoji_id":null,"emoji_name":"✅"}]""";
+        var forum = $$"""
+            {"id":"{{ChannelId}}","type":15,"guild_id":"{{GuildId}}","name":"help","position":3,"parent_id":"4","topic":"Be kind","nsfw":false,"rate_limit_per_user":5,"permission_overwrites":[],
+             "available_tags":{{tags}},"default_sort_order":0,"default_forum_layout":1,"flags":16}
+            """;
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", forum);
+
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        Assert.StartsWith($"Type: FORUM\nName: help\nID: {ChannelId}\nTopic: Be kind\nNSFW: False\nSlowmode: 5s\n", text, StringComparison.Ordinal);
+        Assert.Contains("\nPost needs a tag: yes\nPosition: 3\nCategory ID: 4\nCreated: ", text, StringComparison.Ordinal);
+        Assert.EndsWith("\nTags (2):\n  - Bug (ID: 1)\n  - Done (ID: 2) [moderators only] ✅", text, StringComparison.Ordinal);
+    }
 }

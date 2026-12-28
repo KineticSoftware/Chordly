@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text;
 using Chordly.Access;
+using Chordly.Common;
 using NetCord;
 
 namespace Chordly.Channels;
@@ -12,15 +12,17 @@ internal static class OverwriteText
     /// <param name="permissions">The permissions to describe.</param>
     /// <returns>The text, or "none" for an empty set.</returns>
     public static string Describe(Permissions permissions)
-        => permissions == 0
-            ? "none"
-            : string.Join(", ", PermissionCatalog.Labels(permissions)) + $" ({((ulong)permissions).ToString(CultureInfo.InvariantCulture)})";
+    {
+        var sb = StringBuilders.Rent();
+        AppendSet(sb, permissions);
+        return StringBuilders.ToStringAndReturn(sb);
+    }
 
-    /// <summary>One block per overwrite, naming roles through <paramref name="roleNames"/> (which may be empty for member-only overwrites).</summary>
+    /// <summary>One block per overwrite, naming roles through <paramref name="roles"/> (which may be empty for member-only overwrites).</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="overwrites">The overwrites to describe.</param>
-    /// <param name="roleNames">Role names by ID, for naming role overwrites.</param>
-    public static void Append(StringBuilder sb, IEnumerable<PermissionOverwrite> overwrites, IReadOnlyDictionary<ulong, string> roleNames)
+    /// <param name="roles">The server's roles, for naming role overwrites.</param>
+    public static void Append(StringBuilder sb, IEnumerable<PermissionOverwrite> overwrites, IReadOnlyList<Role> roles)
     {
         var first = true;
         foreach (var o in overwrites)
@@ -34,14 +36,49 @@ internal static class OverwriteText
             sb.Append("- ");
             if (o.Type == PermissionOverwriteType.Role)
             {
-                sb.Append("Role ").Append(roleNames.TryGetValue(o.Id, out var name) ? name : "(unknown)");
+                sb.Append("Role ").Append(NameOf(o.Id, roles) ?? "(unknown)");
             }
             else
             {
                 sb.Append("Member");
             }
 
-            sb.Append(" (ID: ").Append(o.Id).Append(")\n    Allow: ").Append(Describe(o.Allowed)).Append("\n    Deny: ").Append(Describe(o.Denied));
+            sb.Append(" (ID: ").Append(o.Id).Append(")\n    Allow: ");
+            AppendSet(sb, o.Allowed);
+            sb.Append("\n    Deny: ");
+            AppendSet(sb, o.Denied);
         }
+    }
+
+    /// <summary>Adds what <see cref="Describe"/> returns.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="permissions">The permissions to describe.</param>
+    private static void AppendSet(StringBuilder sb, Permissions permissions)
+    {
+        if (permissions == 0)
+        {
+            sb.Append("none");
+            return;
+        }
+
+        PermissionCatalog.AppendLabels(sb, permissions);
+        sb.Append(" (").Append((ulong)permissions).Append(')');
+    }
+
+    /// <summary>The name of a role. A plain search: a table of every role costs more than it saves for the few overwrites a channel has.</summary>
+    /// <param name="id">ID of the role.</param>
+    /// <param name="roles">The server's roles.</param>
+    /// <returns>The name, or null when the server has no such role.</returns>
+    private static string? NameOf(ulong id, IReadOnlyList<Role> roles)
+    {
+        for (var i = 0; i < roles.Count; i++)
+        {
+            if (roles[i].Id == id)
+            {
+                return roles[i].Name;
+            }
+        }
+
+        return null;
     }
 }
