@@ -77,6 +77,22 @@ public class PooledJsonTests
     }
 
     [Fact]
+    public async Task An_answer_already_in_pooled_memory_is_taken_over_and_not_copied()
+    {
+        const int Length = 40_000;
+        var body = new Body($"\"{new string('a', Length - 2)}\"", lengthKnown: true);
+        await using var answer = await PooledStream.ReadAsync(body, Length, Cancel);
+
+        using var json = await PooledJson.ReadAsync(answer, Cancel);
+
+        // A copy would have given the array back by now, and the pool hands a thread the one it gave back last.
+        var next = ArrayPool<byte>.Shared.Rent(Length);
+        Assert.NotSame(body.Array, next);
+        ArrayPool<byte>.Shared.Return(next);
+        Assert.Equal(Length - 2, json!.Root.GetString()!.Length);
+    }
+
+    [Fact]
     public async Task Elements_cannot_be_read_once_the_memory_is_given_back()
     {
         var json = await PooledJson.ReadAsync(new MemoryStream("""{"id":"5"}"""u8.ToArray()), Cancel);

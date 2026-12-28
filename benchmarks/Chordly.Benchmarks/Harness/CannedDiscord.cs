@@ -25,7 +25,7 @@ internal sealed class CannedDiscord : IRestRequestHandler
     {
         // Reading the body is what makes NetCord serialize it, as sending would.
         request.Content?.CopyToAsync(Stream.Null, cancellationToken).GetAwaiter().GetResult();
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Answer(request)) });
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Answer(request.Method == HttpMethod.Get, request.RequestUri!.OriginalString)) });
     }
 
     public void AddDefaultHeader(string name, IEnumerable<string> values)
@@ -36,10 +36,12 @@ internal sealed class CannedDiscord : IRestRequestHandler
     {
     }
 
-    private static byte[] Answer(HttpRequestMessage request)
+    /// <summary>What Discord would answer.</summary>
+    /// <param name="get">True for a GET.</param>
+    /// <param name="address">The address as NetCord wrote it. The parts Uri would give are new strings, and would be counted as the server's.</param>
+    /// <returns>The body, the same array every time.</returns>
+    internal static byte[] Answer(bool get, ReadOnlySpan<char> address)
     {
-        // Cut from the address as NetCord wrote it: the parts Uri would give are new strings, and would be counted as the server's.
-        var address = request.RequestUri!.OriginalString.AsSpan();
         var question = address.IndexOf('?');
         var path = question < 0 ? address : address[..question];
         var query = question < 0 ? default : address[(question + 1)..];
@@ -50,9 +52,9 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
         if (path.EndsWith("/channels/333333333333333333/messages", StringComparison.Ordinal))
         {
-            return request.Method != HttpMethod.Get
-                ? MessageFixtures.One
-                : MessageFixtures.Page(Number(Only(query, "before"), "before", 0), Limit(query, otherwise: 50, most: 100));
+            return get
+                ? MessageFixtures.Page(Number(Only(query, "before"), "before", 0), Limit(query, otherwise: 50, most: 100))
+                : MessageFixtures.One;
         }
 
         if (path.EndsWith("/channels", StringComparison.Ordinal))
@@ -98,7 +100,7 @@ internal sealed class CannedDiscord : IRestRequestHandler
 
         return path.EndsWith("/channels/333333333333333333", StringComparison.Ordinal)
             ? ChannelFixtures.One
-            : throw new InvalidOperationException($"No canned answer for {request.Method} {address}.");
+            : throw new InvalidOperationException($"No canned answer for {(get ? "GET" : "changing")} {address}.");
     }
 
     /// <summary>The query, once it is sure that it pages the one way there are canned pages for.</summary>

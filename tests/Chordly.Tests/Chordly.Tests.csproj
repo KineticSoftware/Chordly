@@ -16,6 +16,7 @@
     <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\*Fixtures.cs" LinkBase="Benchmarks" />
     <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\PageCache.cs" LinkBase="Benchmarks" />
     <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\Scenarios.cs" LinkBase="Benchmarks" />
+    <Compile Include="..\..\benchmarks\Chordly.Benchmarks\Harness\LoopbackDiscord.cs" LinkBase="Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

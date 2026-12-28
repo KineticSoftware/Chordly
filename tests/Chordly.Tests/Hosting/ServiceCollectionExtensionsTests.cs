@@ -1,8 +1,11 @@
+using Chordly.Common;
 using Chordly.Hosting;
+using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
+using NetCord.Hosting.Rest;
 
 namespace Chordly.Tests.Hosting;
 
@@ -50,5 +53,20 @@ public class ServiceCollectionExtensionsTests
         {
             File.Delete(file);
         }
+    }
+
+    [Fact]
+    public void Requests_to_Discord_go_through_the_handler_that_pools_answers()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Discord:Token"] = FakeDiscordHandler.Token })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddChordlyCore();
+
+        using var provider = services.BuildServiceProvider();
+
+        Assert.IsType<PooledRequestHandler>(provider.GetRequiredService<IOptions<RestClientOptions>>().Value.RequestHandler);
     }
 }

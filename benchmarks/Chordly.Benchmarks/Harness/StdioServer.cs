@@ -2,6 +2,7 @@ using System.Buffers;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Text;
+using NetCord.Rest;
 
 namespace Chordly.Benchmarks.Harness;
 
@@ -16,19 +17,22 @@ internal sealed class StdioServer : IAsyncDisposable
     private readonly Stream _input;
     private readonly IHost _host;
 
-    private StdioServer()
+    private StdioServer(RestClient? discord)
     {
         _input = _toServer.Writer.AsStream();
 
         var builder = Host.CreateApplicationBuilder();
-        ServerSetup.Add(builder.Services, builder.Logging, builder.Configuration)
+        ServerSetup.Add(builder.Services, builder.Logging, builder.Configuration, discord)
             .WithStreamServerTransport(_toServer.Reader.AsStream(), _fromServer.Writer.AsStream());
         _host = builder.Build();
     }
 
-    public static async Task<StdioServer> StartAsync()
+    /// <summary>Starts the server.</summary>
+    /// <param name="discord">The client to use, or null for one with canned answers and no HTTP.</param>
+    /// <returns>The server, ready for calls.</returns>
+    public static async Task<StdioServer> StartAsync(RestClient? discord = null)
     {
-        var server = new StdioServer();
+        var server = new StdioServer(discord);
         await server._host.StartAsync();
         await server.AnswerAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bench","version":"1"}}}"""u8.ToArray());
         await server._input.WriteAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""u8.ToArray());

@@ -10,9 +10,6 @@ namespace Chordly.Common;
 /// </summary>
 internal sealed class PooledJson : IDisposable
 {
-    // For a stream that does not know its length. HttpClient's do: it has the whole answer in memory before NetCord hands it on.
-    private const int FirstBuffer = 32 * 1024;
-
     private readonly JsonDocument _document;
     private byte[]? _buffer;
 
@@ -25,45 +22,27 @@ internal sealed class PooledJson : IDisposable
     /// <summary>The whole answer.</summary>
     public JsonElement Root => _document.RootElement;
 
-    /// <summary>Reads a stream to its end and parses it.</summary>
+    /// <summary>Reads a stream to its end and parses it. What <see cref="PooledRequestHandler"/> has read is taken over, not copied.</summary>
     /// <param name="stream">The answer's body.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The JSON, or null when the body is empty (204).</returns>
     public static async Task<PooledJson?> ReadAsync(Stream stream, CancellationToken cancellationToken)
     {
-        // Every size a buffer grows through is a new array for a thread the pool has none for, as after a pause. The byte more than
-        // the answer is for the read that finds its end: a full buffer would grow.
-        byte[]? buffer = ArrayPool<byte>.Shared.Rent(stream.CanSeek ? (int)stream.Length + 1 : FirstBuffer);
-        try
+        var body = stream as PooledStream ?? await PooledStream.ReadAsync(stream, stream.CanSeek ? stream.Length : null, cancellationToken);
+        var answer = body.Take();
+        if (answer.Array is not { } buffer)
         {
-            var length = 0;
-            while (await stream.ReadAsync(buffer.AsMemory(length), cancellationToken) is var read and > 0)
-            {
-                length += read;
-                if (length == buffer.Length)
-                {
-                    var larger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
-                    buffer.AsSpan().CopyTo(larger);
-                    ArrayPool<byte>.Shared.Return(buffer);
-                    buffer = larger;
-                }
-            }
-
-            if (length > 0)
-            {
-                var json = new PooledJson(JsonDocument.Parse(buffer.AsMemory(0, length)), buffer);
-                buffer = null;
-                return json;
-            }
-
             return null;
         }
-        finally
+
+        try
         {
-            if (buffer is not null)
-            {
-                ArrayPool<byte>.Shared.Return(buffer);
-            }
+            return new PooledJson(JsonDocument.Parse(answer.AsMemory()), buffer);
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            throw;
         }
     }
 
