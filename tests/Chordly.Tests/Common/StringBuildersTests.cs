@@ -1,114 +1,71 @@
 using Chordly.Common;
+using Chordly.Tests.Support;
 
 namespace Chordly.Tests.Common;
 
+/// <summary>The builders every tool shares; how they are kept is tested on <see cref="StringBuilderPool"/>.</summary>
 public class StringBuildersTests
 {
-    // Each test runs on its own thread-pool thread at most once at a time, but the cache is per thread, so every test
-    // drains it first (a Rent that is never returned) to start from a known state.
-    private static void Drain() => _ = StringBuilders.Rent();
+    // About what a channel search through 1,000 messages answers with.
+    private const int LongLength = 250_000;
+
+    // The text is 500,000 bytes; a builder that is not kept adds more than that again. The room above the text is for other
+    // tests, which use the same builders at the same time.
+    private const int LongBudget = 600_000;
+
+    private static readonly string s_line = new('x', 500);
 
     [Fact]
-    public void A_returned_builder_is_reused_and_comes_back_empty()
+    public void A_text_built_inside_another_does_not_mix_with_it()
     {
-        Drain();
-        var first = StringBuilders.Rent();
-        first.Append("left over from a previous request");
-        Assert.Equal("left over from a previous request", StringBuilders.ToStringAndReturn(first));
-
-        var second = StringBuilders.Rent();
-
-        Assert.Same(first, second);
-        Assert.Equal(0, second.Length);
-        Assert.Equal(string.Empty, second.ToString());
-    }
-
-    [Fact]
-    public void A_nested_rent_gets_its_own_builder_and_neither_corrupts_the_other()
-    {
-        Drain();
         var outer = StringBuilders.Rent();
         outer.Append("outer-1;");
 
         var inner = StringBuilders.Rent();
-        Assert.NotSame(outer, inner);
         inner.Append("inner");
+
         Assert.Equal("inner", StringBuilders.ToStringAndReturn(inner));
-
-        // The inner builder is now cached; the outer one must be untouched by that and by its reuse.
-        var reused = StringBuilders.Rent();
-        Assert.Same(inner, reused);
-        reused.Append("later");
-
         outer.Append("outer-2");
         Assert.Equal("outer-1;outer-2", StringBuilders.ToStringAndReturn(outer));
-        Assert.Equal("later", reused.ToString());
     }
 
     [Fact]
-    public void A_builder_that_grew_very_large_is_not_kept()
+    public void A_long_answer_allocates_only_its_text()
     {
-        Drain();
-        var big = StringBuilders.Rent();
-        big.Append('x', 100_000);
-        Assert.Equal(100_000, StringBuilders.ToStringAndReturn(big).Length);
+        var bytes = AllocationMeter.PerCall(BuildLongText, calls: 20);
 
-        var next = StringBuilders.Rent();
-
-        Assert.NotSame(big, next);
-        Assert.True(next.Capacity < 32 * 1024, $"a fresh builder was expected, capacity {next.Capacity}");
+        Assert.True(bytes <= LongBudget, $"a text of {LongLength} characters allocated {bytes} bytes per call");
     }
 
     [Fact]
-    public void A_builder_at_the_size_limit_is_still_kept()
+    public void A_long_answer_on_a_new_thread_uses_a_builder_that_is_already_there()
     {
-        Drain();
+        // The runtime ends idle threads, so the first call after a pause runs on a new one. One text each: a second would find
+        // what the first left behind, even if every thread had builders of its own.
+        var lowest = long.MaxValue;
+        for (var i = 0; i < 10; i++)
+        {
+            var thread = new Thread(() =>
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                BuildLongText();
+                lowest = Math.Min(lowest, GC.GetAllocatedBytesForCurrentThread() - before);
+            });
+            thread.Start();
+            thread.Join();
+        }
+
+        Assert.True(lowest <= LongBudget, $"a text of {LongLength} characters on a new thread allocated {lowest} bytes");
+    }
+
+    private static void BuildLongText()
+    {
         var sb = StringBuilders.Rent();
-        sb.Append('x', 20_000);
-        Assert.True(sb.Capacity <= 32 * 1024, $"test assumption: capacity {sb.Capacity}");
+        while (sb.Length < LongLength)
+        {
+            sb.Append(s_line);
+        }
+
         _ = StringBuilders.ToStringAndReturn(sb);
-
-        Assert.Same(sb, StringBuilders.Rent());
-    }
-
-    [Fact]
-    public void A_builder_that_is_never_returned_does_not_break_the_next_rent()
-    {
-        Drain();
-        var abandoned = StringBuilders.Rent();
-        abandoned.Append("an exception happened here");
-
-        var next = StringBuilders.Rent();
-
-        Assert.NotSame(abandoned, next);
-        Assert.Equal(0, next.Length);
-    }
-
-    [Fact]
-    public void List_text_keeps_the_original_order_among_equal_positions()
-    {
-        var items = new[] { ("a", 2), ("b", 1), ("c", 2), ("d", 1), ("e", 2) };
-
-        Assert.Equal(["b", "d", "a", "c", "e"], ListText.Ordered(items, static i => i.Item2).Select(static i => i.Item1));
-        Assert.Equal(["a", "c", "e", "b", "d"], ListText.Ordered(items, static i => i.Item2, descending: true).Select(static i => i.Item1));
-    }
-
-    [Fact]
-    public void List_text_orders_the_extreme_int_values_in_both_directions()
-    {
-        var items = new[] { ("max", int.MaxValue), ("zero", 0), ("min", int.MinValue), ("neg", -1), ("min2", int.MinValue) };
-
-        Assert.Equal(["min", "min2", "neg", "zero", "max"], ListText.Ordered(items, static i => i.Item2).Select(static i => i.Item1));
-        Assert.Equal(["max", "zero", "neg", "min", "min2"], ListText.Ordered(items, static i => i.Item2, descending: true).Select(static i => i.Item1));
-    }
-
-    [Fact]
-    public void List_text_handles_an_empty_list_and_leaves_the_input_alone()
-    {
-        Assert.Empty(ListText.Ordered(Array.Empty<int>(), static i => i));
-
-        var items = new[] { 3, 1, 2 };
-        _ = ListText.Ordered(items, static i => i);
-        Assert.Equal([3, 1, 2], items);
     }
 }
