@@ -1,8 +1,8 @@
-using Chordly.Channels;
+using Chordly.Messages;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;
 
-namespace Chordly.Tests.Channels;
+namespace Chordly.Tests.Messages;
 
 /// <summary>Allocation budget for finding a channel's server (R-071).</summary>
 public class ChannelServersAllocationTests

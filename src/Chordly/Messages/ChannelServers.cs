@@ -2,11 +2,11 @@ using System.Collections.Concurrent;
 using NetCord;
 using NetCord.Rest;
 
-namespace Chordly.Channels;
+namespace Chordly.Messages;
 
 /// <summary>
-/// Which server a channel is in, asked from Discord once and then remembered: a channel never moves to another server, and a
-/// direct message never becomes part of one.
+/// Which server a channel is in, for the link to a message. Discord is asked once and the answer is remembered: a channel never
+/// moves to another server, and a direct message never becomes part of one.
 /// </summary>
 /// <remarks>
 /// Apart from what the access guard remembers: that one decides what may be sent and exists only while access is limited.
@@ -21,7 +21,7 @@ public sealed class ChannelServers(RestClient rest)
     /// <summary>The server a channel is in. A look-up that fails is not remembered, so the next call asks again.</summary>
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server, or null for a direct message.</returns>
+    /// <returns>The server, or null for a direct message or a type of channel NetCord does not know.</returns>
     /// <exception cref="RestException">Discord did not say.</exception>
     public ValueTask<GuildId?> FindAsync(ChannelId channel, CancellationToken cancellationToken)
         => _servers.TryGetValue(channel, out var server) ? new(server) : new(LookUpAsync(channel, cancellationToken));
@@ -29,7 +29,7 @@ public sealed class ChannelServers(RestClient rest)
     /// <summary>Asks Discord for a channel's server and remembers it.</summary>
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server, or null for a direct message.</returns>
+    /// <returns>The server, or null for a direct message or a type of channel NetCord does not know.</returns>
     private async Task<GuildId?> LookUpAsync(ChannelId channel, CancellationToken cancellationToken)
     {
         var found = await rest.GetChannelAsync(channel.Value, cancellationToken: cancellationToken);

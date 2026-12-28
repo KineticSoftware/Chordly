@@ -1,5 +1,4 @@
 using Chordly.Access;
-using Chordly.Channels;
 using Chordly.Common;
 using Chordly.Configuration;
 using Chordly.Hosting.Filters;

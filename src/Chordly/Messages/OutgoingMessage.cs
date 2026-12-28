@@ -1,5 +1,4 @@
 using System.Globalization;
-using Chordly.Channels;
 using Chordly.Common;
 using ModelContextProtocol;
 using NetCord;

@@ -1,10 +1,10 @@
 using System.Net;
-using Chordly.Channels;
+using Chordly.Messages;
 using Chordly.Tests.Support;
 using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
-namespace Chordly.Tests.Channels;
+namespace Chordly.Tests.Messages;
 
 /// <summary>Remembering which server a channel is in.</summary>
 public class ChannelServersTests
