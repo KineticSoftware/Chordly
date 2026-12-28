@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Chordly.Common;
+using Chordly.Configuration;
 using Chordly.Tests.Support;
+using Chordly.Tools.Channels;
+using Microsoft.Extensions.Options;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Tools.Channels;
@@ -216,6 +220,34 @@ public class ChannelToolsTests
         Assert.DoesNotContain("dup", inside.Text, StringComparison.Ordinal);
         Assert.True(unknown.IsError);
         Assert.True(badType.IsError);
+    }
+
+    [Fact]
+    public async Task A_refused_channel_list_says_what_Discord_answered()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", FakeDiscordHandler.Error(10004, "Unknown Guild"), HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "list_channels");
+
+        Assert.True(isError);
+        Assert.Contains("Unknown Guild (Discord error 10004)", text, StringComparison.Ordinal);
+        Assert.Contains("the bot is not a member of it", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancelling_the_channel_list_stops_its_request()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", "[]");
+        discord.Override = _ =>
+        {
+            cancel.Cancel();
+            return null;
+        };
+        var tools = new ChannelTools(discord.CreateClient(), new GuildResolver(Options.Create(new ChordlyOptions())));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.ListChannels(DefaultGuild, cancellationToken: cancel.Token));
     }
 
     [Fact]

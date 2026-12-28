@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -123,22 +122,5 @@ internal sealed class ChannelSearch(string searchText) : IDisposable
     /// <summary>Whether a message has the text.</summary>
     /// <param name="message">The message as Discord sent it.</param>
     /// <returns>True when it has.</returns>
-    private bool Matches(JsonElement message)
-    {
-        var content = message.Field("content"u8);
-        if (!content.HasValue())
-        {
-            return false;
-        }
-
-        var buffer = ArrayPool<char>.Shared.Rent(content.MaxTextLength());
-        try
-        {
-            return content.TryGetText(buffer, out var text) && text.Contains(searchText, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            ArrayPool<char>.Shared.Return(buffer);
-        }
-    }
+    private bool Matches(JsonElement message) => message.Field("content"u8).ContainsText(searchText);
 }

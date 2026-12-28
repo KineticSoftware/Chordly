@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Chordly.Common;
 
@@ -32,6 +33,7 @@ public class JsonElementsTests
         Assert.True(element.TryGetText(buffer, out var text));
         Assert.Equal(expected, text.ToString());
         Assert.Equal(element.GetString(), text.ToString());
+        Assert.Equal($"<{expected}", Appended(element));
     }
 
     [Fact]
@@ -41,6 +43,23 @@ public class JsonElementsTests
         Assert.False(s_object.Field("none"u8).TryGetText(new char[10], out _));
         Assert.Throws<InvalidOperationException>(() => s_object.Field("count"u8).TryGetText(new char[10], out _));
     }
+
+    [Fact]
+    public void Adding_a_missing_or_null_field_to_a_builder_adds_nothing()
+    {
+        Assert.Equal("<", Appended(s_object.Field("missing"u8)));
+        Assert.Equal("<", Appended(s_object.Field("none"u8)));
+    }
+
+    [Theory]
+    [InlineData("\"General\"", "ENER", true)]
+    [InlineData("\"General\"", "", true)]
+    [InlineData("\"General\"", "generals", false)]
+    [InlineData("""  "Caf\u00e9 \ud83c\udf89" """, "É 🎉", true)]
+    [InlineData("""  "Caf\u00e9" """, "u00e9", false)]
+    [InlineData("null", "null", false)]
+    public void Text_is_looked_for_without_regard_to_case_and_after_escapes(string json, string wanted, bool found)
+        => Assert.Equal(found, JsonElement.Parse(json).ContainsText(wanted));
 
     [Fact]
     public void Text_as_a_string_is_null_when_there_is_no_value()
@@ -64,4 +83,11 @@ public class JsonElementsTests
     [InlineData("null")]
     public void What_is_not_an_id_is_refused(string json)
         => Assert.Throws<FormatException>(() => JsonElement.Parse(json).GetId());
+
+    private static string Appended(JsonElement element)
+    {
+        var sb = new StringBuilder("<");
+        element.AppendTextTo(sb);
+        return sb.ToString();
+    }
 }

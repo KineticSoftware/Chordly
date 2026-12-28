@@ -22,27 +22,16 @@ namespace Chordly.Benchmarks;
 [CategoriesColumn]
 public class LayerBenchmarks
 {
-    private readonly GuildId _guild = new(Fixtures.GuildId);
     private readonly RestClient _rest = CannedDiscord.CreateClient();
-    private IReadOnlyList<IGuildChannel> _channels = null!;
     private IReadOnlyList<NetCord.Role> _roles = null!;
     private List<NetCord.GuildUser> _members = null!;
 
     [GlobalSetup]
     public async Task Setup()
     {
-        _channels = await FetchChannels();
         _roles = await FetchRoles();
         _members = await FetchMembers();
     }
-
-    [Benchmark]
-    [BenchmarkCategory("channels_500")]
-    public async Task<IReadOnlyList<IGuildChannel>> FetchChannels() => await _rest.GetGuildChannelsAsync(Fixtures.GuildId);
-
-    [Benchmark]
-    [BenchmarkCategory("channels_500")]
-    public string FormatChannels() => ChannelDescriptions.Filtered(_channels, _guild, null, null, null);
 
     [Benchmark]
     [BenchmarkCategory("roles_150")]
@@ -62,7 +51,7 @@ public class LayerBenchmarks
     public string FormatMembers() => MemberText.List("members", _members);
 }
 
-/// <summary>Chordly's own work on every tool call, and the reads of messages, which take Discord's JSON as it is.</summary>
+/// <summary>Chordly's own work on every tool call, and the reads that take Discord's JSON as it is.</summary>
 [MemoryDiagnoser]
 public class PerCallBenchmarks
 {
@@ -97,6 +86,11 @@ public class PerCallBenchmarks
         using var page = await FetchHits();
         return MessageListText.Found(page, MessageFixtures.Searched, 0);
     }
+
+    /// <summary>The 500 channels of the server.</summary>
+    [Benchmark]
+    public Task<string> ListChannels()
+        => ChannelList.ReadAsync(_rest, new GuildId(Fixtures.GuildId), null, null, null, CancellationToken.None);
 
     /// <summary>The newest 100 messages of one channel.</summary>
     [Benchmark]

@@ -46,7 +46,7 @@ internal static class ListText
 
     /// <summary>
     /// A copy of <paramref name="items"/> in order of <paramref name="key"/> (ascending, or descending), keeping the original order
-    /// among equal keys like <c>OrderBy</c> does. Channels share positions across categories, so an unstable sort would reshuffle them.
+    /// among equal keys like <c>OrderBy</c> does. Roles can share a position, so an unstable sort would reshuffle them.
     /// </summary>
     /// <param name="items">The items to order.</param>
     /// <param name="key">The sort key of an item.</param>

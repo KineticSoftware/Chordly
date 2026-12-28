@@ -47,52 +47,6 @@ internal static class ChannelDescriptions
     /// <returns>The category ID, or null.</returns>
     private static ChannelId? Parent(ulong? parent) => parent is { } id ? new ChannelId(id) : null;
 
-    /// <summary>One list line describing a channel.</summary>
-    /// <param name="channel">The channel.</param>
-    /// <returns>The line.</returns>
-    public static string Line(IGuildChannel channel)
-    {
-        StringBuilder sb = new();
-        AppendLine(sb, channel);
-        return sb.ToString();
-    }
-
-    /// <summary>Adds one list line for a channel to <paramref name="sb"/>.</summary>
-    /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="channel">The channel to describe.</param>
-    public static void AppendLine(StringBuilder sb, IGuildChannel channel)
-        => sb.Append("- ").Append(TypeName(channel)).Append(" channel: ").Append(channel.Name).Append(" (ID: ").Append(IdOf(channel).Value).Append(')');
-
-    /// <summary>The text of <c>list_channels</c>: every channel in position order.</summary>
-    /// <param name="channels">The channels to list.</param>
-    /// <returns>The "Retrieved N channels" text.</returns>
-    public static string List(IReadOnlyList<IGuildChannel> channels)
-        => ListText.Build("channels", channels.Count, ListText.Ordered(channels, static c => c.Position ?? int.MinValue), AppendLine);
-
-    /// <summary>The text of <c>list_channels</c> once its filters are applied.</summary>
-    /// <param name="channels">All the server's channels.</param>
-    /// <param name="guildId">ID of the server.</param>
-    /// <param name="typeName">Only channels with this <see cref="TypeName"/>, or null.</param>
-    /// <param name="categoryId">Only channels in this category, or null. It must be one of the server's categories.</param>
-    /// <param name="nameContains">Only channels whose name contains this, or null.</param>
-    /// <returns>The list, or why it is empty.</returns>
-    public static string Filtered(IReadOnlyList<IGuildChannel> channels, GuildId guildId, string? typeName, ChannelId? categoryId, string? nameContains)
-    {
-        if (categoryId is { } category && channels.OfType<CategoryGuildChannel>().All(c => c.Id != category.Value))
-        {
-            throw new McpException($"Category {category} was not found in server {guildId}.");
-        }
-
-        List<IGuildChannel> matches = [.. channels.Where(c =>
-            (typeName is null || TypeName(c) == typeName)
-            && (categoryId is null || ParentIdOf(c) == categoryId)
-            && (nameContains is null || c.Name.Contains(nameContains, StringComparison.OrdinalIgnoreCase)))];
-
-        return matches.Count == 0
-            ? (channels.Count == 0 ? "The server has no channels." : "No channels match.")
-            : List(matches);
-    }
-
     /// <summary>What <c>save_channel</c> says after creating.</summary>
     /// <param name="channel">The channel that was created.</param>
     /// <param name="kind">The kind that was asked for.</param>
