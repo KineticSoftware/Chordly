@@ -4,15 +4,16 @@ namespace Chordly.Common;
 
 /// <summary>
 /// The server's reusable <see cref="StringBuilder"/>s, for text that is built and turned into a string (every list tool). Their
-/// buffers are kept for later calls, so a call allocates only the final string.
+/// buffers are kept for later calls, so a call allocates only the final string. After a builder has grown, its next use joins the
+/// pieces into one buffer, once.
 /// </summary>
 internal static class StringBuilders
 {
     // Text is built without waiting for anything, so only a few are in use at once, however many clients call.
     private const int MaxKept = 8;
 
-    // Room for the longest answers, such as a channel search through 1,000 messages. At two bytes a character the builders keep
-    // at most 8 MB together; an answer above this grows a builder of its own.
+    // Room for long answers, such as a channel search through 1,000 messages of usual length. At two bytes a character the
+    // builders keep at most 8 MB together. A builder that grows above this is dropped, and a later call makes a new one.
     private const int MaxKeptCapacity = 512 * 1024;
 
     private static readonly StringBuilderPool s_pool = new(MaxKept, MaxKeptCapacity);
