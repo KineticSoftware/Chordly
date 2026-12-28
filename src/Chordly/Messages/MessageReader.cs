@@ -41,30 +41,17 @@ internal static class MessageReader
             throw new McpException("before, after, and around are mutually exclusive; provide only one.");
         }
 
-        var messages = await DiscordErrors.RunAsync(async () =>
+        // One request is enough: a page of Discord's holds as many messages as a call may ask for.
+        var query = (aroundId, afterId, beforeId) switch
         {
-            if (aroundId is { } center)
-            {
-                return (IReadOnlyList<RestMessage>)await rest.GetMessagesAroundAsync(channelId.Value, center.Value, count, cancellationToken: cancellationToken);
-            }
-
-            var pagination = new PaginationProperties<ulong>
-            {
-                From = (afterId ?? beforeId)?.Value,
-                Direction = afterId is null ? PaginationDirection.Before : PaginationDirection.After,
-                BatchSize = count,
-            };
-
-            return await rest.GetMessagesAsync(channelId.Value, pagination).Take(count).ToListAsync(cancellationToken);
-        }, tool);
-
-        var newestFirst = NewestFirst(messages);
-
-
-        var sb = StringBuilders.Rent();
-        sb.Append("**Retrieved ").Append(newestFirst.Count).Append(" messages:** \n");
-        MessageFormatter.AppendAll(sb, newestFirst);
-        return StringBuilders.ToStringAndReturn(sb);
+            ({ } center, _, _) => $"?limit={count}&around={center}",
+            (_, { } from, _) => $"?limit={count}&after={from}",
+            (_, _, { } from) => $"?limit={count}&before={from}",
+            _ => $"?limit={count}",
+        };
+        using var page = await DiscordErrors.RunAsync(
+            () => RawRest.GetChannelListAsync(rest, $"/channels/{channelId}/messages", channelId, cancellationToken, query), tool);
+        return MessageListText.History(page.Root);
     }
 
     /// <summary>Scans up to <paramref name="maxMessages"/> messages posted after <paramref name="afterId"/>, oldest first.</summary>
@@ -98,26 +85,5 @@ internal static class MessageReader
         }
 
         return messages;
-    }
-
-    /// <summary>The messages newest first: the list itself when Discord already sent them in that order, a sorted copy otherwise.</summary>
-    /// <param name="messages">The messages, in the order Discord sent them.</param>
-    /// <returns>The messages, newest first.</returns>
-    private static IReadOnlyList<RestMessage> NewestFirst(IReadOnlyList<RestMessage> messages)
-    {
-        var inOrder = true;
-        for (var i = 1; i < messages.Count && inOrder; i++)
-        {
-            inOrder = messages[i - 1].Id > messages[i].Id;
-        }
-
-        if (inOrder)
-        {
-            return messages;
-        }
-
-        var copy = messages.ToArray();
-        Array.Sort(copy, static (a, b) => b.Id.CompareTo(a.Id));
-        return copy;
     }
 }

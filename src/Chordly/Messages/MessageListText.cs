@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using NetCord.Rest;
 
 namespace Chordly.Messages;
 
-/// <summary>The answers of the reads and searches that pick messages out: replies, pins and the hits of a server-wide search.</summary>
+/// <summary>The answers of the reads and searches that show messages: a channel's history, replies, pins and the hits of a server-wide search.</summary>
 internal static class MessageListText
 {
     /// <summary>How many messages after one are checked for replies to it.</summary>
@@ -12,6 +14,33 @@ internal static class MessageListText
 
     /// <summary>The answer while Discord has no search index for the server.</summary>
     public const string StillIndexing = "Discord is still building the search index for this server; try again in a few seconds.";
+
+    /// <summary>One page of a channel's history, newest first, read in place from Discord's answer.</summary>
+    /// <param name="page">The page as Discord sent it.</param>
+    /// <returns>The text.</returns>
+    public static string History(JsonElement page)
+    {
+        var inOrder = IsNewestFirst(page);
+        var sb = StringBuilders.Rent();
+        sb.Append("**Retrieved ").Append(page.GetArrayLength()).Append(" messages:** \n");
+        var isFirst = true;
+        if (inOrder)
+        {
+            foreach (var message in page.EnumerateArray())
+            {
+                AppendEntry(sb, message, ref isFirst);
+            }
+        }
+        else
+        {
+            foreach (var message in page.EnumerateArray().OrderByDescending(IdOf))
+            {
+                AppendEntry(sb, message, ref isFirst);
+            }
+        }
+
+        return StringBuilders.ToStringAndReturn(sb);
+    }
 
     /// <summary>The replies to a message among those posted after it, oldest first.</summary>
     /// <param name="scanned">The messages posted after it.</param>
@@ -88,5 +117,45 @@ internal static class MessageListText
         }
 
         return StringBuilders.ToStringAndReturn(sb);
+    }
+
+    /// <summary>Whether a page already has its newest message first, which is how Discord usually sends it.</summary>
+    /// <param name="page">The page as Discord sent it.</param>
+    /// <returns>True when it has.</returns>
+    private static bool IsNewestFirst(JsonElement page)
+    {
+        var newer = ulong.MaxValue;
+        foreach (var message in page.EnumerateArray())
+        {
+            var id = IdOf(message);
+            if (id >= newer)
+            {
+                return false;
+            }
+
+            newer = id;
+        }
+
+        return true;
+    }
+
+    /// <summary>A message's ID.</summary>
+    /// <param name="message">The message as Discord sent it.</param>
+    /// <returns>The ID.</returns>
+    private static ulong IdOf(JsonElement message) => message.GetProperty("id"u8).GetId();
+
+    /// <summary>Adds one message of the history, on a line of its own, with the time NetCord shows: the one in its ID.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="message">The message as Discord sent it.</param>
+    /// <param name="isFirst">Whether it is the first one; false afterwards.</param>
+    private static void AppendEntry(StringBuilder sb, JsonElement message, ref bool isFirst)
+    {
+        if (!isFirst)
+        {
+            sb.Append('\n');
+        }
+
+        isFirst = false;
+        MessageFormatter.AppendJson(sb, message, NetCord.Snowflake.Timestamp(IdOf(message)));
     }
 }

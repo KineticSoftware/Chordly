@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using Chordly.Messages;
 using Chordly.Tests.Support;
@@ -7,7 +8,7 @@ using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Messages;
 
-/// <summary>The answers that pick messages out of many.</summary>
+/// <summary>The answers that show messages.</summary>
 public class MessageListTextTests
 {
     private static async Task<List<RestMessage>> MessagesAsync()
@@ -17,6 +18,31 @@ public class MessageListTextTests
             $"[{FakeDiscordHandler.MessageJson(4, ChannelId, "second reply", type: 19, messageReference: reference)},{FakeDiscordHandler.MessageJson(3, ChannelId, "Apples")},"
             + $"{FakeDiscordHandler.MessageJson(2, ChannelId, "first reply", type: 19, messageReference: reference)}]");
         return await discord.CreateClient().GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(3).ToListAsync(CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData(4, 3, 2)]
+    [InlineData(2, 3, 4)]
+    [InlineData(3, 2, 4)]
+    [InlineData(4, 2, 3)]
+    public void A_history_is_newest_first_whatever_order_Discord_sends(params int[] ids)
+    {
+        var page = "[" + string.Join(',', ids.Select(id => FakeDiscordHandler.MessageJson((ulong)id, ChannelId, $"text {id}"))) + "]";
+
+        var lines = MessageListText.History(JsonElement.Parse(page)).Split('\n');
+
+        Assert.Equal("**Retrieved 3 messages:** ", lines[0]);
+        Assert.Equal(["text 4", "text 3", "text 2"], lines[1..].Select(l => l.Split("```")[1]));
+    }
+
+    [Fact]
+    public void A_history_shows_the_time_in_the_message_id()
+    {
+        var sent = new DateTimeOffset(2026, 12, 15, 12, 30, 15, 250, TimeSpan.Zero);
+
+        var text = MessageListText.History(JsonElement.Parse($$"""[{"id":"{{NetCord.Snowflake.Create(sent)}}","content":"hi","timestamp":"2020-01-01T00:00:00+00:00"}]"""));
+
+        Assert.Contains("`2026-12-15T12:30:15.2500000+00:00`", text, StringComparison.Ordinal);
     }
 
     [Fact]

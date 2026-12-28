@@ -24,7 +24,6 @@ public class LayerBenchmarks
 {
     private readonly GuildId _guild = new(Fixtures.GuildId);
     private readonly RestClient _rest = CannedDiscord.CreateClient();
-    private IReadOnlyList<RestMessage> _messages = null!;
     private IReadOnlyList<IGuildChannel> _channels = null!;
     private IReadOnlyList<NetCord.Role> _roles = null!;
     private List<NetCord.GuildUser> _members = null!;
@@ -32,24 +31,9 @@ public class LayerBenchmarks
     [GlobalSetup]
     public async Task Setup()
     {
-        _messages = await FetchMessages();
         _channels = await FetchChannels();
         _roles = await FetchRoles();
         _members = await FetchMembers();
-    }
-
-    [Benchmark]
-    [BenchmarkCategory("messages_100")]
-    public async Task<List<RestMessage>> FetchMessages()
-        => await _rest.GetMessagesAsync(Fixtures.ChannelId, new PaginationProperties<ulong> { BatchSize = 100 }).Take(100).ToListAsync();
-
-    [Benchmark]
-    [BenchmarkCategory("messages_100")]
-    public string FormatMessages()
-    {
-        var sb = StringBuilders.Rent();
-        MessageFormatter.AppendAll(sb, _messages);
-        return StringBuilders.ToStringAndReturn(sb);
     }
 
     [Benchmark]
@@ -78,7 +62,7 @@ public class LayerBenchmarks
     public string FormatMembers() => MemberText.List("members", _members);
 }
 
-/// <summary>Chordly's own work on every tool call, and the two searches, which read Discord's JSON themselves.</summary>
+/// <summary>Chordly's own work on every tool call, and the reads of messages, which take Discord's JSON as it is.</summary>
 [MemoryDiagnoser]
 public class PerCallBenchmarks
 {
@@ -86,6 +70,7 @@ public class PerCallBenchmarks
     private const int SearchHits = 25;
 
     private readonly RestClient _rest = CannedDiscord.CreateClient();
+    private readonly ChannelId _channel = new(Fixtures.ChannelId);
     private readonly MessageSearch _search = MessageSearch.Parse(new MessageSearchArguments { SearchText = MessageFixtures.Searched });
     private Dictionary<string, JsonElement> _arguments = null!;
 
@@ -113,10 +98,15 @@ public class PerCallBenchmarks
         return MessageListText.Found(page, MessageFixtures.Searched, 0);
     }
 
+    /// <summary>The newest 100 messages of one channel.</summary>
+    [Benchmark]
+    public Task<string> ReadChannel()
+        => MessageReader.ReadAsync(_rest, _channel, 100, null, null, null, nameof(ReadChannel), CancellationToken.None);
+
     /// <summary>A search through 500 messages of one channel, which reads each page in place.</summary>
     [Benchmark]
     public Task<string> SearchChannel()
-        => ChannelSearch.RunAsync(_rest, new ChannelId(Fixtures.ChannelId), MessageFixtures.Searched, 500, CancellationToken.None);
+        => ChannelSearch.RunAsync(_rest, _channel, MessageFixtures.Searched, 500, CancellationToken.None);
 
     private Task<SearchPage> FetchHits() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None);
 }
