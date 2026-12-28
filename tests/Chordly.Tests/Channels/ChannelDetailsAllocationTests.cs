@@ -1,0 +1,26 @@
+using Chordly.Benchmarks.Harness;
+using Chordly.Channels;
+using Chordly.Tests.Support;
+using NetCord;
+
+namespace Chordly.Tests.Channels;
+
+/// <summary>Allocation budget for the text of get_channel (R-071), against the benchmarks' made-up server.</summary>
+public class ChannelDetailsAllocationTests
+{
+    [Fact]
+    public async Task Describing_a_channel_with_twenty_overwrites_costs_little_more_than_the_text()
+    {
+        using var rest = CannedDiscord.CreateClient();
+        var cancellation = TestContext.Current.CancellationToken;
+        var channel = (IGuildChannel)await rest.GetChannelAsync(Fixtures.ChannelId, cancellationToken: cancellation);
+        var roles = await rest.GetGuildRolesAsync(Fixtures.GuildId, cancellationToken: cancellation);
+        Assert.Equal(ChannelFixtures.MaxOverwrites, channel.PermissionOverwrites.Count);
+        var text = ChannelDetails.Text(channel, roles, stage: null, members: null);
+
+        var bytes = AllocationMeter.PerCall(() => ChannelDetails.Text(channel, roles, stage: null, members: null), 50);
+
+        // Was about 23,300 bytes: a new builder for each call, and lists and joined strings for each permission set.
+        Assert.True(bytes <= (text.Length * 2) + 1_000, $"Describing the channel allocated {bytes} bytes for {text.Length * 2} bytes of text");
+    }
+}

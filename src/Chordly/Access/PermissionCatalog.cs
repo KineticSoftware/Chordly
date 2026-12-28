@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Globalization;
 using System.Reflection;
+using System.Text;
 using Chordly.Common;
 using ModelContextProtocol.Server;
 using NetCord;
@@ -124,6 +125,22 @@ internal static class PermissionCatalog
         }
 
         return labels;
+    }
+
+    /// <summary>Adds what <see cref="Labels"/> returns to a text, separated by commas.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="permissions">The permission flags to name.</param>
+    public static void AppendLabels(StringBuilder sb, Permissions permissions)
+    {
+        var separator = string.Empty;
+        foreach (var (flag, label) in s_labels)
+        {
+            if (flag != 0 && (permissions & flag) == flag)
+            {
+                sb.Append(separator).Append(label);
+                separator = ", ";
+            }
+        }
     }
 
     /// <summary>Parses a comma-separated list of portal labels. Returns false on an unknown label.</summary>

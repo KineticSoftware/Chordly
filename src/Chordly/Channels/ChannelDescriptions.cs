@@ -143,12 +143,11 @@ internal static class ChannelDescriptions
             ? category
             : throw new McpException($"Channel {categoryId} is not a category.");
 
-    /// <summary>The detailed description of one channel, as <c>get_channel</c> shows it.</summary>
+    /// <summary>Adds the detailed description of one channel, as <c>get_channel</c> shows it.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
     /// <param name="channel">The channel to describe.</param>
-    /// <returns>The multi-line text.</returns>
-    public static string Info(IGuildChannel channel)
+    public static void AppendInfo(StringBuilder sb, IGuildChannel channel)
     {
-        var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"Type: {TypeName(channel)}\nName: {channel.Name}\nID: {IdOf(channel)}\n");
 
         switch (channel)
@@ -158,7 +157,7 @@ internal static class ChannelDescriptions
                 sb.Append(CultureInfo.InvariantCulture, $"Messages: {thread.MessageCount}\nMembers: {thread.UserCount}\n");
                 if (thread is PublicGuildThread { AppliedTags: { Count: > 0 } tags })
                 {
-                    sb.Append(CultureInfo.InvariantCulture, $"Tags: {string.Join(", ", tags)}\n");
+                    sb.Append("Tags: ").AppendJoin(", ", tags).Append('\n');
                 }
 
                 break;
@@ -194,8 +193,6 @@ internal static class ChannelDescriptions
         {
             sb.Append(CultureInfo.InvariantCulture, $"\nJump URL: https://discord.com/channels/{channel.GuildId}/{t.Id}");
         }
-
-        return sb.ToString();
     }
 
     /// <summary>The emoji a forum offers for reacting to a post.</summary>
@@ -215,12 +212,30 @@ internal static class ChannelDescriptions
     private static string ArchiveText(ThreadArchiveDuration? duration)
         => duration is { } value ? $"{((int)value).ToString(CultureInfo.InvariantCulture)} minutes" : "default";
 
-    /// <summary>The tags of a forum, one per line.</summary>
+    /// <summary>Adds the tags of a forum, one per line, or "(none)".</summary>
+    /// <param name="sb">The builder the text is added to.</param>
     /// <param name="forum">The forum channel whose tags are listed.</param>
-    /// <returns>One line per tag, or "(none)".</returns>
-    public static string TagLines(ForumGuildChannel forum)
-        => forum.AvailableTags.Count == 0
-            ? "  (none)"
-            : string.Join('\n', forum.AvailableTags.Select(t =>
-                $"  - {t.Name} (ID: {t.Id.ToString(CultureInfo.InvariantCulture)}){(t.Moderated ? " [moderators only]" : string.Empty)}{(t.EmojiName is { Length: > 0 } emoji ? " " + emoji : string.Empty)}"));
+    public static void AppendTagLines(StringBuilder sb, ForumGuildChannel forum)
+    {
+        if (forum.AvailableTags.Count == 0)
+        {
+            sb.Append("  (none)");
+            return;
+        }
+
+        for (var i = 0; i < forum.AvailableTags.Count; i++)
+        {
+            var tag = forum.AvailableTags[i];
+            sb.Append(i == 0 ? "  - " : "\n  - ").Append(tag.Name).Append(" (ID: ").Append(tag.Id).Append(')');
+            if (tag.Moderated)
+            {
+                sb.Append(" [moderators only]");
+            }
+
+            if (!string.IsNullOrEmpty(tag.EmojiName))
+            {
+                sb.Append(' ').Append(tag.EmojiName);
+            }
+        }
+    }
 }
