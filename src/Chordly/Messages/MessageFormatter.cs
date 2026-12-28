@@ -76,7 +76,7 @@ internal static class MessageFormatter
     }
 
     /// <summary>
-    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The searches read their messages in place, so
+    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The history and the searches are read in place, so
     /// these are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
     /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
