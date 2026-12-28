@@ -107,10 +107,19 @@ public class PerCallBenchmarks
     public string LogArguments() => ToolCallLog.FormatArguments(_arguments);
 
     [Benchmark]
-    public Task SearchFetch() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None);
+    public async Task<int> SearchFetch()
+    {
+        using var page = await FetchHits();
+        return page.Messages.Count;
+    }
 
-    /// <summary>With the fetch, because the JSON becomes objects when it is first read: formatting one page again and again would not show that.</summary>
+    /// <summary>With the fetch, because the hits are read from memory that belongs to it.</summary>
     [Benchmark]
     public async Task<string> SearchFetchAndFormat()
-        => MessageListText.Found(await _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None), MessageFixtures.Searched, 0);
+    {
+        using var page = await FetchHits();
+        return MessageListText.Found(page, MessageFixtures.Searched, 0);
+    }
+
+    private Task<SearchPage> FetchHits() => _search.RunAsync(_rest, new GuildId(Fixtures.GuildId), SearchHits, CancellationToken.None);
 }

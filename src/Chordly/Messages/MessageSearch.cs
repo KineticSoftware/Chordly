@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using System.Text;
 using Chordly.Common;
 using ModelContextProtocol;
@@ -177,7 +176,7 @@ internal sealed record MessageSearch
     /// <returns>The query string, with its leading <c>?</c>, already escaped.</returns>
     internal string Query(int limit, int offset)
     {
-        StringBuilder q = new("?");
+        var q = StringBuilders.Rent().Append('?');
         Add(q, "sort_by", SortBy);
         Add(q, "sort_order", SortOrder);
         Add(q, "content", Content);
@@ -201,7 +200,7 @@ internal sealed record MessageSearch
         Add(q, "include_nsfw", IncludeNsfw is { } nsfw ? (nsfw ? "true" : "false") : null);
         Add(q, "limit", limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Add(q, "offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return q.ToString();
+        return StringBuilders.ToStringAndReturn(q);
     }
 
     /// <summary>Runs the search, page by page, until enough hits are collected or Discord has no more.</summary>
@@ -209,42 +208,32 @@ internal sealed record MessageSearch
     /// <param name="guild">ID of the server.</param>
     /// <param name="wanted">How many hits to return at most.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The hits, how many Discord says match in all, and whether Discord is still building its index.</returns>
+    /// <returns>The hits, for the caller to dispose, with how many Discord says match in all and whether it is still building its index.</returns>
     internal async Task<SearchPage> RunAsync(RestClient rest, GuildId guild, int wanted, CancellationToken cancellationToken)
     {
-        List<JsonNode> hits = [];
-        int? total = null;
-        var offset = Offset;
-        while (hits.Count < wanted)
+        var page = new SearchPage(wanted);
+        try
         {
-            var answer = await RawRest.GetAsync(rest, $"/guilds/{guild}/messages/search", cancellationToken, Query(Math.Min(PageSize, wanted - hits.Count), offset));
-            if (answer?["messages"] is not JsonArray groups)
+            var offset = Offset;
+            while (page.Messages.Count < wanted)
             {
-                // Discord answers "index not yet available" (code 110000) while it builds the search index for a server.
-                return new SearchPage(hits, total, hits.Count == 0);
-            }
-
-            total = answer["total_results"]?.GetValue<int>() ?? total;
-            if (groups.Count == 0)
-            {
-                break;
-            }
-
-            foreach (var group in groups)
-            {
-                foreach (var message in group?.AsArray() ?? [])
+                var query = Query(Math.Min(PageSize, wanted - page.Messages.Count), offset);
+                var groups = page.Add(await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/messages/search", cancellationToken, query));
+                if (groups == 0)
                 {
-                    if (message is not null && hits.Count < wanted)
-                    {
-                        hits.Add(message);
-                    }
+                    break;
                 }
+
+                offset += groups;
             }
 
-            offset += groups.Count;
+            return page;
         }
-
-        return new SearchPage(hits, total, Indexing: false);
+        catch
+        {
+            page.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Reads comma-separated free text, dropping repeats.</summary>
@@ -303,12 +292,6 @@ internal sealed record MessageSearch
         }
     }
 }
-
-/// <summary>The hits of one search.</summary>
-/// <param name="Messages">The messages, as Discord sent them.</param>
-/// <param name="Total">How many messages match in all, when Discord said.</param>
-/// <param name="Indexing">True when Discord has no index for the server yet.</param>
-internal sealed record SearchPage(List<JsonNode> Messages, int? Total, bool Indexing);
 
 /// <summary>The text arguments of <c>search_messages</c>' server-wide search.</summary>
 internal sealed record MessageSearchArguments

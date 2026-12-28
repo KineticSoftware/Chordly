@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using NetCord.Rest;
 using NetCord;
@@ -14,8 +15,6 @@ namespace Chordly.Messages;
 /// </summary>
 internal static class MessageFormatter
 {
-    private const string DefaultFence = "```";
-
     private static readonly SearchValues<char> s_unsafeInName = SearchValues.Create("\r\n`");
 
     /// <summary>One message as a single list entry.</summary>
@@ -78,39 +77,73 @@ internal static class MessageFormatter
 
     /// <summary>
     /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The server-wide search is a raw request, so its
-    /// hits are never turned into <see cref="RestMessage"/> objects.
+    /// hits are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
     /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="message">The message as Discord sent it.</param>
-    public static void AppendJson(StringBuilder sb, System.Text.Json.Nodes.JsonNode message)
+    public static void AppendJson(StringBuilder sb, JsonElement message)
     {
-        var author = message["author"];
-        sb.Append("- (ID: ").Append((string?)message["id"]).Append(") **[").Append(Name((string?)author?["username"] ?? "unknown"))
-            .Append("]** (Author ID: ").Append((string?)author?["id"]).Append(") `");
-        if (DateTimeOffset.TryParse((string?)message["timestamp"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
+        // Every text below is written here and used before the next one replaces it.
+        var buffer = ArrayPool<char>.Shared.Rent(message.MaxTextLength());
+        try
         {
-            AppendTimestamp(sb, when);
-        }
-
-        sb.Append('`');
-        if ((int?)message["type"] == (int)MessageType.Reply && (string?)message["message_reference"]?["message_id"] is { } replied)
-        {
-            sb.Append(" [Reply to: ").Append(replied).Append(']');
-        }
-
-        sb.Append(": ");
-        AppendFenced(sb, (string?)message["content"] ?? string.Empty);
-        if (message["attachments"] is System.Text.Json.Nodes.JsonArray { Count: > 0 } attachments)
-        {
-            sb.Append("\n  Attachments:");
-            foreach (var attachment in attachments)
+            var author = message.Field("author"u8);
+            sb.Append("- (ID: ").Append(TextOr(message.Field("id"u8), buffer, string.Empty)).Append(") **[");
+            AppendName(sb, TextOr(author.Field("username"u8), buffer, "unknown"));
+            sb.Append("]** (Author ID: ").Append(TextOr(author.Field("id"u8), buffer, string.Empty)).Append(") `");
+            if (DateTimeOffset.TryParse(TextOr(message.Field("timestamp"u8), buffer, string.Empty), CultureInfo.InvariantCulture, DateTimeStyles.None, out var when))
             {
-                sb.Append("\n    - (Attachment ID: ").Append((string?)attachment?["id"]).Append(") `").Append(Name((string?)attachment?["filename"] ?? "file")).Append("` (");
-                AppendSize(sb, (long?)attachment?["size"] ?? 0);
-                sb.Append(", ").Append((string?)attachment?["content_type"] ?? "unknown").Append(") URL: ").Append((string?)attachment?["url"]);
+                AppendTimestamp(sb, when);
             }
+
+            sb.Append('`');
+            if (message.Field("type"u8) is var type && type.HasValue() && type.GetInt32() == (int)MessageType.Reply
+                && message.Field("message_reference"u8).Field("message_id"u8).TryGetText(buffer, out var replied))
+            {
+                sb.Append(" [Reply to: ").Append(replied).Append(']');
+            }
+
+            sb.Append(": ");
+            AppendFenced(sb, TextOr(message.Field("content"u8), buffer, string.Empty));
+            AppendJsonAttachments(sb, message.Field("attachments"u8), buffer);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
         }
     }
+
+    /// <summary>Adds the files of a message from Discord's JSON.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="attachments">The message's attachments; anything but a list with items adds nothing.</param>
+    /// <param name="buffer">Room for any text of the message.</param>
+    private static void AppendJsonAttachments(StringBuilder sb, JsonElement attachments, Span<char> buffer)
+    {
+        if (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() == 0)
+        {
+            return;
+        }
+
+        sb.Append("\n  Attachments:");
+        foreach (var attachment in attachments.EnumerateArray())
+        {
+            sb.Append("\n    - (Attachment ID: ").Append(TextOr(attachment.Field("id"u8), buffer, string.Empty)).Append(") `");
+            AppendName(sb, TextOr(attachment.Field("filename"u8), buffer, "file"));
+            sb.Append("` (");
+            AppendSize(sb, attachment.Field("size"u8) is var size && size.HasValue() ? size.GetInt64() : 0);
+            sb.Append(", ").Append(TextOr(attachment.Field("content_type"u8), buffer, "unknown"));
+            sb.Append(") URL: ").Append(TextOr(attachment.Field("url"u8), buffer, string.Empty));
+        }
+    }
+
+    /// <summary>The text of a JSON string, or other text when the field is missing or null.</summary>
+    /// <param name="element">The field.</param>
+    /// <param name="buffer">Where the text is written; it holds until the next text is written there.</param>
+    /// <param name="otherwise">The text for a missing field.</param>
+    /// <returns>The text.</returns>
+    private static ReadOnlySpan<char> TextOr(JsonElement element, Span<char> buffer, string otherwise)
+        => element.TryGetText(buffer, out var text) ? text : otherwise;
+
     /// <summary>Writes the timestamp in the round-trip format (<c>2026-12-15T12:00:00.0000000+00:00</c>) without building a string.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="value">The time.</param>
@@ -138,20 +171,39 @@ internal static class MessageFormatter
             {
                 for (var i = 0; i < span.Length; i++)
                 {
-                    span[i] = source[i] switch { '\r' or '\n' => ' ', '`' => '\'', var c => c };
+                    span[i] = SafeInName(source[i]);
                 }
             });
+
+    /// <summary>Adds a name the way <see cref="Name"/> makes it safe, without a string for it.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="value">The name to make safe.</param>
+    internal static void AppendName(StringBuilder sb, ReadOnlySpan<char> value)
+    {
+        while (value.IndexOfAny(s_unsafeInName) is var at and >= 0)
+        {
+            sb.Append(value[..at]).Append(SafeInName(value[at]));
+            value = value[(at + 1)..];
+        }
+
+        sb.Append(value);
+    }
+
+    /// <summary>What stands for one character of a name.</summary>
+    /// <param name="c">The character.</param>
+    /// <returns>A space for a line break, an apostrophe for a backtick, or the character itself.</returns>
+    private static char SafeInName(char c) => c switch { '\r' or '\n' => ' ', '`' => '\'', _ => c };
 
     /// <summary>Writes <paramref name="text"/> inside a backtick fence that no run of backticks in the text can end.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="text">The text to fence.</param>
-    internal static void AppendFenced(StringBuilder sb, string text)
+    internal static void AppendFenced(StringBuilder sb, ReadOnlySpan<char> text)
     {
         var longest = LongestBacktickRun(text);
-        var fence = longest < 3 ? DefaultFence : new string('`', longest + 1);
+        var fence = longest < 3 ? 3 : longest + 1;
 
         // A backtick at either end would merge with the fence into a longer run, so pad that side with a space.
-        sb.Append(fence);
+        sb.Append('`', fence);
         if (text.StartsWith('`'))
         {
             sb.Append(' ');
@@ -163,7 +215,7 @@ internal static class MessageFormatter
             sb.Append(' ');
         }
 
-        sb.Append(fence);
+        sb.Append('`', fence);
     }
 
     /// <summary>The length of the longest run of backticks in the text.</summary>

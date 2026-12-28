@@ -1,0 +1,44 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace Chordly.Common;
+
+/// <summary>Reading JSON in place, where a field can be missing or null and its text is wanted without a string of its own.</summary>
+internal static class JsonElements
+{
+    /// <summary>A field of an object.</summary>
+    /// <param name="element">The object, or anything else, which has no fields.</param>
+    /// <param name="name">The field's name.</param>
+    /// <returns>The field, or an element of kind <see cref="JsonValueKind.Undefined"/> when there is none.</returns>
+    public static JsonElement Field(this JsonElement element, ReadOnlySpan<byte> name)
+        => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var field) ? field : default;
+
+    /// <summary>Whether there is a value: not a missing field and not <c>null</c>.</summary>
+    /// <param name="element">The element.</param>
+    /// <returns>True when there is one.</returns>
+    public static bool HasValue(this JsonElement element) => element.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
+
+    /// <summary>How many characters are enough for any text inside an element: its length in the JSON.</summary>
+    /// <param name="element">The element.</param>
+    /// <returns>The number of characters.</returns>
+    public static int MaxTextLength(this JsonElement element) => JsonMarshal.GetRawUtf8Value(element).Length;
+
+    /// <summary>Writes a JSON string's text, with its escapes resolved, into a buffer.</summary>
+    /// <param name="element">The string, or a missing field or <c>null</c>.</param>
+    /// <param name="buffer">Room for at least <see cref="MaxTextLength"/> characters.</param>
+    /// <param name="text">The text, which is part of the buffer and holds until the next text is written there.</param>
+    /// <returns>False when there is no value.</returns>
+    public static bool TryGetText(this JsonElement element, Span<char> buffer, out ReadOnlySpan<char> text)
+    {
+        if (!element.HasValue())
+        {
+            text = default;
+            return false;
+        }
+
+        var reader = new Utf8JsonReader(JsonMarshal.GetRawUtf8Value(element));
+        reader.Read();
+        text = buffer[..reader.CopyString(buffer)];
+        return true;
+    }
+}
