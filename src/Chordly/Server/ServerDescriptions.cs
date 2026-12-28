@@ -13,33 +13,10 @@ internal static class ServerDescriptions
     /// <summary>The first part of <c>get_server</c>: name, owner, member and channel counts, boosts and settings.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="guild">The server, fetched with its counts.</param>
-    /// <param name="channels">The server's channels.</param>
+    /// <param name="channels">How many channels the server has.</param>
     /// <param name="owner">The server's owner.</param>
-    public static void AppendOverview(StringBuilder sb, RestGuild guild, IReadOnlyList<IGuildChannel> channels, User owner)
+    public static void AppendOverview(StringBuilder sb, RestGuild guild, ChannelCounts channels, User owner)
     {
-        var text = 0;
-        var voice = 0;
-        var categories = 0;
-        for (var i = 0; i < channels.Count; i++)
-        {
-            var channel = channels[i];
-
-            // NetCord's voice, stage and announcement channels all derive from TextGuildChannel (F-002),
-            // so exclude them to count plain text channels only.
-            if (channel is TextGuildChannel and not IVoiceGuildChannel and not AnnouncementGuildChannel)
-            {
-                text++;
-            }
-            else if (channel is VoiceGuildChannel)
-            {
-                voice++;
-            }
-            else if (channel is CategoryGuildChannel)
-            {
-                categories++;
-            }
-        }
-
         sb.Append(CultureInfo.InvariantCulture,
             $"""
             Server Name: {guild.Name}
@@ -48,9 +25,9 @@ internal static class ServerDescriptions
             Created On: {guild.CreatedAt:yyyy-MM-dd}
             Members: {guild.ApproximateUserCount}
             Channels:
-             - Text: {text}
-             - Voice: {voice}
-             - Categories: {categories}
+             - Text: {channels.Text}
+             - Voice: {channels.Voice}
+             - Categories: {channels.Categories}
             Boosts:
              - Count: {guild.PremiumSubscriptionCount}
              - Tier: {guild.PremiumTier}

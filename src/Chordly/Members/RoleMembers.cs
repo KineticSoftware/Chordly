@@ -130,23 +130,12 @@ internal static class RoleMembers
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer, for the caller to dispose.</returns>
     private static Task<PooledJson> PageAsync(RestClient rest, GuildId guild, UserId? after, CancellationToken cancellationToken)
-        => GetListAsync(
+        => RawRest.GetGuildListAsync(
             rest,
             $"/guilds/{guild}/members",
             guild,
-            after is { } id ? $"?limit={MemberLookup.MaxMembers}&after={id}" : $"?limit={MemberLookup.MaxMembers}",
-            cancellationToken);
-
-    /// <summary>One of the server's lists. An answer with no body is an error: read as an empty list, it would make a part look like the whole.</summary>
-    /// <param name="rest">The Discord REST client.</param>
-    /// <param name="route">The list's route.</param>
-    /// <param name="guild">ID of the server.</param>
-    /// <param name="query">The query string with its leading ?, or null.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>Discord's answer, for the caller to dispose.</returns>
-    private static async Task<PooledJson> GetListAsync(RestClient rest, FormattableString route, GuildId guild, string? query, CancellationToken cancellationToken)
-        => await RawRest.GetPooledAsync(rest, route, cancellationToken, query, new TopLevelResourceInfo(guild.Value))
-            ?? throw new JsonException("Discord sent an empty answer instead of a list.");
+            cancellationToken,
+            after is { } id ? $"?limit={MemberLookup.MaxMembers}&after={id}" : $"?limit={MemberLookup.MaxMembers}");
 
     /// <summary>Whether a member has a role.</summary>
     /// <param name="member">The member as Discord sent it.</param>
@@ -186,7 +175,7 @@ internal static class RoleMembers
     /// <returns>The name.</returns>
     private static async Task<string> NameAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
     {
-        using var roles = await GetListAsync(rest, $"/guilds/{guild}/roles", guild, null, cancellationToken);
+        using var roles = await RawRest.GetGuildListAsync(rest, $"/guilds/{guild}/roles", guild, cancellationToken);
         foreach (var each in roles.Root.EnumerateArray())
         {
             if (each.GetProperty("id"u8).GetId() == role.Value)

@@ -27,7 +27,7 @@ public class ServerDescriptionsTests
         var sb = new StringBuilder();
 
         ServerDescriptions.AppendOverview(
-            sb, guild, await rest.GetGuildChannelsAsync(GuildId, cancellationToken: cancellation), await rest.GetUserAsync(5, cancellationToken: cancellation));
+            sb, guild, await ChannelCounts.GetAsync(rest, new(GuildId), cancellation), await rest.GetUserAsync(5, cancellationToken: cancellation));
 
         var text = sb.ToString().ReplaceLineEndings("\n");
         Assert.Contains("Owner: owner", text, StringComparison.Ordinal);

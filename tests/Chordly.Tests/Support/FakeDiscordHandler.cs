@@ -1,4 +1,5 @@
 using Chordly.Access;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using NetCord.Rest;
@@ -83,6 +84,18 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
 
     private static HttpResponseMessage Json(HttpStatusCode status, string json)
         => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    /// <summary>An empty list that was the last request Discord allows for an hour.</summary>
+    public static HttpResponseMessage LimitUsedUp()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
+        response.Headers.Add("X-RateLimit-Bucket", "abc");
+        response.Headers.Add("X-RateLimit-Limit", "10");
+        response.Headers.Add("X-RateLimit-Remaining", "0");
+        response.Headers.Add("X-RateLimit-Reset-After", "3600");
+        response.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        return response;
+    }
 
     public void AddDefaultHeader(string name, IEnumerable<string> values)
     {

@@ -54,7 +54,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         var (guild, channels, owner) = await DiscordErrors.RunAsync(async () =>
         {
             var guild = await rest.GetGuildAsync(id.Value, withCounts: true, cancellationToken: cancellationToken);
-            var channels = await rest.GetGuildChannelsAsync(id.Value, cancellationToken: cancellationToken);
+            var channels = await ChannelCounts.GetAsync(rest, id, cancellationToken);
             var owner = await rest.GetUserAsync(guild.OwnerId, cancellationToken: cancellationToken);
             return (guild, channels, owner);
         });

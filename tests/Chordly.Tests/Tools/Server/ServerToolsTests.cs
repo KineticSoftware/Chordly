@@ -51,6 +51,32 @@ public class ServerToolsTests
         Assert.Contains("Description: A test", text, StringComparison.Ordinal);
     }
 
+    // Counted from what Discord sends, whatever the server does with it. Types: 0 text, 2 voice, 4 category, 5 announcement,
+    // 10 to 12 threads, 13 stage, 14 directory, 15 forum, 16 media, 99 one that does not exist yet.
+    [Theory]
+    [InlineData(0, 1, 0, 0)]
+    [InlineData(2, 0, 1, 0)]
+    [InlineData(4, 0, 0, 1)]
+    [InlineData(5, 0, 0, 0)]
+    [InlineData(10, 0, 0, 0)]
+    [InlineData(11, 0, 0, 0)]
+    [InlineData(12, 0, 0, 0)]
+    [InlineData(13, 0, 0, 0)]
+    [InlineData(14, 0, 0, 0)]
+    [InlineData(15, 0, 0, 0)]
+    [InlineData(16, 0, 0, 0)]
+    [InlineData(99, 0, 0, 0)]
+    public async Task Only_plain_text_voice_and_category_channels_are_counted(int type, int text, int voice, int categories)
+    {
+        var discord = WithGuild().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", $"[{FakeDiscordHandler.ChannelJson(8, type, GuildId, "c")}]");
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, answer) = await CallAsync(server, "get_server");
+
+        Assert.False(isError, answer);
+        Assert.Contains($" - Text: {text}\n - Voice: {voice}\n - Categories: {categories}\n", answer.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Get_server_adds_the_requested_extras_and_reports_one_it_cannot_read_in_place()
     {
