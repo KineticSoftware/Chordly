@@ -11,33 +11,33 @@ public class CallProgressTests
 {
     private sealed class Collector : IProgress<ProgressNotificationValue>
     {
-        public List<ProgressNotificationValue> Values { get; } = [];
+        private readonly TaskCompletionSource<ProgressNotificationValue> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public void Report(ProgressNotificationValue value)
-        {
-            lock (Values)
-            {
-                Values.Add(value);
-            }
-        }
+        public void Report(ProgressNotificationValue value) => _first.TrySetResult(value);
+
+        /// <summary>
+        /// The first notification. The fake Discord waits for it before it answers the second page: the client drops a notification
+        /// that it handles after the call's answer, so with a fixed pause instead a busy machine loses it.
+        /// </summary>
+        /// <returns>The notification, or null when none came in half a minute.</returns>
+        public ProgressNotificationValue? WaitForFirst() => _first.Task.Wait(TimeSpan.FromSeconds(30)) ? _first.Task.Result : null;
     }
 
     private static string Page(int number, int count = 100)
         => "[" + string.Join(',', Enumerable.Range(0, count).Select(i => FakeDiscordHandler.MessageJson(999000000000000000 - (ulong)(number * 1000 + i), ChannelId, "hello " + i))) + "]";
 
-    /// <summary>
-    /// Pages of messages whose second page comes after a pause, so the client is still waiting for the answer when the first progress
-    /// notification arrives (a notification that lands after the answer is dropped by the client).
-    /// </summary>
-    private static FakeDiscordHandler SlowSecondPage()
+    /// <summary>Pages of messages, of which the second comes when the first progress notification has arrived.</summary>
+    /// <param name="progress">What the client was told.</param>
+    /// <returns>The fake.</returns>
+    private static FakeDiscordHandler SecondPageAfter(Collector progress)
     {
         var pages = 0;
         return new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", _ =>
         {
             var number = Interlocked.Increment(ref pages);
-            if (number > 1)
+            if (number == 2)
             {
-                Thread.Sleep(400);
+                progress.WaitForFirst();
             }
 
             return (System.Net.HttpStatusCode.OK, Page(number));
@@ -49,9 +49,8 @@ public class CallProgressTests
     [InlineData("read_messages", "repliesToMessageId", "5", MessageListText.ReplyScanDepth)]
     public async Task A_message_scan_reports_progress_to_a_client_that_asked_for_it(string tool, string argument, string value, int total)
     {
-        var discord = SlowSecondPage();
-        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
         var progress = new Collector();
+        await using var server = await TestMcpServer.StartAsync(SecondPageAfter(progress), GuildId.ToString());
 
         var result = await server.Client.CallToolAsync(
             tool,
@@ -60,8 +59,8 @@ public class CallProgressTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotEqual(true, result.IsError);
-        Assert.NotEmpty(progress.Values);
-        var first = progress.Values[0];
+        var first = progress.WaitForFirst();
+        Assert.NotNull(first);
         Assert.Equal(100, first.Progress);
         Assert.Equal(total, first.Total);
         Assert.Equal("Read 100 messages", first.Message);
@@ -82,6 +81,7 @@ public class CallProgressTests
     public async Task The_role_member_scan_reports_how_many_members_it_has_gone_through()
     {
         const ulong role = 600000000000000002;
+        var progress = new Collector();
         var members = "[" + string.Join(',', Enumerable.Range(0, 1000).Select(i => FakeDiscordHandler.MemberJson(100000000000000000 + (ulong)i, "u" + i, roles: "\"1\""))) + "]";
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(GuildId, "@everyone", position: 0)},{FakeDiscordHandler.RoleJson(role, "Guests", position: 1)}]")
@@ -93,11 +93,10 @@ public class CallProgressTests
                     return (System.Net.HttpStatusCode.OK, members);
                 }
 
-                Thread.Sleep(400);
+                progress.WaitForFirst();
                 return (System.Net.HttpStatusCode.OK, "[]");
             });
         await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
-        var progress = new Collector();
 
         var result = await server.Client.CallToolAsync(
             "get_members",
@@ -106,8 +105,8 @@ public class CallProgressTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.NotEqual(true, result.IsError);
-        Assert.NotEmpty(progress.Values);
-        var first = progress.Values[0];
+        var first = progress.WaitForFirst();
+        Assert.NotNull(first);
         Assert.Equal(1000, first.Progress);
         Assert.Equal("Scanned 1000 members, 0 have the role so far", first.Message);
     }
