@@ -117,6 +117,15 @@ public class PersonaTests
     }
 
     [Fact]
+    public void A_path_that_cannot_be_one_is_a_problem_and_not_a_crash()
+    {
+        var persona = new PersonaOptions { File = "a\0b" };
+
+        Assert.StartsWith("The persona file cannot be read", ServerPersona.Problem(persona), StringComparison.Ordinal);
+        Assert.Equal(Base, ServerPersona.Instructions(persona));
+    }
+
+    [Fact]
     public void A_file_name_that_could_be_a_token_is_not_repeated()
     {
         var problem = ServerPersona.Problem(new PersonaOptions { File = FakeDiscordHandler.Token });

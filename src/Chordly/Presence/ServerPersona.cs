@@ -67,7 +67,7 @@ internal static class ServerPersona
         {
             text = File.ReadAllText(path).Trim();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
             return (null, configured is not null && !SettingText.CanShowPath(configured)
                 ? "The persona file cannot be read (its name is not shown, in case it is a token)."

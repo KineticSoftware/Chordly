@@ -67,10 +67,12 @@ public class StartupFailureTests
         Assert.StartsWith($"ERROR: {variable} ", line, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_missing_persona_file_exits_with_a_message_over_http()
+    [Theory]
+    [InlineData("stdio")]
+    [InlineData("http")]
+    public async Task A_missing_persona_file_exits_with_a_message(string transport)
     {
-        var (exitCode, error) = await RunAsync("http", env =>
+        var (exitCode, error) = await RunAsync(transport, env =>
         {
             env["CHORDLY_DISCORD_TOKEN"] = "not-a-real-token";
             env["CHORDLY_PERSONA_FILE"] = Path.Combine(Path.GetTempPath(), "no-such-persona-" + Guid.NewGuid().ToString("N"));
