@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Chordly.Members;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
+using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Members;
@@ -122,5 +124,67 @@ public class RoleMembersTests
 
         Assert.Equal(2, pages.Length);
         Assert.EndsWith("There are more: call again with after=7.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancelling_stops_a_page_request_that_is_under_way()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        // The page is not full: after a full one the scan looks at the token itself, whether the request had it or not.
+        var discord = Server(total: 3, Page(1, 2, 1));
+        discord.Override = r =>
+        {
+            if (r.PathAndQuery.Contains("/members?", StringComparison.Ordinal))
+            {
+                cancel.Cancel();
+            }
+
+            return null;
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => RoleMembers.ListAsync(discord.CreateClient(), new(GuildId), new(Role), 10, null, cancel.Token));
+    }
+
+    [Theory]
+    [InlineData("roles")]
+    [InlineData("members")]
+    public async Task A_rate_limit_that_NetCord_ran_into_holds_the_scan_back_too(string list)
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = Server(total: 3, Page(1, 2, 1));
+        discord.Override = r => r.PathAndQuery.Split('?')[0].EndsWith($"/{list}", StringComparison.Ordinal) ? UsedUp() : null;
+        using var rest = discord.CreateClient();
+        if (list == "roles")
+        {
+            await rest.GetGuildRolesAsync(GuildId, cancellationToken: cancel.Token);
+        }
+        else
+        {
+            await rest.GetGuildUsersAsync(GuildId).ToListAsync(cancel.Token);
+        }
+
+        var scan = RoleMembers.ListAsync(rest, new(GuildId), new(Role), 10, null, cancel.Token);
+
+        // The fake answers at once, so a scan that is not held back has already sent its request, and the limit lasts an hour.
+        Assert.False(scan.IsCompleted);
+        Assert.Single(discord.Requests, r => r.PathAndQuery.Split('?')[0].EndsWith($"/{list}", StringComparison.Ordinal));
+        await cancel.CancelAsync();
+
+        // Bounded, so a request that does not listen to the token fails here instead of waiting out the hour.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>An empty list that was the last request Discord allows for an hour.</summary>
+    private static HttpResponseMessage UsedUp()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
+        response.Headers.Add("X-RateLimit-Bucket", "abc");
+        response.Headers.Add("X-RateLimit-Limit", "10");
+        response.Headers.Add("X-RateLimit-Remaining", "0");
+        response.Headers.Add("X-RateLimit-Reset-After", "3600");
+        response.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        return response;
     }
 }
