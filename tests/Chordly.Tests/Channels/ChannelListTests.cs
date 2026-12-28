@@ -82,6 +82,15 @@ public class ChannelListTests
     }
 
     [Fact]
+    public async Task Many_channels_with_equal_positions_keep_Discords_order()
+    {
+        // More than a few: a short list is sorted in a way that never swaps equal ones.
+        using var rest = Server($"[{string.Join(',', Enumerable.Range(1, 200).Select(i => Json((ulong)i, 0, $"channel {i}", position: i % 3)))}]").CreateClient();
+
+        Assert.Equal(Expected(await rest.GetGuildChannelsAsync(GuildId, cancellationToken: Token)), await ReadAsync(rest));
+    }
+
+    [Fact]
     public async Task Escaped_characters_and_emoji_in_a_name_are_shown_and_searched_as_text()
     {
         using var rest = Server($"[{Json(1, 0, """caf\u00e9-\ud83c\udf89-\"x\"-🎮""")},{Json(2, 0, "plain")}]").CreateClient();
