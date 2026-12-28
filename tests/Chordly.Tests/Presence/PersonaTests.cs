@@ -117,12 +117,22 @@ public class PersonaTests
     }
 
     [Fact]
+    public void A_file_name_that_could_be_a_token_is_not_repeated()
+    {
+        var problem = ServerPersona.Problem(new PersonaOptions { File = FakeDiscordHandler.Token });
+
+        Assert.Equal("The persona file cannot be read (its name is not shown, in case it is a token).", problem);
+        Assert.Contains("no-such-persona", ServerPersona.Problem(new PersonaOptions { File = "no-such-persona.md" }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_empty_configured_file_fails_validation()
     {
         var path = TempFile("   \n");
         try
         {
             Assert.Contains("empty", ServerPersona.Problem(new PersonaOptions { File = path }), StringComparison.Ordinal);
+            Assert.Equal(Base, ServerPersona.Instructions(new PersonaOptions { File = path }));
         }
         finally
         {
@@ -143,6 +153,8 @@ public class PersonaTests
             var result = validator.Validate(null, new ChordlyOptions { Token = "t", Persona = new() { File = tooLong } });
             Assert.True(result.Failed);
             Assert.Contains("2000", result.FailureMessage, StringComparison.Ordinal);
+            Assert.Equal(Base, ServerPersona.Instructions(new PersonaOptions { File = tooLong }));
+            Assert.False(ServerPersona.IsOn(new PersonaOptions { File = tooLong }));
         }
         finally
         {

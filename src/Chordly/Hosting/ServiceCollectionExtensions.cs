@@ -104,9 +104,13 @@ internal static class ServiceCollectionExtensions
     /// <param name="configuration">The server's configuration.</param>
     /// <returns>The MCP server builder.</returns>
     internal static IMcpServerBuilder AddChordlyMcpServer(this IServiceCollection services, IConfiguration configuration)
-        => services
-            .AddMcpServer(options => options.ServerInstructions = InstructionsFor(configuration))
+    {
+        // Built here, once: over HTTP the callback runs for every request, and the persona is a file.
+        var instructions = InstructionsFor(configuration);
+        return services
+            .AddMcpServer(options => options.ServerInstructions = instructions)
             .WithDiscordTools();
+    }
 
     /// <summary>Adds every tool, with the operator's tool filter and the per-call time limit. Tests use this too, so they run the real wiring.</summary>
     /// <param name="builder">The MCP server builder.</param>
