@@ -10,6 +10,7 @@ namespace Chordly.Common;
 /// </summary>
 internal sealed class PooledJson : IDisposable
 {
+    // For a stream that does not know its length. HttpClient's do: it has the whole answer in memory before NetCord hands it on.
     private const int FirstBuffer = 32 * 1024;
 
     private readonly JsonDocument _document;
@@ -30,7 +31,9 @@ internal sealed class PooledJson : IDisposable
     /// <returns>The JSON, or null when the body is empty (204).</returns>
     public static async Task<PooledJson?> ReadAsync(Stream stream, CancellationToken cancellationToken)
     {
-        byte[]? buffer = ArrayPool<byte>.Shared.Rent(FirstBuffer);
+        // Every size a buffer grows through is a new array for a thread the pool has none for, as after a pause. The byte more than
+        // the answer is for the read that finds its end: a full buffer would grow.
+        byte[]? buffer = ArrayPool<byte>.Shared.Rent(stream.CanSeek ? (int)stream.Length + 1 : FirstBuffer);
         try
         {
             var length = 0;
