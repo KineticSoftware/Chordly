@@ -44,7 +44,7 @@ Add `--job short` for a quicker run with rougher times. The allocation column st
 dotnet run -c Release --project benchmarks/Chordly.Benchmarks -- allocations
 ```
 
-Prints the bytes a call for every scenario in about a minute. Three runs agree to within 0.5%; the largest calls are repeated less often, as set in `Harness/Scenarios.cs`. `--json <file>` keeps the figures, and `--baseline <file>` shows the change against figures kept earlier. The Test workflow runs it on a pull request and on its base branch, and puts both in the pull request's report comment. Each side is measured with its own benchmark code, so a changed scenario or canned answer shows as a change too.
+Prints the bytes a call for every scenario in about a minute. Three runs agree to within 0.5%; the largest calls are repeated less often, as set in `Harness/Scenarios.cs`. `--json <file>` keeps the figures, and `--baseline <file>` shows the change against figures kept earlier. The CI workflow runs it on a pull request and on its base branch, and puts both in the pull request's report comment. Each side is measured with its own benchmark code, so a changed scenario or canned answer shows as a change too.
 
 ## Allocation profile (which code and which types)
 

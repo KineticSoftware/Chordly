@@ -1,4 +1,4 @@
-// Writes one system's unit test results, and its line coverage when given, as Markdown. The Test workflow puts it in the
+// Writes one system's unit test results, and its line coverage when given, as Markdown. The CI workflow puts it in the
 // pull request's report comment.
 //
 // Usage: dotnet scripts/test-report.cs <system name> <results.trx> [<Summary.json from reportgenerator>]

@@ -8,7 +8,7 @@ namespace Chordly.Tests.Repository;
 /// <summary>
 /// When the whole suite has run, checks that every operation docs/API-COVERAGE.md claims a tool covers was actually requested by
 /// some test (R-095), so a row that is simply wrong cannot stay. The check needs every test to have run, so it only runs when the
-/// environment variable <c>API_ROUTE_CHECK</c> is set (the Test workflow sets it); a filtered run would report false gaps.
+/// environment variable <c>API_ROUTE_CHECK</c> is set (the CI workflow sets it); a filtered run would report false gaps.
 /// </summary>
 public sealed partial class ApiRouteAudit : IDisposable
 {
