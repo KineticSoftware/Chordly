@@ -13,7 +13,7 @@ namespace Chordly.Tools.Messages;
 /// <summary>Messages: send, edit, delete, read and search them, pin and publish them.</summary>
 [McpServerToolType]
 [ToolGroup("Messages")]
-public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageContentGate contentGate)
+public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageContentGate contentGate, ChannelServers channelServers)
 {
     private const string Target = "Where: give exactly one of channelId (a channel, thread or DM channel) or userId (the direct-message channel with that user)";
 
@@ -57,7 +57,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
             return (await rest.SendMessageAsync(target.Value, message, cancellationToken: cancellationToken), target);
         });
 
-        return await OutgoingMessage.ConfirmAsync(rest, route.User, channel, sent, cancellationToken);
+        return await OutgoingMessage.ConfirmAsync(channelServers, route.User, channel, sent, cancellationToken);
     }
 
     /// <summary>

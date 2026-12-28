@@ -460,6 +460,32 @@ public class MessageToolsTests
         Assert.Empty(allowed.GetProperty("roles").EnumerateArray());
     }
 
+    [Theory]
+    [InlineData("server", "https://discord.com/channels/444444444444444444/333333333333333333/", 1)]
+    [InlineData("direct", "https://discord.com/channels/@me/333333333333333333/", 1)]
+    [InlineData("failing", "in channel 333333333333333333; the jump link could not be built).", 2)] // a failed look-up is tried again
+    public async Task Every_send_to_a_channel_answers_with_the_same_link(string kind, string expected, int lookUps)
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Post, $"/channels/{ChannelId}/messages", FakeDiscordHandler.MessageJson(7, ChannelId, "hi"));
+        discord = kind switch
+        {
+            "server" => discord.On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "c")),
+            "direct" => discord.On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.DmChannelJson(ChannelId, UserId)),
+            _ => discord.On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden),
+        };
+        await using var server = await TestMcpServer.StartAsync(discord);
+
+        var first = await CallAsync(server, "send_message", ("channelId", ChannelId.ToString()), ("content", "hi"));
+        var second = await CallAsync(server, "send_message", ("channelId", ChannelId.ToString()), ("content", "hi"));
+
+        Assert.False(first.IsError, first.Text);
+        Assert.StartsWith("Message sent successfully", first.Text, StringComparison.Ordinal);
+        Assert.Contains(expected, first.Text, StringComparison.Ordinal);
+        Assert.Equal(first, second);
+        Assert.Equal(2, discord.Requests.Count(r => r.Method == HttpMethod.Post));
+        Assert.Equal(lookUps, discord.Requests.Count(r => r.Method == HttpMethod.Get));
+    }
+
     [Fact]
     public async Task Send_message_still_succeeds_when_only_the_jump_link_lookup_fails()
     {

@@ -140,6 +140,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton<IdentityService>();
         services.AddSingleton<BotNameCommand>();
         services.AddSingleton<MessageContentGate>();
+        services.AddSingleton<ChannelServers>();
         services.AddSingleton<PresenceActivity>();
         services.AddSingleton(sp => new ToolFilter(sp.GetRequiredService<IOptions<ChordlyOptions>>().Value.Tools));
         return services;
