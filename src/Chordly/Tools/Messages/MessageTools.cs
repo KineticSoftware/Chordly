@@ -316,8 +316,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         {
             var needle = filters.RequireScannable(searchText);
             var max = ToolArguments.Range(limit ?? 500, 1, 1000, nameof(limit));
-            var scanned = await MessageReader.ScanRecentAsync(rest, scanChannel, max, nameof(SearchMessages), cancellationToken);
-            return await contentGate.WithNoticeAsync(MessageListText.Matches(scanned, needle), cancellationToken);
+            var matches = await DiscordErrors.RunAsync(() => ChannelSearch.RunAsync(rest, scanChannel, needle, max, cancellationToken));
+            return await contentGate.WithNoticeAsync(matches, cancellationToken);
         }
 
         filters.RequireSearchable();

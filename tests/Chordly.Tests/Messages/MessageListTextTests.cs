@@ -30,12 +30,10 @@ public class MessageListTextTests
     }
 
     [Fact]
-    public async Task Matches_ignore_case_and_say_how_many_were_scanned()
+    public async Task A_message_without_replies_says_how_many_were_scanned()
     {
         var messages = await MessagesAsync();
 
-        Assert.StartsWith("**Found 1 matching messages (scanned 3):** \n", MessageListText.Matches(messages, "apple"), StringComparison.Ordinal);
-        Assert.Equal("No messages containing 'pear' in the 3 most recent messages.", MessageListText.Matches(messages, "pear"));
         Assert.StartsWith("No replies to message 9 found in the 3 messages", MessageListText.Replies(messages, new(9)), StringComparison.Ordinal);
     }
 

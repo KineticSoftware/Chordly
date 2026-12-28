@@ -571,6 +571,19 @@ public class MessageToolsTests
     }
 
     [Fact]
+    public async Task Search_messages_names_the_permissions_a_refused_channel_search_needs()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, Messages, FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord);
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("channelId", ChannelId.ToString()), ("searchText", "x"));
+
+        Assert.True(isError);
+        Assert.Contains("View Channels", text, StringComparison.Ordinal);
+        Assert.Contains("Read Message History", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Search_messages_validates_the_scan_size()
     {
         var discord = new FakeDiscordHandler();

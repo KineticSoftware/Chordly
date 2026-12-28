@@ -63,10 +63,7 @@ internal static class RawRest
         return await PooledJson.ReadAsync(response, cancellationToken);
     }
 
-    /// <summary>
-    /// Like <see cref="GetPooledAsync"/>, for one of a server's lists. An answer with no body is an error: read as an empty list, it
-    /// would make a part look like the whole.
-    /// </summary>
+    /// <summary>Like <see cref="GetPooledAsync"/>, for one of a server's lists. An answer with no body is an error.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="route">The list's route, with its IDs as format arguments.</param>
     /// <param name="guild">ID of the server.</param>
@@ -74,9 +71,19 @@ internal static class RawRest
     /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
     /// <returns>Discord's answer, for the caller to dispose.</returns>
     /// <exception cref="JsonException">The answer has no body.</exception>
-    public static async Task<PooledJson> GetGuildListAsync(RestClient rest, FormattableString route, GuildId guild, CancellationToken cancellationToken, string? query = null)
-        => await GetPooledAsync(rest, route, cancellationToken, query, new TopLevelResourceInfo(guild.Value))
-            ?? throw new JsonException("Discord sent an empty answer instead of a list.");
+    public static Task<PooledJson> GetGuildListAsync(RestClient rest, FormattableString route, GuildId guild, CancellationToken cancellationToken, string? query = null)
+        => GetListAsync(rest, route, new TopLevelResourceInfo(guild.Value), query, cancellationToken);
+
+    /// <summary>Like <see cref="GetPooledAsync"/>, for one of a channel's lists. An answer with no body is an error.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="route">The list's route, with its IDs as format arguments.</param>
+    /// <param name="channel">ID of the channel.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
+    /// <returns>Discord's answer, for the caller to dispose.</returns>
+    /// <exception cref="JsonException">The answer has no body.</exception>
+    public static Task<PooledJson> GetChannelListAsync(RestClient rest, FormattableString route, ChannelId channel, CancellationToken cancellationToken, string? query = null)
+        => GetListAsync(rest, route, new TopLevelResourceInfo(channel.Value), query, cancellationToken);
 
     /// <summary>Sends a request with a JSON body through the REST client, so rate limits and error handling still apply.</summary>
     /// <param name="rest">The Discord REST client.</param>
@@ -105,6 +112,18 @@ internal static class RawRest
     {
         await using var response = await rest.SendRequestAsync(method, route, properties: properties, cancellationToken: cancellationToken);
     }
+
+    /// <summary>Gets a list. No body is an error: read as an empty list, it would make a part look like the whole.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="route">The list's route, with its IDs as format arguments.</param>
+    /// <param name="resource">The server or channel the list belongs to.</param>
+    /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Discord's answer, for the caller to dispose.</returns>
+    /// <exception cref="JsonException">The answer has no body.</exception>
+    private static async Task<PooledJson> GetListAsync(
+        RestClient rest, FormattableString route, TopLevelResourceInfo resource, string? query, CancellationToken cancellationToken)
+        => await GetPooledAsync(rest, route, cancellationToken, query, resource) ?? throw new JsonException("Discord sent an empty answer instead of a list.");
 
     /// <summary>Parses an answer's JSON; an answer with no body (204) gives null instead of an error.</summary>
     /// <param name="response">The answer's body.</param>
