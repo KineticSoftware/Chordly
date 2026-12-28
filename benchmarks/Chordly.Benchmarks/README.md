@@ -34,7 +34,7 @@ dotnet run -c Release --project benchmarks/Chordly.Benchmarks -- --filter "*"
 | `ToolCallBenchmarks` | A whole call on stdio: one JSON-RPC line in, one out |
 | `HttpToolCallBenchmarks` | The same over stateless HTTP |
 | `LayerBenchmarks` | NetCord's share ("Fetch") apart from Chordly's ("Format") |
-| `PerCallBenchmarks` | The argument log, and the reads and searches of messages |
+| `PerCallBenchmarks` | The argument log, and the reads and searches that take Discord's JSON as it is: messages and the channel list |
 
 Add `--job short` for a quicker run with rougher times. The allocation column stays accurate.
 
