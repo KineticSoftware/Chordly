@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text;
 using NetCord.Rest;
@@ -5,9 +6,9 @@ using NetCord.Rest;
 namespace Chordly.Common;
 
 /// <summary>
-/// Raw JSON requests for the few cases NetCord's typed options cannot express: setting a field to an explicit
-/// <c>null</c> (for example removing a channel from its category, ending a timeout, or clearing a nickname).
-/// Everything else uses the typed client.
+/// Raw JSON requests, for two cases. One is what NetCord's typed options cannot express: setting a field to an explicit
+/// <c>null</c> (for example removing a channel from its category, ending a timeout, or clearing a nickname). The other is
+/// long answers that would cost too much memory as objects. Everything else uses the typed client.
 /// </summary>
 internal static class RawRest
 {
@@ -61,6 +62,21 @@ internal static class RawRest
         await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, resource, cancellationToken: cancellationToken);
         return await PooledJson.ReadAsync(response, cancellationToken);
     }
+
+    /// <summary>
+    /// Like <see cref="GetPooledAsync"/>, for one of a server's lists. An answer with no body is an error: read as an empty list, it
+    /// would make a part look like the whole.
+    /// </summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="route">The list's route, with its IDs as format arguments.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
+    /// <returns>Discord's answer, for the caller to dispose.</returns>
+    /// <exception cref="JsonException">The answer has no body.</exception>
+    public static async Task<PooledJson> GetGuildListAsync(RestClient rest, FormattableString route, GuildId guild, CancellationToken cancellationToken, string? query = null)
+        => await GetPooledAsync(rest, route, cancellationToken, query, new TopLevelResourceInfo(guild.Value))
+            ?? throw new JsonException("Discord sent an empty answer instead of a list.");
 
     /// <summary>Sends a request with a JSON body through the REST client, so rate limits and error handling still apply.</summary>
     /// <param name="rest">The Discord REST client.</param>

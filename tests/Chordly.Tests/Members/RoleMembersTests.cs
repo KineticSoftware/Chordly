@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Chordly.Members;
@@ -154,7 +153,7 @@ public class RoleMembersTests
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var discord = Server(total: 3, Page(1, 2, 1));
-        discord.Override = r => r.PathAndQuery.Split('?')[0].EndsWith($"/{list}", StringComparison.Ordinal) ? UsedUp() : null;
+        discord.Override = r => r.PathAndQuery.Split('?')[0].EndsWith($"/{list}", StringComparison.Ordinal) ? FakeDiscordHandler.LimitUsedUp() : null;
         using var rest = discord.CreateClient();
         if (list == "roles")
         {
@@ -174,17 +173,5 @@ public class RoleMembersTests
 
         // Bounded, so a request that does not listen to the token fails here instead of waiting out the hour.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-    }
-
-    /// <summary>An empty list that was the last request Discord allows for an hour.</summary>
-    private static HttpResponseMessage UsedUp()
-    {
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") };
-        response.Headers.Add("X-RateLimit-Bucket", "abc");
-        response.Headers.Add("X-RateLimit-Limit", "10");
-        response.Headers.Add("X-RateLimit-Remaining", "0");
-        response.Headers.Add("X-RateLimit-Reset-After", "3600");
-        response.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
-        return response;
     }
 }
