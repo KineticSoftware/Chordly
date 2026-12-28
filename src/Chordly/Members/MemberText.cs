@@ -20,8 +20,8 @@ internal static class MemberText
     /// <summary>Adds a list of members, one line each, to a builder.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="header">What the lines are, for the first line.</param>
-    /// <param name="members">The members.</param>
-    public static void AppendList(StringBuilder sb, string header, IReadOnlyList<GuildUser> members)
+    /// <param name="members">What to show of each member.</param>
+    public static void AppendList(StringBuilder sb, string header, IReadOnlyList<MemberSummary> members)
         => ListText.Append(sb, header, members.Count, members, static (builder, member) => Summarize(builder, member));
 
     /// <summary>Adds the detailed description of a member: names, joined date, timeout and role IDs.</summary>
@@ -105,6 +105,12 @@ internal static class MemberText
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="member">The member.</param>
     private static void Summarize(StringBuilder sb, GuildUser member)
-        => sb.Append("- ").Append(member.Username).Append(" (ID: ").Append(member.Id).Append(") global name: ").Append(member.GlobalName ?? "none")
+        => Summarize(sb, new MemberSummary(new(member.Id), member.Username, member.GlobalName, member.Nickname, member.IsBot));
+
+    /// <summary>Adds one list line for a member.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="member">What to show of the member.</param>
+    private static void Summarize(StringBuilder sb, MemberSummary member)
+        => sb.Append("- ").Append(member.Username).Append(" (ID: ").Append(member.Id.Value).Append(") global name: ").Append(member.GlobalName ?? "none")
             .Append(", nickname: ").Append(member.Nickname ?? "none").Append(member.IsBot ? ", bot" : string.Empty);
 }

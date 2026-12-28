@@ -41,4 +41,27 @@ public class JsonElementsTests
         Assert.False(s_object.Field("none"u8).TryGetText(new char[10], out _));
         Assert.Throws<InvalidOperationException>(() => s_object.Field("count"u8).TryGetText(new char[10], out _));
     }
+
+    [Fact]
+    public void Text_as_a_string_is_null_when_there_is_no_value()
+    {
+        Assert.Equal("5", s_object.Field("id"u8).TextOrNull());
+        Assert.Null(s_object.Field("none"u8).TextOrNull());
+        Assert.Null(s_object.Field("missing"u8).TextOrNull());
+    }
+
+    [Theory]
+    [InlineData("\"18446744073709551615\"", ulong.MaxValue)]
+    [InlineData("\"0\"", 0)]
+    [InlineData("5", 5)]
+    public void An_id_is_read_from_a_string_or_a_number(string json, ulong expected)
+        => Assert.Equal(expected, JsonElement.Parse(json).GetId());
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"5a\"")]
+    [InlineData("\"-5\"")]
+    [InlineData("null")]
+    public void What_is_not_an_id_is_refused(string json)
+        => Assert.Throws<FormatException>(() => JsonElement.Parse(json).GetId());
 }
