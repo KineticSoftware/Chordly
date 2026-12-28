@@ -1,4 +1,5 @@
 using System.Globalization;
+using Chordly.Channels;
 using Chordly.Common;
 using ModelContextProtocol;
 using NetCord;
@@ -53,16 +54,16 @@ internal static class OutgoingMessage
     }
 
     /// <summary>
-    /// What to answer once a message is posted. A channel's message needs one more call for its link, because REST messages carry no
-    /// server ID; a failure there must not turn the result into an error, or the caller would retry and send it twice.
+    /// What to answer once a message is posted. The link needs the channel's server, which has to be looked up because REST messages
+    /// carry no server ID; a failure there must not turn the result into an error, or the caller would retry and send it twice.
     /// </summary>
-    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="servers">Which server each channel is in.</param>
     /// <param name="user">The user written to directly, or null for a channel.</param>
     /// <param name="channelId">ID of the channel it went to.</param>
     /// <param name="sent">The message Discord returned.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    public static async Task<string> ConfirmAsync(RestClient rest, UserId? user, ChannelId channelId, RestMessage sent, CancellationToken cancellationToken)
+    public static async Task<string> ConfirmAsync(ChannelServers servers, UserId? user, ChannelId channelId, RestMessage sent, CancellationToken cancellationToken)
     {
         if (user is { } recipient)
         {
@@ -71,8 +72,8 @@ internal static class OutgoingMessage
 
         try
         {
-            var found = await rest.GetChannelAsync(channelId.Value, cancellationToken: cancellationToken);
-            return $"Message sent successfully. Message link: {MessageFormatter.JumpUrl(found is IGuildChannel inServer ? new GuildId(inServer.GuildId) : null, sent)}";
+            var server = await servers.FindAsync(channelId, cancellationToken);
+            return $"Message sent successfully. Message link: {MessageFormatter.JumpUrl(server, sent)}";
         }
         catch (RestException)
         {
