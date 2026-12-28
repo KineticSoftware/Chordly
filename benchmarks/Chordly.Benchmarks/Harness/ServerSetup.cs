@@ -2,6 +2,7 @@ using System.Globalization;
 using Chordly.Configuration;
 using Chordly.Hosting;
 using Chordly.Hosting.Logging;
+using NetCord.Rest;
 
 namespace Chordly.Benchmarks.Harness;
 
@@ -12,7 +13,13 @@ namespace Chordly.Benchmarks.Harness;
 /// </summary>
 internal static class ServerSetup
 {
-    public static IMcpServerBuilder Add(IServiceCollection services, ILoggingBuilder logging, ConfigurationManager configuration)
+    /// <summary>Registers it all.</summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="logging">The logging.</param>
+    /// <param name="configuration">The settings.</param>
+    /// <param name="discord">The client to use, or null for one with canned answers and no HTTP.</param>
+    /// <returns>The builder, for the transport.</returns>
+    public static IMcpServerBuilder Add(IServiceCollection services, ILoggingBuilder logging, ConfigurationManager configuration, RestClient? discord = null)
     {
         // Settings from the environment would change what is measured without showing in the figures.
         if (configuration.GetSection(ChordlyOptions.SectionName).GetChildren().FirstOrDefault() is { } setting)
@@ -34,7 +41,7 @@ internal static class ServerSetup
         services.AddChordlyCore();
 
         // After the real client, so this one is used.
-        services.AddSingleton(CannedDiscord.CreateClient());
+        services.AddSingleton(discord ?? CannedDiscord.CreateClient());
         return services.AddChordlyMcpServer(configuration);
     }
 }

@@ -1,4 +1,5 @@
 using Chordly.Benchmarks.Harness;
+using Chordly.Common;
 
 namespace Chordly.Benchmarks.Profiling;
 
@@ -6,14 +7,18 @@ namespace Chordly.Benchmarks.Profiling;
 internal static class Measurement
 {
     private const string Http = "http:";
+    private const string Discord = "discord:";
     private const int Rounds = 5;
 
     private static readonly string[] HttpScenarios = [Scenarios.Ping, Scenarios.ListRoles, Scenarios.ReadMessages];
 
+    // Over real HTTP to a made-up Discord, for what the connection costs: a small answer, and lists read as objects and in place.
+    private static readonly string[] DiscordScenarios = ["send_message", "get_server", Scenarios.ReadMessages, "list_channels_500"];
+
     /// <summary>Starts a server for each scenario whose name holds one of the filters and hands over its call. The answer is checked before and after.</summary>
     public static async Task ForEachAsync(string[] filters, Func<MeasuredCall, Task> measure)
     {
-        var names = Scenarios.Names.Concat(HttpScenarios.Select(n => Http + n))
+        var names = Scenarios.Names.Concat(HttpScenarios.Select(n => Http + n)).Concat(DiscordScenarios.Select(n => Discord + n))
             .Where(n => filters.Length == 0 || filters.Any(f => n.Contains(f, StringComparison.OrdinalIgnoreCase)));
         foreach (var name in names)
         {
@@ -29,11 +34,14 @@ internal static class Measurement
             }
             else
             {
-                await using var server = await StdioServer.StartAsync();
-                var request = Scenarios.Line(name);
-                Scenarios.Checked(name, await server.AnswerAsync(request));
-                await WarmAsync(name, name, () => server.ExchangeAsync(request), measure);
-                Scenarios.Checked(name, await server.AnswerAsync(request));
+                var overHttp = name.StartsWith(Discord, StringComparison.Ordinal);
+                var scenario = overHttp ? name[Discord.Length..] : name;
+                using var discord = overHttp ? new LoopbackDiscord() : null;
+                await using var server = await StdioServer.StartAsync(discord?.CreateClient(static network => new PooledRequestHandler(network)));
+                var request = Scenarios.Line(scenario);
+                Scenarios.Checked(scenario, await server.AnswerAsync(request));
+                await WarmAsync(name, scenario, () => server.ExchangeAsync(request), measure);
+                Scenarios.Checked(scenario, await server.AnswerAsync(request));
             }
         }
     }
@@ -82,7 +90,7 @@ internal static class Measurement
 }
 
 /// <summary>A scenario on a warm server, ready to be measured.</summary>
-/// <param name="Name">The scenario's name, with the transport when that is not stdio.</param>
+/// <param name="Name">The scenario's name, with the transport when that is not stdio, or <c>discord:</c> when Discord is reached over HTTP.</param>
 /// <param name="Call">Makes one call and gives the length of its answer.</param>
 /// <param name="AnswerBytes">The length of an answer in bytes.</param>
 /// <param name="CallsPerRound">How many calls to measure at a time.</param>
