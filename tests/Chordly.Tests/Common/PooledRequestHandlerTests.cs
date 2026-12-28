@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using Chordly.Benchmarks.Harness;
 using Chordly.Common;
@@ -52,6 +54,46 @@ public class PooledRequestHandlerTests
         using var response = await handler.SendAsync(request, Cancel);
 
         Assert.Empty(await response.Content.ReadAsByteArrayAsync(Cancel));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NetCord_can_tell_an_empty_answer_by_its_length(bool pooled)
+    {
+        var added = false;
+        using var handler = Create(pooled, _ => added
+            ? new HttpResponseMessage(HttpStatusCode.NoContent)
+            : Ok(new Body("""{"user":{"id":"5","username":"new","discriminator":"0","global_name":null,"avatar":null},"roles":[],"joined_at":"2026-01-01T00:00:00Z","deaf":false,"mute":false,"flags":0}""")));
+        using var client = new RestClient(new BotToken(Support.FakeDiscordHandler.Token), new RestClientConfiguration { RequestHandler = handler });
+
+        // Discord answers with the member, or with nothing when they were there already.
+        Assert.Equal(5UL, (await client.AddGuildUserAsync(1, 5, new GuildUserProperties("token"), cancellationToken: Cancel))?.Id);
+        added = true;
+        Assert.Null(await client.AddGuildUserAsync(1, 5, new GuildUserProperties("token"), cancellationToken: Cancel));
+    }
+
+    [Fact]
+    public async Task A_length_that_is_given_is_used_and_a_response_gives_its_memory_back()
+    {
+        const int Length = 300_000;
+        var body = new Body(new string('a', Length));
+        using var handler = Create(pooled: true, _ =>
+        {
+            var response = Ok(body);
+            response.Content.Headers.ContentLength = Length;
+            return response;
+        });
+        using var request = Get();
+
+        var response = await handler.SendAsync(request, Cancel);
+
+        // One read for the answer and one for its end: no smaller buffer came first.
+        Assert.Equal(2, body.Reads);
+        response.Dispose();
+        var next = ArrayPool<byte>.Shared.Rent(Length);
+        Assert.Same(body.Array, next);
+        ArrayPool<byte>.Shared.Return(next);
     }
 
     [Theory]
@@ -248,12 +290,19 @@ public class PooledRequestHandlerTests
 
         public bool AtEnd { get; private set; }
 
+        public int Reads { get; private set; }
+
+        /// <summary>The array of the last read.</summary>
+        public byte[]? Array { get; private set; }
+
         public bool Disposed { get; private set; }
 
         public override bool CanSeek => false;
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            Reads++;
+            Array = MemoryMarshal.TryGetArray<byte>(buffer, out var part) ? part.Array : null;
             var read = await base.ReadAsync(buffer, cancellationToken);
             if (read == 0)
             {

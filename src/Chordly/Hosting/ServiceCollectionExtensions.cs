@@ -33,7 +33,7 @@ internal static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ChordlyOptions>, ChordlyOptionsValidator>();
 
-        // Every request goes out through one handler. With a server list or a direct message limit the guard stands in front of it,
+        // The tools' client sends through one handler. With a server list or a direct message limit the guard stands in front of it,
         // and in preview mode the preview handler between the two.
         services.AddDiscordRest((options, provider) =>
         {

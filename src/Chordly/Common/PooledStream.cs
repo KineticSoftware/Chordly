@@ -4,7 +4,7 @@ namespace Chordly.Common;
 
 /// <summary>
 /// An answer that has arrived whole, in pooled memory, to be read once from start to end. The memory is given back with the last byte
-/// read, because NetCord does not dispose the answers it reads. One that is never read to its end is left to the garbage collector.
+/// read, or when the stream is disposed. NetCord leaves alone an answer it does not need, and that one goes to the garbage collector.
 /// </summary>
 internal sealed class PooledStream : Stream
 {
@@ -13,7 +13,7 @@ internal sealed class PooledStream : Stream
 
     private byte[]? _buffer;
     private int _position;
-    private int _end;
+    private readonly int _end;
     private bool _disposed;
 
     private PooledStream(byte[] buffer, int length)
@@ -34,8 +34,8 @@ internal sealed class PooledStream : Stream
     /// <inheritdoc />
     public override bool CanWrite => false;
 
-    /// <inheritdoc />
-    public override long Length => throw new NotSupportedException();
+    /// <summary>The length of the whole answer. NetCord asks for it where an answer may be empty.</summary>
+    public override long Length => _end;
 
     /// <inheritdoc />
     public override long Position

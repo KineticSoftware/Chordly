@@ -140,6 +140,18 @@ public class PooledStreamTests
         Assert.Equal("abc"u8, stream.Take());
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public async Task The_length_is_that_of_the_whole_answer(int length)
+    {
+        await using var stream = await PooledStream.ReadAsync(new MemoryStream(Bytes(length)), null, Cancel);
+        Assert.Equal(length, stream.Length);
+
+        Assert.Equal(length, stream.Read(new byte[20]));
+        Assert.Equal(length, stream.Length);
+    }
+
     [Fact]
     public async Task It_can_only_be_read_from_start_to_end()
     {
@@ -149,7 +161,6 @@ public class PooledStreamTests
         Assert.True(stream.CanRead);
         Assert.False(stream.CanSeek);
         Assert.False(stream.CanWrite);
-        Assert.Throws<NotSupportedException>(() => stream.Length);
         Assert.Throws<NotSupportedException>(() => stream.Position);
         Assert.Throws<NotSupportedException>(() => stream.Position = 0);
         Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));

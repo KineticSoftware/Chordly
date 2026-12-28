@@ -5,8 +5,8 @@ namespace Chordly.Common;
 
 /// <summary>
 /// Sends requests to Discord like NetCord's own <see cref="RestRequestHandler"/>, but keeps a good answer in pooled memory, where that
-/// one allocates a copy of it on every request. The answer is read whole before it is handed on, as there: NetCord does not
-/// dispose answers, and one it drops half read would keep its connection busy.
+/// one allocates a copy of it on every request. The answer is read whole before it is handed on, as there: NetCord never
+/// disposes a response, and one it drops, as before a retry, would keep its connection busy.
 /// </summary>
 internal sealed class PooledRequestHandler : IRestRequestHandler
 {
