@@ -60,6 +60,9 @@ public class ServerToolsTests
     [InlineData(2, "Voice")]
     [InlineData(13, "Stage")]
     [InlineData(4, "Categories")]
+    [InlineData(10, null)] // the three types of thread, which Discord leaves out of this list
+    [InlineData(11, null)]
+    [InlineData(12, null)]
     [InlineData(14, null)] // a directory, which only student hubs have
     [InlineData(99, null)] // a type that does not exist yet
     public async Task Each_type_of_channel_has_its_own_count(int type, string? counted)
