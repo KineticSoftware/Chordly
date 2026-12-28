@@ -3,42 +3,29 @@ using System.Text;
 namespace Chordly.Common;
 
 /// <summary>
-/// One reusable <see cref="StringBuilder"/> per thread for text that is built and turned into a string without an
-/// <c>await</c> in between (every list tool). The builder's buffer is kept for the next call, so a call allocates only the final
-/// string. A builder that grew very large is not kept, so one huge listing cannot pin memory for the life of the server.
+/// The server's reusable <see cref="StringBuilder"/>s, for text that is built and turned into a string (every list tool). Their
+/// buffers are kept for later calls, so a call allocates only the final string.
 /// </summary>
 internal static class StringBuilders
 {
-    private const int MaxRetainedCapacity = 32 * 1024;
+    // Text is built without waiting for anything, so only a few are in use at once, however many clients call.
+    private const int MaxKept = 8;
 
-    [ThreadStatic]
-    private static StringBuilder? t_cached;
+    // Room for the longest answers, such as a channel search through 1,000 messages. At two bytes a character the builders keep
+    // at most 8 MB together; an answer above this grows a builder of its own.
+    private const int MaxKeptCapacity = 512 * 1024;
 
-    /// <summary>Takes the thread's cached builder (emptied) or makes a new one.</summary>
+    private static readonly StringBuilderPool s_pool = new(MaxKept, MaxKeptCapacity);
+
+    /// <summary>Takes a kept builder (emptied) or makes a new one.</summary>
     /// <returns>An empty builder; give it back with <see cref="ToStringAndReturn"/>.</returns>
-    public static StringBuilder Rent()
-    {
-        var sb = t_cached;
-        if (sb is null)
-        {
-            return new StringBuilder(1024);
-        }
+    public static StringBuilder Rent() => s_pool.Rent();
 
-        t_cached = null;
-        return sb.Clear();
-    }
-
-    /// <summary>Builds the text and keeps the builder for the next use, unless it grew very large.</summary>
+    /// <summary>
+    /// Builds the text and keeps the builder for a later use. Do not touch the builder afterwards, and do not give it back twice:
+    /// another call may already be writing to it.
+    /// </summary>
     /// <param name="sb">The builder from <see cref="Rent"/>.</param>
     /// <returns>The text.</returns>
-    public static string ToStringAndReturn(StringBuilder sb)
-    {
-        var text = sb.ToString();
-        if (sb.Capacity <= MaxRetainedCapacity)
-        {
-            t_cached = sb;
-        }
-
-        return text;
-    }
+    public static string ToStringAndReturn(StringBuilder sb) => s_pool.ToStringAndReturn(sb);
 }
