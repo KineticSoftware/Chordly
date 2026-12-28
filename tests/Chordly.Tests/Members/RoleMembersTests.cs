@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Chordly.Members;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
@@ -75,21 +76,31 @@ public class RoleMembersTests
         Assert.EndsWith("- user1001 (ID: 1001) global name: none, nickname: none\n3 members have this role in total.", text, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("[]")]
-    [InlineData("")]
-    public async Task An_empty_page_after_a_full_one_ends_the_scan(string empty)
+    [Fact]
+    public async Task An_empty_page_after_a_full_one_ends_the_scan()
     {
-        var (text, pages) = await ScanAsync(Server(total: 3, Page(1, 1000), empty), limit: 10);
+        var (text, pages) = await ScanAsync(Server(total: 3, Page(1, 1000), "[]"), limit: 10);
 
         Assert.Equal(2, pages.Length);
         Assert.Equal($"None of the 1000 members scanned have the role Mods (ID: {Role}).\n3 members have this role in total.", text);
     }
 
     [Fact]
-    public async Task A_scan_from_the_start_ends_once_every_holder_is_found()
+    public async Task An_answer_without_a_body_is_an_error_and_not_the_end_of_the_list()
     {
-        var (text, pages) = await ScanAsync(Server(total: 2, Page(1, 1000, 3, 4)), limit: 10);
+        var noRoles = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/roles", string.Empty);
+
+        await Assert.ThrowsAsync<JsonException>(() => ScanAsync(Server(total: 3, string.Empty), limit: 10));
+        await Assert.ThrowsAsync<JsonException>(() => ScanAsync(Server(total: 3, Page(1, 1000, 5), string.Empty), limit: 10));
+        await Assert.ThrowsAsync<JsonException>(() => ScanAsync(noRoles, limit: 10));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(10)]
+    public async Task A_scan_from_the_start_ends_once_every_holder_is_found(int limit)
+    {
+        var (text, pages) = await ScanAsync(Server(total: 2, Page(1, 1000, 3, 4)), limit);
 
         Assert.Single(pages);
         Assert.StartsWith("Retrieved 2 members", text, StringComparison.Ordinal);

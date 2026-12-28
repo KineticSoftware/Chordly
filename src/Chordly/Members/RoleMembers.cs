@@ -42,12 +42,11 @@ internal static class RoleMembers
         var from = after;
         while (true)
         {
-            // Read in place: a page is about 600 KB, and only the few members with the role are wanted from it.
+            // Read in place: a page is about 700 KB, and only the few members with the role are wanted from it.
             using var page = await PageAsync(rest, guild, from, cancellationToken);
-            var count = page?.Root.GetArrayLength() ?? 0;
-            for (var members = page?.Root.EnumerateArray() ?? default; members.MoveNext();)
+            var count = page.Root.GetArrayLength();
+            foreach (var member in page.Root.EnumerateArray())
             {
-                var member = members.Current;
                 scanned++;
                 last = new UserId(member.GetProperty("user"u8).GetProperty("id"u8).GetId());
                 if (scanned % MemberLookup.MaxMembers == 0 && CallProgress.WantsReport(cancellationToken))
@@ -130,13 +129,24 @@ internal static class RoleMembers
     /// <param name="after">Only members with an ID after this one, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>Discord's answer, for the caller to dispose.</returns>
-    private static Task<PooledJson?> PageAsync(RestClient rest, GuildId guild, UserId? after, CancellationToken cancellationToken)
-        => RawRest.GetPooledAsync(
+    private static Task<PooledJson> PageAsync(RestClient rest, GuildId guild, UserId? after, CancellationToken cancellationToken)
+        => GetListAsync(
             rest,
             $"/guilds/{guild}/members",
-            cancellationToken,
+            guild,
             after is { } id ? $"?limit={MemberLookup.MaxMembers}&after={id}" : $"?limit={MemberLookup.MaxMembers}",
-            new TopLevelResourceInfo(guild.Value));
+            cancellationToken);
+
+    /// <summary>One of the server's lists. An answer with no body is an error: read as an empty list, it would make a part look like the whole.</summary>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="route">The list's route.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <param name="query">The query string with its leading ?, or null.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Discord's answer, for the caller to dispose.</returns>
+    private static async Task<PooledJson> GetListAsync(RestClient rest, FormattableString route, GuildId guild, string? query, CancellationToken cancellationToken)
+        => await RawRest.GetPooledAsync(rest, route, cancellationToken, query, new TopLevelResourceInfo(guild.Value))
+            ?? throw new JsonException("Discord sent an empty answer instead of a list.");
 
     /// <summary>Whether a member has a role.</summary>
     /// <param name="member">The member as Discord sent it.</param>
@@ -176,12 +186,12 @@ internal static class RoleMembers
     /// <returns>The name.</returns>
     private static async Task<string> NameAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
     {
-        using var roles = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles", cancellationToken, resource: new TopLevelResourceInfo(guild.Value));
-        for (var each = roles?.Root.EnumerateArray() ?? default; each.MoveNext();)
+        using var roles = await GetListAsync(rest, $"/guilds/{guild}/roles", guild, null, cancellationToken);
+        foreach (var each in roles.Root.EnumerateArray())
         {
-            if (each.Current.GetProperty("id"u8).GetId() == role.Value)
+            if (each.GetProperty("id"u8).GetId() == role.Value)
             {
-                return each.Current.GetProperty("name"u8).GetString()!;
+                return each.GetProperty("name"u8).GetString()!;
             }
         }
 
