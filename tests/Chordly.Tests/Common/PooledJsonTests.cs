@@ -14,16 +14,48 @@ public class PooledJsonTests
         => Assert.Null(await PooledJson.ReadAsync(Stream.Null, Cancel));
 
     [Theory]
-    [InlineData(10)]
-    [InlineData(32 * 1024 - 2)]
-    [InlineData(32 * 1024)]
-    [InlineData(300_000)]
-    public async Task An_answer_of_any_size_is_read_whole_however_it_arrives(int length)
+    [InlineData(10, true)]
+    [InlineData(10, false)]
+    [InlineData(32 * 1024 - 2, true)]
+    [InlineData(32 * 1024 - 2, false)]
+    [InlineData(32 * 1024, true)]
+    [InlineData(32 * 1024, false)]
+    [InlineData(300_000, true)]
+    [InlineData(300_000, false)]
+    public async Task An_answer_of_any_size_is_read_whole_however_it_arrives(int length, bool lengthKnown)
     {
         var text = new string('a', length);
-        using var json = await PooledJson.ReadAsync(new Trickle(Encoding.UTF8.GetBytes($"\"{text}\"")), Cancel);
+        using var json = await PooledJson.ReadAsync(new Body($"\"{text}\"", lengthKnown, most: 1_000), Cancel);
 
         Assert.Equal(text, json!.Root.GetString());
+    }
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(32 * 1024)]
+    [InlineData(300_000)]
+    public async Task An_answer_of_known_length_is_read_into_one_buffer(int length)
+    {
+        var body = new Body($"\"{new string('a', length - 2)}\"", lengthKnown: true);
+        using var json = await PooledJson.ReadAsync(body, Cancel);
+
+        // The second read finds the end, and gets what the first left of the same buffer.
+        Assert.Equal(2, body.Offered.Count);
+        Assert.InRange(body.Offered[0], length + 1, int.MaxValue);
+        Assert.Equal(body.Offered[0] - length, body.Offered[1]);
+    }
+
+    [Fact]
+    public async Task An_empty_body_of_unknown_length_is_no_answer()
+        => Assert.Null(await PooledJson.ReadAsync(new Body("", lengthKnown: false), Cancel));
+
+    [Fact]
+    public async Task Only_what_is_left_of_a_stream_is_read()
+    {
+        var body = new Body("[1][2]", lengthKnown: true) { Position = 3 };
+        using var json = await PooledJson.ReadAsync(body, Cancel);
+
+        Assert.Equal(2, json!.Root[0].GetInt32());
     }
 
     [Fact]
@@ -44,23 +76,36 @@ public class PooledJsonTests
     [Fact]
     public async Task Disposing_twice_gives_the_memory_back_once()
     {
-        var json = await PooledJson.ReadAsync(new MemoryStream("5"u8.ToArray()), Cancel);
+        const int Length = 40_000;
+        var json = await PooledJson.ReadAsync(new Body($"\"{new string('a', Length - 2)}\"", lengthKnown: true), Cancel);
 
         json!.Dispose();
         json.Dispose();
 
-        // Given back twice, the pool would hand the same array to two users.
-        var first = ArrayPool<byte>.Shared.Rent(32 * 1024);
-        var second = ArrayPool<byte>.Shared.Rent(32 * 1024);
+        // Given back twice, the pool would hand the same array to two users. It keeps arrays by size, so these ask for the same size.
+        var first = ArrayPool<byte>.Shared.Rent(Length);
+        var second = ArrayPool<byte>.Shared.Rent(Length);
         Assert.NotSame(first, second);
         ArrayPool<byte>.Shared.Return(first);
         ArrayPool<byte>.Shared.Return(second);
     }
 
-    /// <summary>A body that comes in small pieces, as from a network.</summary>
-    private sealed class Trickle(byte[] body) : MemoryStream(body)
+    /// <summary>An answer's body that notes how much room each read was given.</summary>
+    /// <param name="text">The body.</param>
+    /// <param name="lengthKnown">True as from HttpClient, which has read it all; false as straight from a network.</param>
+    /// <param name="most">The most bytes one read gives, as from a network.</param>
+    private sealed class Body(string text, bool lengthKnown, int most = int.MaxValue) : MemoryStream(Encoding.UTF8.GetBytes(text))
     {
+        public List<int> Offered { get; } = [];
+
+        public override bool CanSeek => lengthKnown;
+
+        public override long Length => lengthKnown ? base.Length : throw new NotSupportedException();
+
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-            => base.ReadAsync(buffer[..Math.Min(buffer.Length, 1_000)], cancellationToken);
+        {
+            Offered.Add(buffer.Length);
+            return base.ReadAsync(buffer[..Math.Min(buffer.Length, most)], cancellationToken);
+        }
     }
 }
