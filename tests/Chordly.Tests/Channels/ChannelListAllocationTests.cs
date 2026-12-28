@@ -29,7 +29,8 @@ public sealed class ChannelListAllocationTests : IDisposable
             },
             calls: 20);
 
-        // Was about 1,214,000 bytes for the channels as objects, before any text.
-        Assert.True(bytes <= (length * sizeof(char)) + 8_000, $"an answer of {length} characters allocated {bytes} bytes");
+        // Was about 1,214,000 bytes for the channels as objects, before any text. Beside the answer this is one request: 1,500 bytes,
+        // or 2,000 in a Debug build.
+        Assert.True(bytes <= (length * sizeof(char)) + 4_000, $"an answer of {length} characters allocated {bytes} bytes");
     }
 }
