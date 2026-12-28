@@ -86,7 +86,7 @@ public class ChannelSearchTests
     [Fact]
     public void Text_is_compared_with_its_escapes_resolved_and_a_message_without_text_does_not_match()
     {
-        var search = new ChannelSearch("say \"é\"");
+        using var search = new ChannelSearch("say \"é\"");
 
         var next = search.Add(JsonElement.Parse("""[{"id":"4","content":"Say \"\u00c9\" now"},{"id":"3","content":null},{"id":"2"},{"id":"1","content":"say e"}]"""), 500);
 
@@ -100,7 +100,7 @@ public class ChannelSearchTests
     public void The_time_shown_is_the_one_in_the_message_id()
     {
         var sent = new DateTimeOffset(2026, 12, 15, 12, 30, 15, 250, TimeSpan.Zero);
-        var search = new ChannelSearch("hi");
+        using var search = new ChannelSearch("hi");
 
         search.Add(JsonElement.Parse($$"""[{"id":"{{NetCord.Snowflake.Create(sent)}}","content":"hi","timestamp":"2020-01-01T00:00:00+00:00"}]"""), 500);
 

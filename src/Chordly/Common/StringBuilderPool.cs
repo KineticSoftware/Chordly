@@ -61,9 +61,12 @@ internal sealed class StringBuilderPool(int maxKept, int maxCapacity)
         return text;
     }
 
-    /// <summary>Keeps a builder for the next use, unless it grew too large or enough are kept.</summary>
-    /// <param name="sb">The builder.</param>
-    private void Return(StringBuilder sb)
+    /// <summary>
+    /// Keeps a builder for the next use, unless it grew too large or enough are kept. For a text that is not wanted after all; the
+    /// rule of <see cref="ToStringAndReturn(StringBuilder)"/> holds here too: do not touch the builder afterwards.
+    /// </summary>
+    /// <param name="sb">The builder from <see cref="Rent"/>.</param>
+    public void Return(StringBuilder sb)
     {
         if (sb.Capacity > maxCapacity)
         {

@@ -36,4 +36,8 @@ internal static class StringBuilders
     /// <param name="before">What comes before the builder's text.</param>
     /// <returns>Both as one text.</returns>
     public static string ToStringAndReturn(StringBuilder sb, string before) => s_pool.ToStringAndReturn(sb, before);
+
+    /// <summary>Keeps the builder for a later use without building its text, for work that failed. Do not touch it afterwards.</summary>
+    /// <param name="sb">The builder from <see cref="Rent"/>.</param>
+    public static void Return(StringBuilder sb) => s_pool.Return(sb);
 }

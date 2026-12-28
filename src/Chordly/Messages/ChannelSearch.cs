@@ -12,13 +12,13 @@ namespace Chordly.Messages;
 /// Each page is read in place and given back before the next one is asked for, so only the text of the matches is kept.
 /// </summary>
 /// <param name="searchText">The text looked for, ignoring case.</param>
-internal sealed class ChannelSearch(string searchText)
+internal sealed class ChannelSearch(string searchText) : IDisposable
 {
     /// <summary>How many messages Discord returns per request, and so how often the search reports its progress.</summary>
     internal const int PageSize = 100;
 
     // The matches as they will be shown. Taken at the first match, so a search that finds nothing holds none of the shared builders
-    // while it waits for Discord. If the search fails, this one is lost and the pool makes another.
+    // while it waits for Discord.
     private StringBuilder? _matches;
 
     /// <summary>How many messages were looked through.</summary>
@@ -36,7 +36,7 @@ internal sealed class ChannelSearch(string searchText)
     /// <returns>The text for the model: the matches, newest first.</returns>
     public static async Task<string> RunAsync(RestClient rest, ChannelId channel, string searchText, int maxMessages, CancellationToken cancellationToken)
     {
-        var search = new ChannelSearch(searchText);
+        using var search = new ChannelSearch(searchText);
         MessageId? before = null;
         do
         {
@@ -96,7 +96,7 @@ internal sealed class ChannelSearch(string searchText)
         return Scanned < maxMessages && page.GetArrayLength() == PageSize ? new MessageId(last) : null;
     }
 
-    /// <summary>The answer. Call it once, at the end: it gives the text builder back.</summary>
+    /// <summary>The answer. Call it once, at the end.</summary>
     /// <returns>The text.</returns>
     internal string ToText()
     {
@@ -108,6 +108,16 @@ internal sealed class ChannelSearch(string searchText)
         _matches = null;
         return StringBuilders.ToStringAndReturn(
             matches, string.Create(CultureInfo.InvariantCulture, $"**Found {Found} matching messages (scanned {Scanned}):** \n"));
+    }
+
+    /// <summary>Gives the text builder back when the search failed or was cancelled before its answer was made.</summary>
+    public void Dispose()
+    {
+        if (_matches is { } matches)
+        {
+            _matches = null;
+            StringBuilders.Return(matches);
+        }
     }
 
     /// <summary>Whether a message has the text.</summary>

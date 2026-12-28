@@ -20,7 +20,7 @@ public sealed class ChannelSearchAllocationTests : IDisposable
     {
         using var page = await RawRest.GetChannelListAsync(
             _rest, $"/channels/{Fixtures.ChannelId}/messages", new(Fixtures.ChannelId), TestContext.Current.CancellationToken, "?limit=100");
-        var search = new ChannelSearch(InNone);
+        using var search = new ChannelSearch(InNone);
 
         Assert.Equal(0, AllocationMeter.PerHotCall(() => search.Add(page.Root, int.MaxValue), calls: 20));
     }
@@ -36,6 +36,22 @@ public sealed class ChannelSearchAllocationTests : IDisposable
 
         // The room above the answer is for other tests, which use the same text builders at the same time.
         Assert.True(some <= none + (length * sizeof(char)) + 60_000, $"an answer of {length} characters allocated {some} bytes per call");
+    }
+
+    [Fact]
+    public async Task A_search_that_failed_leaves_its_text_builder_for_the_next_one()
+    {
+        using var page = await RawRest.GetChannelListAsync(
+            _rest, $"/channels/{Fixtures.ChannelId}/messages", new(Fixtures.ChannelId), TestContext.Current.CancellationToken, "?limit=100");
+
+        // The matches of one page are about 25,000 characters. A builder that is not given back is made again for every search.
+        var bytes = AllocationMeter.PerCall(() =>
+        {
+            using var search = new ChannelSearch(MessageFixtures.Searched);
+            search.Add(page.Root, 1000);
+        });
+
+        Assert.True(bytes <= 10_000, $"a search that ended without its answer allocated {bytes} bytes");
     }
 
     /// <summary>Bytes for one search through 1,000 messages.</summary>

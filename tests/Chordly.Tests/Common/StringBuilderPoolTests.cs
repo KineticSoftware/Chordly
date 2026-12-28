@@ -23,6 +23,17 @@ public class StringBuilderPoolTests
     }
 
     [Fact]
+    public void A_builder_given_back_without_its_text_is_reused_empty()
+    {
+        var sb = _pool.Rent().Append("a search that failed");
+
+        _pool.Return(sb);
+
+        Assert.Same(sb, _pool.Rent());
+        Assert.Equal(0, sb.Length);
+    }
+
+    [Fact]
     public void A_first_line_known_only_at_the_end_costs_no_second_buffer()
     {
         var letters = new string('x', 40_000);
