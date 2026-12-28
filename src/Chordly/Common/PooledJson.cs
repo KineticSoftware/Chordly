@@ -33,7 +33,7 @@ internal sealed class PooledJson : IDisposable
     {
         // Every size a buffer grows through is a new array for a thread the pool has none for, as after a pause. The byte more than
         // the answer is for the read that finds its end: a full buffer would grow.
-        byte[]? buffer = ArrayPool<byte>.Shared.Rent(stream.CanSeek ? (int)(stream.Length - stream.Position) + 1 : FirstBuffer);
+        byte[]? buffer = ArrayPool<byte>.Shared.Rent(stream.CanSeek ? (int)stream.Length + 1 : FirstBuffer);
         try
         {
             var length = 0;

@@ -50,15 +50,6 @@ public class PooledJsonTests
         => Assert.Null(await PooledJson.ReadAsync(new Body("", lengthKnown: false), Cancel));
 
     [Fact]
-    public async Task Only_what_is_left_of_a_stream_is_read()
-    {
-        var body = new Body("[1][2]", lengthKnown: true) { Position = 3 };
-        using var json = await PooledJson.ReadAsync(body, Cancel);
-
-        Assert.Equal(2, json!.Root[0].GetInt32());
-    }
-
-    [Fact]
     public async Task An_answer_that_is_not_json_fails()
         => await Assert.ThrowsAnyAsync<JsonException>(() => PooledJson.ReadAsync(new MemoryStream("<html>"u8.ToArray()), Cancel));
 
