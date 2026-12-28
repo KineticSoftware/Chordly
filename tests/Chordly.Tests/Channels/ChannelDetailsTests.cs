@@ -97,4 +97,45 @@ public class ChannelDetailsTests
         Assert.Contains("\nPost needs a tag: yes\nPosition: 3\nCategory ID: 4\nCreated: ", text, StringComparison.Ordinal);
         Assert.EndsWith("\nTags (2):\n  - Bug (ID: 1)\n  - Done (ID: 2) [moderators only] ✅", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_forum_without_tags_says_so()
+    {
+        var forum = FakeDiscordHandler.ForumJson(ChannelId, "help");
+        var start = forum.IndexOf("\"available_tags\":", StringComparison.Ordinal);
+        forum = forum[..start] + "\"available_tags\":[]" + forum[(forum.IndexOf(']', start) + 1)..];
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", forum);
+
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        Assert.EndsWith("\nTags (0):\n  (none)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_post_lists_the_tags_it_has()
+    {
+        var post = FakeDiscordHandler.ThreadJson(ChannelId, 1, "t").Replace("\"flags\":0,", "\"flags\":0,\"applied_tags\":[\"5\",\"6\"],", StringComparison.Ordinal);
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", post)
+            .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", "[]");
+
+        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        Assert.Contains("\nMembers: 2\nTags: 5, 6\nPosition: ", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Roles_are_fetched_before_the_live_stage()
+    {
+        var channel = FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "talks")
+            .Replace("\"permission_overwrites\":[]", "\"permission_overwrites\":[{\"id\":\"7\",\"type\":0,\"allow\":\"1024\",\"deny\":\"0\"}]", StringComparison.Ordinal);
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", channel)
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(7, "Mods")}]");
+
+        await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+
+        string[] expected = [$"/channels/{ChannelId}", $"/guilds/{GuildId}/roles", $"/stage-instances/{ChannelId}"];
+        Assert.Equal(expected, discord.Requests.Select(r => r.PathAndQuery));
+    }
 }

@@ -33,7 +33,7 @@ internal static class ChannelDetails
     /// <param name="stage">The live stage of a stage channel, or null when none is live.</param>
     /// <param name="members">The first members of a thread, or null when they could not be listed.</param>
     /// <returns>The text.</returns>
-    private static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members)
+    internal static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members)
     {
         var sb = StringBuilders.Rent();
         ChannelDescriptions.AppendInfo(sb, channel);
