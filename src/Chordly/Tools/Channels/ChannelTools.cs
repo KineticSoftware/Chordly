@@ -40,8 +40,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         var parent = ChannelId.Optional(parentId, nameof(parentId));
         var needle = string.IsNullOrWhiteSpace(nameContains) ? null : nameContains.Trim();
 
-        var channels = await DiscordErrors.RunAsync(() => rest.GetGuildChannelsAsync(guild.Value, cancellationToken: cancellationToken));
-        return ChannelDescriptions.Filtered(channels, guild, wanted, parent, needle);
+        return await DiscordErrors.RunAsync(() => ChannelList.ReadAsync(rest, guild, wanted, parent, needle, cancellationToken));
     }
 
     /// <summary>

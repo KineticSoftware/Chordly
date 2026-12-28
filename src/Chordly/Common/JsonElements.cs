@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 
 namespace Chordly.Common;
@@ -41,6 +43,52 @@ internal static class JsonElements
         reader.Read();
         text = buffer[..reader.CopyString(buffer)];
         return true;
+    }
+
+    /// <summary>Whether a JSON string's text has some other text in it, whatever the case of either.</summary>
+    /// <param name="element">The string, or a missing field or <c>null</c>, which has no text in it.</param>
+    /// <param name="wanted">The text to look for.</param>
+    /// <returns>True when it has.</returns>
+    public static bool ContainsText(this JsonElement element, string wanted)
+    {
+        if (!element.HasValue())
+        {
+            return false;
+        }
+
+        var buffer = ArrayPool<char>.Shared.Rent(element.MaxTextLength());
+        try
+        {
+            return element.TryGetText(buffer, out var text) && text.Contains(wanted, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>Adds a JSON string's text to a builder.</summary>
+    /// <param name="element">The string, or a missing field or <c>null</c>, which adds nothing.</param>
+    /// <param name="sb">The builder the text is added to.</param>
+    public static void AppendTextTo(this JsonElement element, StringBuilder sb)
+    {
+        if (!element.HasValue())
+        {
+            return;
+        }
+
+        var buffer = ArrayPool<char>.Shared.Rent(element.MaxTextLength());
+        try
+        {
+            if (element.TryGetText(buffer, out var text))
+            {
+                sb.Append(text);
+            }
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>A JSON string's text as a string of its own.</summary>

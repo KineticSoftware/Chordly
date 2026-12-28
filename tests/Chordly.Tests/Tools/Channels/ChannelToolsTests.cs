@@ -219,6 +219,19 @@ public class ChannelToolsTests
     }
 
     [Fact]
+    public async Task A_refused_channel_list_says_what_Discord_answered()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/channels", FakeDiscordHandler.Error(10004, "Unknown Guild"), HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "list_channels");
+
+        Assert.True(isError);
+        Assert.Contains("Unknown Guild (Discord error 10004)", text, StringComparison.Ordinal);
+        Assert.Contains("the bot is not a member of it", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Get_channel_describes_the_channel()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", TextChannel(parent: CategoryId));
