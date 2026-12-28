@@ -27,7 +27,7 @@ The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`
 - **Every method has an XML comment** that covers all its parameters (`DocCommentTests`). A tool's description is its comment.
 - **Every tool declares the Discord permissions it needs** with `[RequiresDiscordPermissions]`; `docs/PERMISSIONS.md` is generated from them (`scripts/gen-permissions.cs`) and checked.
 - **Tool names, groups and the map to NetCord methods** are listed in `docs/TOOLS.md`; `docs/API-COVERAGE.md` accounts for every Discord API operation. Adding or changing a tool means updating these.
-- **Coverage** of hand-written code must stay at or above the minimum in `.github/workflows/test.yml`. Raise the minimum when coverage rises; never lower it to get a build through.
+- **Coverage** of hand-written code must stay at or above the minimum in `.github/workflows/ci.yml`. Raise the minimum when coverage rises; never lower it to get a build through.
 
 ## Testing against a real server
 
@@ -64,7 +64,7 @@ dotnet reportgenerator "-reports:.\TestResults\**\*.cobertura.xml" "-targetdir:.
 
 Open `TestResults\report\index.html`.
 
-In GitHub Actions the `Test` workflow does the same on every pull request. The run page shows a per-test summary (the testing platform's GitHub reporter, `--report-gh`, which also annotates failures) and the coverage summary. The HTML report is attached to the run as the `coverage-report` artifact. The workflow fails if line coverage of hand-written code on Linux drops below 95%.
+In GitHub Actions the unit test jobs of the `CI` workflow do the same on every pull request. The run page shows a per-test summary (the testing platform's GitHub reporter, `--report-gh`, which also annotates failures) and the coverage summary. The HTML report is attached to the run as the `coverage-report` artifact. The workflow fails if line coverage of hand-written code on Linux drops below the minimum (`MIN_LINE_COVERAGE` in `.github/workflows/ci.yml`).
 ## Style
 
 - Keep per-call code allocation-free where it is sensible: spans, pooled `StringBuilder`s, `SearchValues`, `FrozenDictionary`, source-generated JSON, regex and logging; no LINQ, closures or throwaway strings on paths that run on every call. Say in the pull request what you avoided.

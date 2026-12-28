@@ -1,4 +1,4 @@
-// Fails when line coverage is below the minimum. Used by the Test workflow.
+// Fails when line coverage is below the minimum. Used by the CI workflow.
 //
 // Usage: dotnet scripts/check-coverage.cs <Summary.json from reportgenerator>
 // The minimum comes from the MIN_LINE_COVERAGE environment variable; the result is also appended to GITHUB_STEP_SUMMARY when it is set.

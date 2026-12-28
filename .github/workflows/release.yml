@@ -147,7 +147,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" nupkgs/*.nupkg --repo "$GITHUB_REPOSITORY" --title "Chordly ${TAG#v}" --generate-notes
 
-  # The image is built with the .NET SDK's container support, as container.yml does, and pushed to
+  # The image is built with the .NET SDK's container support, as the Container image job in ci.yml does, and pushed to
   # ghcr.io/kineticsoftware/chordly with the version from the project and "latest" as tags. The token is the workflow's own.
   publish-image:
     name: Publish the container image

@@ -1,4 +1,7 @@
-name: Test
+name: CI
+
+# The checks this repository defines for pull requests and main (GitHub adds its own, such as CodeQL). The ruleset that protects
+# main finds the required ones by job name, so renaming a job (or a system in its matrix) means changing the ruleset too.
 
 on:
   push:
@@ -17,6 +20,32 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build (warnings are errors)
+        run: dotnet build Chordly.slnx --configuration Release
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Verify formatting
+        run: dotnet format Chordly.slnx --verify-no-changes
+
   unit-tests:
     name: Unit tests (${{ matrix.os }})
     strategy:
@@ -149,3 +178,51 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
           fi
+
+  package:
+    name: Package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack the NuGet tool package (the same package dnx runs)
+        shell: bash
+        run: dotnet pack src/Chordly --configuration Release --output "${{ runner.temp }}/nupkgs"
+      - name: Run the package from the local folder (no Discord connection needed)
+        shell: bash
+        run: |
+          version="$(dotnet msbuild src/Chordly -getProperty:Version | tr -d '\r')"
+          dotnet tool exec Chordly --source "${{ runner.temp }}/nupkgs" --version "$version" --yes -- --print-tool-permissions | head -n 5
+
+  container:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the container image (written to a file, nothing is pushed)
+        run: dotnet publish src/Chordly --configuration Release -t:PublishContainer -p:ContainerArchiveOutputPath=${{ runner.temp }}/chordly.tar.gz
+      - name: Load the image and run it once (no Discord connection needed)
+        run: |
+          docker load --input "${{ runner.temp }}/chordly.tar.gz"
+          tools=$(docker run --rm chordly:latest --print-tool-permissions | grep -c '"tool"')
+          echo "The image lists $tools tools"
+          test "$tools" -gt 0
+      # Third-party action, pinned to a commit (the v0.36.0 release, signed, made after the March 2026 compromise of older tags).
+      # --ignore-unfixed: only vulnerabilities that already have a fix can fail the build. Results go to the log only.
+      - name: Scan the image for known vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: chordly:latest
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
