@@ -26,7 +26,11 @@ internal static class ServerDescriptions
             Members: {guild.ApproximateUserCount}
             Channels:
              - Text: {channels.Text}
+             - Announcement: {channels.Announcement}
+             - Forum: {channels.Forum}
+             - Media: {channels.Media}
              - Voice: {channels.Voice}
+             - Stage: {channels.Stage}
              - Categories: {channels.Categories}
             Boosts:
              - Count: {guild.PremiumSubscriptionCount}

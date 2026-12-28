@@ -9,7 +9,7 @@ namespace Chordly.Tests.Server;
 public class ServerDescriptionsTests
 {
     [Fact]
-    public async Task The_overview_counts_only_plain_text_voice_and_category_channels_in_their_own_lines()
+    public async Task The_overview_counts_each_type_of_channel_in_its_own_line()
     {
         // Types: 0 text, 2 voice, 4 category, 5 announcement, 13 stage (F-002).
         var channels = string.Join(',', new[] { 0, 0, 2, 4, 5, 13 }.Select((type, i) => FakeDiscordHandler.ChannelJson((ulong)(i + 1), type, GuildId, "c" + i)));
@@ -31,7 +31,7 @@ public class ServerDescriptionsTests
 
         var text = sb.ToString().ReplaceLineEndings("\n");
         Assert.Contains("Owner: owner", text, StringComparison.Ordinal);
-        Assert.Contains(" - Text: 2\n - Voice: 1\n - Categories: 1\n", text, StringComparison.Ordinal);
+        Assert.Contains(" - Text: 2\n - Announcement: 1\n - Forum: 0\n - Media: 0\n - Voice: 1\n - Stage: 1\n - Categories: 1\n", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Description:", text, StringComparison.Ordinal);
     }
 

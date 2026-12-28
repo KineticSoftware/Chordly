@@ -14,9 +14,9 @@ public class ChannelCountsTests
     [Fact]
     public void Channels_are_counted_by_type()
     {
-        var channels = JsonElement.Parse("""[{"type":0},{"type":2},{"type":0},{"type":4},{"type":13},{"type":0},{"type":4}]""");
+        var channels = JsonElement.Parse("""[{"type":0},{"type":2},{"type":0},{"type":4},{"type":13},{"type":0},{"type":4},{"type":15}]""");
 
-        Assert.Equal(new(Text: 3, Voice: 1, Categories: 2), ChannelCounts.Read(channels));
+        Assert.Equal(new(Text: 3, Announcement: 0, Forum: 1, Media: 0, Voice: 1, Stage: 1, Categories: 2), ChannelCounts.Read(channels));
         Assert.Equal(default, ChannelCounts.Read(JsonElement.Parse("[]")));
     }
 
