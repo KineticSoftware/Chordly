@@ -83,4 +83,24 @@ public class MessageDetailsTests
         Assert.DoesNotContain("Replying to", text, StringComparison.Ordinal);
         Assert.Single(discord.Requests);
     }
+
+    [Fact]
+    public async Task Embeds_are_whole_for_the_message_asked_for_and_cut_for_the_one_it_replies_to()
+    {
+        var long_ = new string('d', EmbedText.ListedText + 1);
+        var embeds = $$"""[{"description":"{{long_}}"}]""";
+        var original = FakeDiscordHandler.MessageJson(6, ChannelId, "asked", embeds: embeds);
+        var reply = FakeDiscordHandler.MessageJson(
+            7, ChannelId, "answered", type: 19, messageReference: $$"""{"message_id":"6","channel_id":"{{ChannelId}}"}""", referencedMessage: original, embeds: embeds);
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", reply);
+        using var rest = discord.CreateClient();
+        var message = await rest.GetMessageAsync(ChannelId, 7, cancellationToken: TestContext.Current.CancellationToken);
+
+        var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
+
+        var parts = text.Split("\n**Replying to:**\n");
+        Assert.Contains($"Description: ```{long_}```", parts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("…", parts[0], StringComparison.Ordinal);
+        Assert.Contains($"Description: ```{long_[..^1]}```…", parts[1], StringComparison.Ordinal);
+    }
 }

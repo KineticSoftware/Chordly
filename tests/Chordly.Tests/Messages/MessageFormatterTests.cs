@@ -132,4 +132,40 @@ public class MessageFormatterTests
         Assert.DoesNotContain("stray", json.ToString(), StringComparison.Ordinal);
         Assert.Contains("```first```\n  Forwarded message (original author unknown): ```second```\n  Attachments:", json.ToString(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_message_lists_its_files_and_embeds_then_what_it_forwards_then_its_reactions()
+    {
+        StringBuilder sb = new();
+
+        MessageFormatter.AppendJson(sb, JsonElement.Parse(
+            """{"id":"1","content":"c","attachments":[{"filename":"own"}],"embeds":[{"title":"own"}],"message_reference":{"type":1},"message_snapshots":[{"message":{"content":"f","attachments":[{"filename":"theirs"}],"embeds":[{"title":"theirs"}]}}],"reactions":[{"emoji":{"name":"x"},"count":1}]}"""));
+
+        Assert.Equal(
+            "- (ID: 1) **[unknown]** (Author ID: ) ``: ```c```\n  Attachments:\n    - (Attachment ID: ) `own` (0 B, unknown) URL: \n  Embed: ```own```"
+            + "\n  Forwarded message (original author unknown): ```f```\n  Attachments:\n    - (Attachment ID: ) `theirs` (0 B, unknown) URL: \n  Embed: ```theirs```"
+            + "\n  Reactions: x 1",
+            sb.ToString());
+    }
+
+    [Fact]
+    public async Task Embeds_of_a_forward_and_reactions_read_the_same_from_objects()
+    {
+        var sent = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var page = "[" + FakeDiscordHandler.MessageJson(
+            NetCord.Snowflake.Create(sent), ChannelId, string.Empty, messageReference: """{"type":1,"message_id":"5","channel_id":"1"}""",
+            extra: ""","message_snapshots":[{"message":{"type":0,"content":"f","attachments":[],"embeds":[{"title":"theirs","fields":[{"name":"n","value":"v"}]}],"mentions":[]} }]"""
+                + ""","reactions":[{"emoji":{"id":null,"name":"x"},"count":2,"count_details":{"burst":0,"normal":2},"burst_colors":[],"me":false,"me_burst":false}]""") + "]";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", page);
+        using var rest = discord.CreateClient();
+        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(1).ToListAsync(TestContext.Current.CancellationToken);
+        StringBuilder objects = new();
+        StringBuilder json = new();
+
+        MessageFormatter.AppendAll(objects, messages);
+        MessageFormatter.AppendJson(json, JsonElement.Parse(page)[0], sent);
+
+        Assert.Equal(objects.ToString(), json.ToString());
+        Assert.EndsWith("\n  Embed: ```theirs```\n    Field ```n```: ```v```\n  Reactions: x 2", json.ToString(), StringComparison.Ordinal);
+    }
 }
