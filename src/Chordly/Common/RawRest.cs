@@ -55,11 +55,13 @@ internal static class RawRest
     /// <param name="resource">
     /// The server or channel the route is about, or null. Give it for a route NetCord has a method for, so both share one rate limit.
     /// </param>
+    /// <param name="properties">How to send the request, such as what to do about a rate limit, or null for the usual way.</param>
     /// <returns>Discord's answer, for the caller to dispose, or null when it has no body.</returns>
     public static async Task<PooledJson?> GetPooledAsync(
-        RestClient rest, FormattableString route, CancellationToken cancellationToken, string? query = null, TopLevelResourceInfo? resource = null)
+        RestClient rest, FormattableString route, CancellationToken cancellationToken, string? query = null, TopLevelResourceInfo? resource = null,
+        RestRequestProperties? properties = null)
     {
-        await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, resource, cancellationToken: cancellationToken);
+        await using var response = await rest.SendRequestAsync(HttpMethod.Get, route, query, resource, properties, cancellationToken: cancellationToken);
         return await PooledJson.ReadAsync(response, cancellationToken);
     }
 

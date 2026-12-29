@@ -10,13 +10,17 @@ namespace Chordly.Members;
 /// <summary>
 /// The members who have one role. Discord has no such call, so this scans the member list in order of ID and keeps those with the
 /// role. The scan is bounded (<see cref="MaxScan"/> members per call, which the members route's limit of 10 requests per 10 seconds
-/// turns into about 20 seconds) and says where to continue. The documented per-role member counts end it early: a role nobody has
-/// needs no scan, and a scan from the start stops once every holder has been found.
+/// turns into about 20 seconds) and says where to continue. The documented per-role member counts end a scan from the start early:
+/// a role nobody has needs none, and one stops once every holder has been found. Discord allows only a few reads of the counts in a
+/// couple of minutes, so they are never waited for: without them the scan runs on and says the total is not shown.
 /// </summary>
 internal static class RoleMembers
 {
     /// <summary>The most members one call looks at.</summary>
     internal const int MaxScan = 20000;
+
+    /// <summary>For the counts: fail at once instead of waiting until Discord allows another read.</summary>
+    private static readonly RestRequestProperties s_noWait = new() { RateLimitHandling = RestRateLimitHandling.NoRetry };
 
     /// <summary>Lists the members who have a role.</summary>
     /// <param name="rest">The Discord REST client.</param>
@@ -29,14 +33,16 @@ internal static class RoleMembers
     public static async Task<string> ListAsync(RestClient rest, GuildId guild, RoleId role, int limit, UserId? after, CancellationToken cancellationToken)
     {
         var name = await NameAsync(rest, guild, role, cancellationToken);
-        var total = await TotalAsync(rest, guild, role, cancellationToken);
+
+        // Only a scan from the start can end early by the total, so a continued one does not spend a read of the counts on it.
+        var total = after is null ? await TotalAsync(rest, guild, role, cancellationToken) : null;
         var label = $"{name} (ID: {role})";
         if (total == 0)
         {
             return $"No members have the role {label}.";
         }
 
-        var found = new List<MemberSummary>(Math.Min(limit, total));
+        var found = new List<MemberSummary>(Math.Min(limit, total ?? limit));
         var scanned = 0;
         var last = after ?? default;
         var from = after;
@@ -84,7 +90,7 @@ internal static class RoleMembers
     /// <summary>The text for what a scan found.</summary>
     /// <param name="found">The holders found.</param>
     /// <param name="label">The role's name and ID.</param>
-    /// <param name="total">How many members have the role.</param>
+    /// <param name="total">How many members have the role, or null when the counts were not read.</param>
     /// <param name="after">Where the scan started, or null for the start.</param>
     /// <param name="scanned">How many members were looked at.</param>
     /// <param name="last">
@@ -92,7 +98,7 @@ internal static class RoleMembers
     /// continues after the last holder shown.
     /// </param>
     /// <returns>The text.</returns>
-    internal static string Describe(IReadOnlyList<MemberSummary> found, string label, int total, UserId? after, int scanned, UserId? last)
+    internal static string Describe(IReadOnlyList<MemberSummary> found, string label, int? total, UserId? after, int scanned, UserId? last)
     {
         var sb = StringBuilders.Rent();
         if (found.Count == 0)
@@ -110,7 +116,15 @@ internal static class RoleMembers
             MemberText.AppendList(sb, $"members with the role {label}", found);
         }
 
-        sb.Append(CultureInfo.InvariantCulture, $"\n{total} members have this role in total.");
+        if (total is { } holders)
+        {
+            sb.Append('\n').Append(holders).Append(" members have this role in total.");
+        }
+        else if (after is null)
+        {
+            sb.Append("\nThe role's total is not shown: Discord limits how often it can be read.");
+        }
+
         if (last is null)
         {
             sb.Append(CultureInfo.InvariantCulture, $"\nThere are more: call again with after={found[^1].Id}.");
@@ -159,12 +173,19 @@ internal static class RoleMembers
     /// <param name="guild">ID of the server.</param>
     /// <param name="role">ID of the role.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The number, 0 when Discord does not list the role.</returns>
-    private static async Task<int> TotalAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
+    /// <returns>The number, 0 when Discord does not list the role, or null when it does not allow another read of the counts yet.</returns>
+    private static async Task<int?> TotalAsync(RestClient rest, GuildId guild, RoleId role, CancellationToken cancellationToken)
     {
-        using var counts = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken);
-        var count = counts?.Root.Field(Encoding.UTF8.GetBytes(role.ToString(CultureInfo.InvariantCulture))) ?? default;
-        return count.HasValue() ? count.GetInt32() : 0;
+        try
+        {
+            using var counts = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken, properties: s_noWait);
+            var count = counts?.Root.Field(Encoding.UTF8.GetBytes(role.ToString(CultureInfo.InvariantCulture))) ?? default;
+            return count.HasValue() ? count.GetInt32() : 0;
+        }
+        catch (RestRateLimitedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The name of one of the server's roles.</summary>
