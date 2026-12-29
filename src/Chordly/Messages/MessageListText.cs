@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Chordly.Common;
+using NetCord;
 using NetCord.Rest;
 
 namespace Chordly.Messages;
@@ -51,7 +52,8 @@ internal static class MessageListText
         List<RestMessage> replies = [];
         foreach (var candidate in scanned)
         {
-            if (candidate.MessageReference?.MessageId == target.Value)
+            // A forward and a pin notice refer to a message too, without being a reply to it.
+            if (candidate.Type == MessageType.Reply && candidate.MessageReference?.MessageId == target.Value)
             {
                 replies.Add(candidate);
             }

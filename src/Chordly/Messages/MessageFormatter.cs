@@ -11,10 +11,13 @@ namespace Chordly.Messages;
 /// <summary>
 /// Renders messages in a compact markdown shape. The text of a message is untrusted: it is
 /// fenced with a backtick run longer than any run inside it, and names are cleaned, so a message cannot close its own fence
-/// and pass off the rest as separate, genuine entries.
+/// and pass off the rest as separate, genuine entries. A forwarded message has no text of its own: what was forwarded is in its snapshot,
+/// which is shown under a label and does not name who wrote it, because Discord does not send that.
 /// </summary>
 internal static class MessageFormatter
 {
+    private const string ForwardedLabel = "\n  Forwarded message (original author unknown): ";
+
     private static readonly SearchValues<char> s_unsafeInName = SearchValues.Create("\r\n`");
 
     /// <summary>One message as a single list entry.</summary>
@@ -45,7 +48,7 @@ internal static class MessageFormatter
 
     // Direct appends and span formatting on purpose: an interpolated string handler boxes its arguments when the code is not
     // optimised (Debug builds, tests), and this runs once per message.
-    /// <summary>Adds one message: ID, author, time, text, then attachments, embeds, reactions and so on.</summary>
+    /// <summary>Adds one message: ID, author, time and text, then its attachments, then what it forwards with that message's attachments.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="message">The message.</param>
     public static void Append(StringBuilder sb, RestMessage message)
@@ -61,17 +64,34 @@ internal static class MessageFormatter
 
         sb.Append(": ");
         AppendFenced(sb, message.Content);
+        AppendAttachments(sb, message.Attachments);
 
-        if (message.Attachments.Count > 0)
+        var snapshots = message.MessageSnapshots;
+        for (var i = 0; i < snapshots.Count; i++)
         {
-            sb.Append("\n  Attachments:");
-            for (var i = 0; i < message.Attachments.Count; i++) // an index loop: foreach over the interface boxes an enumerator
-            {
-                var attachment = message.Attachments[i];
-                sb.Append("\n    - (Attachment ID: ").Append(attachment.Id).Append(") `").Append(Name(attachment.FileName)).Append("` (");
-                AppendSize(sb, attachment.Size);
-                sb.Append(", ").Append(attachment.ContentType ?? "unknown").Append(") URL: ").Append(attachment.Url);
-            }
+            sb.Append(ForwardedLabel);
+            AppendFenced(sb, snapshots[i].Message.Content);
+            AppendAttachments(sb, snapshots[i].Message.Attachments);
+        }
+    }
+
+    /// <summary>Adds the files of a message.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="attachments">The files; an empty list adds nothing.</param>
+    private static void AppendAttachments(StringBuilder sb, IReadOnlyList<Attachment> attachments)
+    {
+        if (attachments.Count == 0)
+        {
+            return;
+        }
+
+        sb.Append("\n  Attachments:");
+        for (var i = 0; i < attachments.Count; i++) // an index loop: foreach over the interface boxes an enumerator
+        {
+            var attachment = attachments[i];
+            sb.Append("\n    - (Attachment ID: ").Append(attachment.Id).Append(") `").Append(Name(attachment.FileName)).Append("` (");
+            AppendSize(sb, attachment.Size);
+            sb.Append(", ").Append(attachment.ContentType ?? "unknown").Append(") URL: ").Append(attachment.Url);
         }
     }
 
@@ -107,12 +127,33 @@ internal static class MessageFormatter
             sb.Append(": ");
             AppendFenced(sb, TextOr(message.Field("content"u8), buffer, string.Empty));
             AppendJsonAttachments(sb, message.Field("attachments"u8), buffer);
+
+            var snapshots = Snapshots(message);
+            if (snapshots.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var snapshot in snapshots.EnumerateArray())
+                {
+                    var forwarded = snapshot.Field("message"u8);
+                    sb.Append(ForwardedLabel);
+                    AppendFenced(sb, TextOr(forwarded.Field("content"u8), buffer, string.Empty));
+                    AppendJsonAttachments(sb, forwarded.Field("attachments"u8), buffer);
+                }
+            }
         }
         finally
         {
             ArrayPool<char>.Shared.Return(buffer);
         }
     }
+
+    /// <summary>
+    /// What a message from Discord's JSON forwards. Snapshots without a <c>message_reference</c> are not a forward, and NetCord drops them
+    /// too.
+    /// </summary>
+    /// <param name="message">The message as Discord sent it.</param>
+    /// <returns>The <c>message_snapshots</c> list, or an element without a value when nothing is forwarded.</returns>
+    internal static JsonElement Snapshots(JsonElement message)
+        => message.Field("message_reference"u8).HasValue() ? message.Field("message_snapshots"u8) : default;
 
     /// <summary>Adds the files of a message from Discord's JSON.</summary>
     /// <param name="sb">The builder the text is added to.</param>

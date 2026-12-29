@@ -1,6 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using Chordly.Messages;
+using Chordly.Tests.Support;
+using NetCord.Rest;
+using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Messages;
 
@@ -75,5 +78,53 @@ public class MessageFormatterTests
         MessageFormatter.AppendJson(sb, JsonElement.Parse(json));
 
         Assert.Equal(expected, sb.ToString());
+    }
+
+    [Theory]
+    [InlineData(
+        """{"id":"1","message_reference":{"type":1},"message_snapshots":[{"message":{"content":"a ``` b","attachments":[{"id":"3","filename":"c`t.png","size":2048,"url":"u"}]}}]}""",
+        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````\n  Forwarded message (original author unknown): ````a ``` b````\n  Attachments:\n    - (Attachment ID: 3) `c't.png` (2.0 KB, unknown) URL: u")]
+    [InlineData(
+        """{"id":"1","message_reference":{"type":1},"message_snapshots":[{},{"message":null}]}""",
+        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````\n  Forwarded message (original author unknown): ``````\n  Forwarded message (original author unknown): ``````")]
+    [InlineData("""{"id":"1","message_snapshots":[{"message":{"content":"stray"}}]}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
+    [InlineData("""{"id":"1","message_reference":{"type":1},"message_snapshots":null}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
+    public void A_forward_is_labelled_and_its_text_stays_inside_a_fence(string json, string expected)
+    {
+        StringBuilder sb = new();
+
+        MessageFormatter.AppendJson(sb, JsonElement.Parse(json));
+
+        Assert.Equal(expected, sb.ToString());
+    }
+
+    [Fact]
+    public async Task A_forward_reads_the_same_from_objects_and_from_JSON()
+    {
+        const string files = """[{"id":"9001","filename":"no`tes.png","size":2048,"url":"https://cdn.example/notes.png","content_type":"image/png"}]""";
+        var sent = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
+        var id = NetCord.Snowflake.Create(sent);
+        var page = $"[{FakeDiscordHandler.ForwardJson(id, ChannelId, "hi ```x```", files)},{FakeDiscordHandler.ForwardJson(id, ChannelId, string.Empty)},"
+            + $"{FakeDiscordHandler.MessageJson(id, ChannelId, "own", extra: ""","message_snapshots":[{"message":{"type":0,"content":"stray","attachments":[],"embeds":[]}}]""")}]";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", page);
+        using var rest = discord.CreateClient();
+        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(3).ToListAsync(TestContext.Current.CancellationToken);
+        StringBuilder objects = new();
+        StringBuilder json = new();
+
+        MessageFormatter.AppendAll(objects, messages);
+        foreach (var message in JsonElement.Parse(page).EnumerateArray())
+        {
+            if (json.Length > 0)
+            {
+                json.Append('\n');
+            }
+
+            MessageFormatter.AppendJson(json, message, sent);
+        }
+
+        Assert.Equal(objects.ToString(), json.ToString());
+        Assert.Contains("\n  Forwarded message (original author unknown): ````hi ```x``` ````\n  Attachments:\n    - (Attachment ID: 9001) `no'tes.png`", json.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("stray", json.ToString(), StringComparison.Ordinal);
     }
 }

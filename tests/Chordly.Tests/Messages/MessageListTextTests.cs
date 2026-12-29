@@ -63,6 +63,18 @@ public class MessageListTextTests
         Assert.StartsWith("No replies to message 9 found in the 3 messages", MessageListText.Replies(messages, new(9)), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_forward_and_a_pin_notice_are_not_replies_to_the_message_they_refer_to()
+    {
+        var pin = FakeDiscordHandler.MessageJson(3, ChannelId, string.Empty, type: 6, messageReference: $$"""{"message_id":"5","channel_id":"{{ChannelId}}"}""");
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", $"[{FakeDiscordHandler.ForwardJson(4, ChannelId, "again")},{pin}]");
+        using var rest = discord.CreateClient();
+        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(2).ToListAsync(TestContext.Current.CancellationToken);
+
+        // ForwardJson refers to message 5 in the same channel.
+        Assert.StartsWith("No replies to message 5 found in the 2 messages", MessageListText.Replies(messages, new(5)), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("apple", "No messages found for 'apple'.")]
     [InlineData(null, "No messages found for those filters.")]

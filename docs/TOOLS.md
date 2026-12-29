@@ -23,8 +23,8 @@ Class: R read-only, W write, D destructive. Permissions are in [PERMISSIONS.md](
 | `send_message` | W | `channelId` or `userId` (opens the DM); `replyToMessageId`; optional embed and poll; `stickerIds` (up to 3), `suppressEmbeds`, `silent` |
 | `edit_message` | D | `channelId` or `userId`; or `webhookUrl` + `messageId` (+ `threadId`) for a webhook message. Changes `content`, `embed` and `suppressEmbeds` |
 | `delete_message` | D | one `messageId` or up to 100 `messageIds` (bulk); `webhookUrl` (+ `threadId`) for a webhook message |
-| `read_messages` | R | newest N, `around`, one `messageId` (with attachments), `repliesToMessageId`, `pinned`; `channelId` or `userId`; `threadId` finds a webhook's message that sits in a thread |
-| `search_messages` | R | channel scan, or the server-wide search API when no channel is given; the server-wide search takes Discord's filters (author, `authorType`, `mentions`, `mentionsRoleId`, `repliedToUserId`, `repliedToMessageId`, `has`, links, embeds, files, `pinned`, `minId`/`maxId`, sorting, `offset`) |
+| `read_messages` | R | newest N, `around`, one `messageId` (with attachments), `repliesToMessageId`, `pinned`; `channelId` or `userId`; `threadId` finds a webhook's message that sits in a thread. A forwarded message shows the forwarded text and files under a label, without their original author (F-046) |
+| `search_messages` | R | channel scan (matches message text, forwarded text included), or the server-wide search API when no channel is given; the server-wide search takes Discord's filters (author, `authorType`, `mentions`, `mentionsRoleId`, `repliedToUserId`, `repliedToMessageId`, `has`, links, embeds, files, `pinned`, `minId`/`maxId`, sorting, `offset`) |
 | `add_reaction` | W | Unicode or custom emoji |
 | `remove_reaction` | D | own, one user's, all of one emoji, or all |
 | `get_reactions` | R | who reacted with an emoji; `type` super lists the super reactions |

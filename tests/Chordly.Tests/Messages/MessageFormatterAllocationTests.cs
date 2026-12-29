@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Chordly.Messages;
 using Chordly.Tests.Support;
 using NetCord.Rest;
@@ -33,6 +34,37 @@ public class MessageFormatterAllocationTests
 
         // Was 17,640 bytes per call (176 per message) before the direct appends.
         Assert.True(bytes <= 64, $"AppendAll(100 messages) allocated {bytes} bytes per call");
+    }
+
+    [Fact]
+    public async Task Forwards_allocate_nothing_beyond_the_builder_from_objects_or_JSON()
+    {
+        const string files = """[{"id":"5","filename":"cat.png","size":2048,"url":"https://cdn.example/cat.png","content_type":"image/png"}]""";
+        var json = "[" + string.Join(',', Enumerable.Range(1, 100).Select(i =>
+            FakeDiscordHandler.ForwardJson((ulong)(900000000000000000 + i), ChannelId, $"forwarded number {i} with `some` text", files))) + "]";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", json);
+        using var rest = discord.CreateClient();
+        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(100).ToListAsync(TestContext.Current.CancellationToken);
+        var page = JsonElement.Parse(json);
+        StringBuilder sb = new(64 * 1024);
+
+        var objects = AllocationMeter.PerCall(() =>
+        {
+            sb.Clear();
+            MessageFormatter.AppendAll(sb, messages);
+        });
+        var read = AllocationMeter.PerCall(() =>
+        {
+            sb.Clear();
+            foreach (var message in page.EnumerateArray())
+            {
+                MessageFormatter.AppendJson(sb, message);
+            }
+        });
+
+        Assert.Contains("forwarded number 100", sb.ToString(), StringComparison.Ordinal);
+        Assert.True(objects <= 64, $"AppendAll(100 forwards) allocated {objects} bytes per call");
+        Assert.True(read <= 64, $"AppendJson(100 forwards) allocated {read} bytes per call");
     }
 
     [Fact]

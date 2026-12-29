@@ -55,4 +55,32 @@ public class MessageDetailsTests
         Assert.Contains("\n**Attachments:**\n- (Attachment ID: 8) `a.png` (", text, StringComparison.Ordinal);
         Assert.Contains(", unknown)\n  URL: https://cdn/a\n  Proxy URL: https://proxy/a", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_file_name_cannot_close_its_code_markup_in_the_list_of_attachments()
+    {
+        const string attachments = """[{"id":"8","filename":"a`\nb.png","size":1,"url":"https://cdn/a","proxy_url":"https://proxy/a"}]""";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", FakeDiscordHandler.MessageJson(7, ChannelId, "see", attachments: attachments));
+        using var rest = discord.CreateClient();
+        var message = await rest.GetMessageAsync(ChannelId, 7, cancellationToken: TestContext.Current.CancellationToken);
+
+        var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
+
+        Assert.Contains("\n**Attachments:**\n- (Attachment ID: 8) `a' b.png` (", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_forward_shows_what_was_forwarded()
+    {
+        const string attachments = """[{"id":"8","filename":"a.png","size":2048,"url":"https://cdn/a"}]""";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", FakeDiscordHandler.ForwardJson(7, ChannelId, "from elsewhere", attachments));
+        using var rest = discord.CreateClient();
+        var message = await rest.GetMessageAsync(ChannelId, 7, cancellationToken: TestContext.Current.CancellationToken);
+
+        var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
+
+        Assert.Contains("Forwarded message (original author unknown): ```from elsewhere```\n  Attachments:\n    - (Attachment ID: 8) `a.png`", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Replying to", text, StringComparison.Ordinal);
+        Assert.Single(discord.Requests);
+    }
 }

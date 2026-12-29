@@ -97,6 +97,28 @@ public class ChannelSearchTests
     }
 
     [Fact]
+    public void Forwarded_text_matches_and_a_snapshot_without_a_reference_does_not()
+    {
+        using var search = new ChannelSearch("apple");
+
+        search.Add(
+            JsonElement.Parse("""
+                [{"id":"5","content":"","message_reference":{"type":1},"message_snapshots":[{"message":{"content":"pear"}},{"message":{"content":"An APPLE"}}]},
+                 {"id":"4","content":"","message_reference":{"type":1},"message_snapshots":[{"message":{"content":"pear"}}]},
+                 {"id":"3","content":"","message_reference":{"type":1},"message_snapshots":[{},{"message":{"content":null}}]},
+                 {"id":"2","content":"","message_snapshots":[{"message":{"content":"apple"}}]},
+                 {"id":"1","content":"apple","message_reference":{"message_id":"0"}}]
+                """),
+            500);
+
+        Assert.Equal(2, search.Found);
+        var text = search.ToText();
+        Assert.Contains("(ID: 5)", text, StringComparison.Ordinal);
+        Assert.Contains("Forwarded message (original author unknown): ```An APPLE```", text, StringComparison.Ordinal);
+        Assert.Contains("(ID: 1)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_time_shown_is_the_one_in_the_message_id()
     {
         var sent = new DateTimeOffset(2026, 12, 15, 12, 30, 15, 250, TimeSpan.Zero);

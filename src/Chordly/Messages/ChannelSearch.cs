@@ -119,8 +119,28 @@ internal sealed class ChannelSearch(string searchText) : IDisposable
         }
     }
 
-    /// <summary>Whether a message has the text.</summary>
+    /// <summary>Whether a message, or what it forwards, has the text.</summary>
     /// <param name="message">The message as Discord sent it.</param>
     /// <returns>True when it has.</returns>
-    private bool Matches(JsonElement message) => message.Field("content"u8).ContainsText(searchText);
+    private bool Matches(JsonElement message)
+    {
+        if (message.Field("content"u8).ContainsText(searchText))
+        {
+            return true;
+        }
+
+        var snapshots = MessageFormatter.Snapshots(message);
+        if (snapshots.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var snapshot in snapshots.EnumerateArray())
+            {
+                if (snapshot.Field("message"u8).Field("content"u8).ContainsText(searchText))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 }
