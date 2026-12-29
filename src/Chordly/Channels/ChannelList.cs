@@ -5,6 +5,7 @@ using Chordly.Common;
 using ModelContextProtocol;
 using NetCord;
 using NetCord.Rest;
+using Place = (long CategoryPosition, ulong CategoryId, int Group, int Position, ulong Id);
 
 namespace Chordly.Channels;
 
@@ -14,7 +15,7 @@ namespace Chordly.Channels;
 /// </summary>
 internal static class ChannelList
 {
-    /// <summary>Lists a server's channels in position order.</summary>
+    /// <summary>Lists a server's channels in the order of Discord's sidebar.</summary>
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="guild">ID of the server.</param>
     /// <param name="label">Only channels with this <see cref="ChannelTypes.Label"/>, or null.</param>
@@ -29,7 +30,10 @@ internal static class ChannelList
         return Describe(channels.Root, guild, label, category, nameContains);
     }
 
-    /// <summary>Writes the channels that pass the filters.</summary>
+    /// <summary>
+    /// Writes the channels that pass the filters, in the order of Discord's sidebar: first those in no category the list holds, then
+    /// each category followed by its channels, voice and stage channels after the others. Position, then ID, orders each of these.
+    /// </summary>
     /// <param name="channels">All the server's channels, as Discord sent them.</param>
     /// <param name="guild">ID of the server.</param>
     /// <param name="label">Only channels with this <see cref="ChannelTypes.Label"/>, or null.</param>
@@ -39,31 +43,28 @@ internal static class ChannelList
     internal static string Describe(JsonElement channels, GuildId guild, string? label, ChannelId? category, string? nameContains)
     {
         var total = channels.GetArrayLength();
-        var matches = ArrayPool<(long Order, JsonElement Channel)>.Shared.Rent(total);
+        var categories = ArrayPool<(ulong Id, int Position)>.Shared.Rent(total);
+        var matches = ArrayPool<(Place Place, JsonElement Channel)>.Shared.Rent(total);
         try
         {
+            // The categories are read first: a channel's place depends on its category's, which may come after it or be filtered out.
+            var known = categories.AsSpan(0, ReadCategories(channels, categories));
+            if (category is { } wanted && IndexOf(known, wanted) < 0)
+            {
+                throw new McpException($"Category {wanted} was not found in server {guild}.");
+            }
+
             var count = 0;
-            var index = 0;
-            var categoryFound = false;
             foreach (var channel in channels.EnumerateArray())
             {
                 var type = TypeOf(channel);
-                categoryFound |= type == ChannelType.CategoryChannel && IdOf(channel) == category;
+                var parent = CategoryOf(channel, type);
                 if ((label is null || ChannelTypes.Label(type) == label)
-                    && (category is null || CategoryOf(channel, type) == category)
+                    && (category is null || parent == category)
                     && (nameContains is null || channel.Field("name"u8).ContainsText(nameContains)))
                 {
-                    // High half: the position; low half: the place in Discord's list, which settles ties. Channels in different
-                    // categories share positions.
-                    matches[count++] = (((long)PositionOf(channel) << 32) | (uint)index, channel);
+                    matches[count++] = (PlaceOf(channel, type, parent, known), channel);
                 }
-
-                index++;
-            }
-
-            if (category is { } wanted && !categoryFound)
-            {
-                throw new McpException($"Category {wanted} was not found in server {guild}.");
             }
 
             if (count == 0)
@@ -72,20 +73,80 @@ internal static class ChannelList
             }
 
             var found = matches.AsSpan(0, count);
-            found.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+            found.Sort(static (a, b) => a.Place.CompareTo(b.Place));
             return Build(found);
         }
         finally
         {
+            ArrayPool<(ulong Id, int Position)>.Shared.Return(categories);
+
             // Cleared, because each element holds on to the whole answer.
-            ArrayPool<(long Order, JsonElement Channel)>.Shared.Return(matches, clearArray: true);
+            ArrayPool<(Place Place, JsonElement Channel)>.Shared.Return(matches, clearArray: true);
         }
+    }
+
+    /// <summary>Notes the ID and position of every category.</summary>
+    /// <param name="channels">All the server's channels, as Discord sent them.</param>
+    /// <param name="categories">Where they are noted; it has room for every channel.</param>
+    /// <returns>How many there are.</returns>
+    private static int ReadCategories(JsonElement channels, Span<(ulong Id, int Position)> categories)
+    {
+        var count = 0;
+        foreach (var channel in channels.EnumerateArray())
+        {
+            if (TypeOf(channel) == ChannelType.CategoryChannel)
+            {
+                categories[count++] = (IdOf(channel).Value, PositionOf(channel));
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Where a category is among those noted. A server has few, so they are looked through one by one.</summary>
+    /// <param name="categories">The server's categories.</param>
+    /// <param name="id">ID of the category.</param>
+    /// <returns>Its index, or -1.</returns>
+    private static int IndexOf(ReadOnlySpan<(ulong Id, int Position)> categories, ChannelId id)
+    {
+        for (var i = 0; i < categories.Length; i++)
+        {
+            if (categories[i].Id == id.Value)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where a channel stands in the sidebar.</summary>
+    /// <param name="channel">The channel as Discord sent it.</param>
+    /// <param name="type">Its type.</param>
+    /// <param name="parent">The category it says it is in, or null.</param>
+    /// <param name="categories">The server's categories.</param>
+    /// <returns>A key that sorts in the sidebar's order.</returns>
+    private static Place PlaceOf(
+        JsonElement channel, ChannelType type, ChannelId? parent, ReadOnlySpan<(ulong Id, int Position)> categories)
+    {
+        var id = IdOf(channel).Value;
+        var position = PositionOf(channel);
+        if (type == ChannelType.CategoryChannel)
+        {
+            // Zero puts a category before everything in it.
+            return new(position, id, 0, position, id);
+        }
+
+        var group = type is ChannelType.VoiceGuildChannel or ChannelType.StageGuildChannel ? 2 : 1;
+        return parent is { } wanted && IndexOf(categories, wanted) is var at and >= 0
+            ? new(categories[at].Position, wanted.Value, group, position, id)
+            : new(long.MinValue, 0, group, position, id); // Below any category's position, even a missing one.
     }
 
     /// <summary>Writes the heading, then one line for each channel.</summary>
     /// <param name="channels">The channels, in order.</param>
     /// <returns>The text.</returns>
-    private static string Build(ReadOnlySpan<(long Order, JsonElement Channel)> channels)
+    private static string Build(ReadOnlySpan<(Place Place, JsonElement Channel)> channels)
     {
         var sb = StringBuilders.Rent();
         sb.Append("Retrieved ").Append(channels.Length).Append(" channels:");
@@ -115,13 +176,12 @@ internal static class ChannelList
     private static int PositionOf(JsonElement channel)
         => channel.Field("position"u8) is var position && position.HasValue() ? position.GetInt32() : int.MinValue;
 
-    /// <summary>The category a channel is in. Categories and the types without a name of their own are in none.</summary>
+    /// <summary>The category a channel is in. A category is in none.</summary>
     /// <param name="channel">The channel as Discord sent it.</param>
     /// <param name="type">Its type.</param>
     /// <returns>ID of the category, or null.</returns>
     private static ChannelId? CategoryOf(JsonElement channel, ChannelType type)
-        => type != ChannelType.CategoryChannel && ChannelTypes.Label(type) != ChannelTypes.Other
-            && channel.Field("parent_id"u8) is var parent && parent.HasValue()
+        => type != ChannelType.CategoryChannel && channel.Field("parent_id"u8) is var parent && parent.HasValue()
             ? new ChannelId(parent.GetId())
             : null;
 }

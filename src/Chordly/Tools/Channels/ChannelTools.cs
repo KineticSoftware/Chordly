@@ -16,8 +16,9 @@ namespace Chordly.Tools.Channels;
 public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
 {
     /// <summary>
-    /// List the channels of a server in position order, with type, name and ID. Filter by type, by category (parentId) or by part of the
-    /// name (case-insensitive). To find a channel by name, pass nameContains
+    /// List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no
+    /// category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part
+    /// of the name (case-insensitive). To find a channel by name, pass nameContains
     /// </summary>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="type">Only this type: text, announcement, voice, stage, forum, media or category</param>
@@ -27,7 +28,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "list_channels", Title = "List channels", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions]
-    [Description("List the channels of a server in position order, with type, name and ID. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains")]
+    [Description("List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains")]
     public async Task<string> ListChannels(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Only this type: text, announcement, voice, stage, forum, media or category")] string? type = null,
