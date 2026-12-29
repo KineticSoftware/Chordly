@@ -104,11 +104,15 @@ public class MessageFormatterTests
         const string files = """[{"id":"9001","filename":"no`tes.png","size":2048,"url":"https://cdn.example/notes.png","content_type":"image/png"}]""";
         var sent = new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero);
         var id = NetCord.Snowflake.Create(sent);
-        var page = $"[{FakeDiscordHandler.ForwardJson(id, ChannelId, "hi ```x```", files)},{FakeDiscordHandler.ForwardJson(id, ChannelId, string.Empty)},"
+        // Discord sends one snapshot today; the field is a list, so two are shown as two.
+        var twice = FakeDiscordHandler.MessageJson(
+            id, ChannelId, string.Empty, messageReference: """{"type":1,"message_id":"5","channel_id":"1"}""",
+            extra: $$""","message_snapshots":[{"message":{"type":0,"content":"first","attachments":[],"embeds":[],"mentions":[]} },{"message":{"type":0,"content":"second","attachments":{{files}},"embeds":[],"mentions":[]} }]""");
+        var page = $"[{twice},{FakeDiscordHandler.ForwardJson(id, ChannelId, "hi ```x```", files)},{FakeDiscordHandler.ForwardJson(id, ChannelId, string.Empty)},"
             + $"{FakeDiscordHandler.MessageJson(id, ChannelId, "own", extra: ""","message_snapshots":[{"message":{"type":0,"content":"stray","attachments":[],"embeds":[]}}]""")}]";
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", page);
         using var rest = discord.CreateClient();
-        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(3).ToListAsync(TestContext.Current.CancellationToken);
+        var messages = await rest.GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(4).ToListAsync(TestContext.Current.CancellationToken);
         StringBuilder objects = new();
         StringBuilder json = new();
 
@@ -126,5 +130,6 @@ public class MessageFormatterTests
         Assert.Equal(objects.ToString(), json.ToString());
         Assert.Contains("\n  Forwarded message (original author unknown): ````hi ```x``` ````\n  Attachments:\n    - (Attachment ID: 9001) `no'tes.png`", json.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("stray", json.ToString(), StringComparison.Ordinal);
+        Assert.Contains("```first```\n  Forwarded message (original author unknown): ```second```\n  Attachments:", json.ToString(), StringComparison.Ordinal);
     }
 }
