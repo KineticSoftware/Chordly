@@ -115,6 +115,17 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
          {{(messageReference is null ? "" : $",\"message_reference\":{messageReference}")}}{{(referencedMessage is null ? "" : $",\"referenced_message\":{referencedMessage}")}}{{extra}}}
         """;
 
+    /// <summary>A forward as Discord sends it: nothing of its own, a reference to the original and a snapshot of it.</summary>
+    /// <param name="id">The message's ID.</param>
+    /// <param name="channelId">The channel it was forwarded into.</param>
+    /// <param name="content">The forwarded text.</param>
+    /// <param name="attachments">The forwarded files, as a JSON list.</param>
+    /// <returns>The JSON.</returns>
+    public static string ForwardJson(ulong id, ulong channelId, string content, string attachments = "[]")
+        => MessageJson(
+            id, channelId, string.Empty, messageReference: $$"""{"type":1,"message_id":"5","channel_id":"{{channelId}}"}""",
+            extra: $$""","message_snapshots":[{"message":{"type":0,"content":{{System.Text.Json.JsonSerializer.Serialize(content)}},"attachments":{{attachments}},"embeds":[],"timestamp":"2026-12-01T08:00:00+00:00","edited_timestamp":null,"flags":0,"mentions":[],"mention_roles":[]} }]""");
+
     public static string ChannelJson(ulong id, int type, ulong guildId, string name, ulong? parentId = null, int position = 0)
         => $$"""
         {"id":"{{id}}","type":{{type}},"guild_id":"{{guildId}}","name":"{{name}}","position":{{position}},

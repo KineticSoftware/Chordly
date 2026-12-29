@@ -74,7 +74,7 @@ internal static class MessageDetails
         sb.Append(text).Append("\n**Attachments:**");
         foreach (var attachment in message.Attachments)
         {
-            sb.Append("\n- (Attachment ID: ").Append(attachment.Id).Append(") `").Append(attachment.FileName).Append("` (");
+            sb.Append("\n- (Attachment ID: ").Append(attachment.Id).Append(") `").Append(MessageFormatter.Name(attachment.FileName)).Append("` (");
             MessageFormatter.AppendSize(sb, attachment.Size);
             sb.Append(", ").Append(attachment.ContentType ?? "unknown").Append(")\n  URL: ").Append(attachment.Url).Append("\n  Proxy URL: ").Append(attachment.ProxyUrl);
         }

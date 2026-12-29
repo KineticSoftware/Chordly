@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Chordly.Benchmarks.Harness;
 using Chordly.Common;
 using Chordly.Messages;
@@ -23,6 +24,16 @@ public sealed class ChannelSearchAllocationTests : IDisposable
         using var search = new ChannelSearch(InNone);
 
         Assert.Equal(0, AllocationMeter.PerHotCall(() => search.Add(page.Root, int.MaxValue), calls: 20));
+    }
+
+    [Fact]
+    public void Looking_through_forwards_allocates_nothing()
+    {
+        var page = JsonElement.Parse(
+            "[" + string.Join(',', Enumerable.Range(1, 100).Select(i => FakeDiscordHandler.ForwardJson((ulong)i, Fixtures.ChannelId, $"forwarded number {i}"))) + "]");
+        using var search = new ChannelSearch(InNone);
+
+        Assert.Equal(0, AllocationMeter.PerHotCall(() => search.Add(page, int.MaxValue), calls: 20));
     }
 
     [Fact]
