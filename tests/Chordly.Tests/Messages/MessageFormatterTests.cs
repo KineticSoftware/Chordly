@@ -155,8 +155,8 @@ public class MessageFormatterTests
             """{"id":"1","content":"c","attachments":[{"filename":"own"}],"embeds":[{"title":"own"}],"message_reference":{"type":1},"message_snapshots":[{"message":{"content":"f","attachments":[{"filename":"theirs"}],"embeds":[{"title":"theirs"}]}}],"reactions":[{"emoji":{"name":"x"},"count":1}]}"""));
 
         Assert.Equal(
-            "- (ID: 1) **[unknown]** (Author ID: ) ``: ```c```\n  Attachments:\n    - (Attachment ID: ) `own` (0 B, unknown) URL: \n  Embed: ```own```"
-            + "\n  Forwarded message (original author unknown): ```f```\n  Attachments:\n    - (Attachment ID: ) `theirs` (0 B, unknown) URL: \n  Embed: ```theirs```"
+            "- (ID: 1) **[unknown]** (Author ID: ) ``: ```c```\n  Attachments:\n    - (Attachment ID: ) `own` (0 B, unknown) URL: \n  Embed: `own`"
+            + "\n  Forwarded message (original author unknown): ```f```\n  Attachments:\n    - (Attachment ID: ) `theirs` (0 B, unknown) URL: \n  Embed: `theirs`"
             + "\n  Reactions: x 1",
             sb.ToString());
     }
@@ -179,6 +179,6 @@ public class MessageFormatterTests
         MessageFormatter.AppendJson(json, JsonElement.Parse(page)[0], sent);
 
         Assert.Equal(objects.ToString(), json.ToString());
-        Assert.EndsWith("\n  Embed: ```theirs```\n    Field ```n```: ```v```\n  Reactions: x 2", json.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith("\n  Embed: `theirs`\n    Field `n`: `v`\n  Reactions: x 2", json.ToString(), StringComparison.Ordinal);
     }
 }

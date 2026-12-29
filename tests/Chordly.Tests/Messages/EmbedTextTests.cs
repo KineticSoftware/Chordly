@@ -47,8 +47,8 @@ public class EmbedTextTests
             """[{"title":"Rules","url":"https://example.com/r","description":"Be kind.","author":{"name":"a"},"footer":{"text":"f"},"image":{"url":"https://example.com/i.png"},"fields":[{"name":"One","value":"first"},{"name":"Two","value":"second","inline":true}]},{"description":"second embed"}]""");
 
         Assert.Equal(
-            "\n  Embed: ```Rules```\n    Author: ```a```\n    URL: https://example.com/r\n    Description: ```Be kind.```\n    Field ```One```: ```first```\n    Field ```Two```: ```second```\n    Footer: ```f```"
-            + "\n  Embed:\n    Description: ```second embed```",
+            "\n  Embed: `Rules`\n    Author: `a`\n    URL: https://example.com/r\n    Description: `Be kind.`\n    Field `One`: `first`\n    Field `Two`: `second`\n    Footer: `f`"
+            + "\n  Embed:\n    Description: `second embed`",
             text);
     }
 
@@ -62,8 +62,8 @@ public class EmbedTextTests
         => Assert.Equal(string.Empty, await ListedAsync(embeds));
 
     [Theory]
-    [InlineData("""[{"author":{"name":"welcome"}}]""", "\n  Embed:\n    Author: ```welcome```")]
-    [InlineData("""[{"footer":{"text":"joined"},"image":{"url":"https://example.com/i.png"}}]""", "\n  Embed:\n    Footer: ```joined```")]
+    [InlineData("""[{"author":{"name":"welcome"}}]""", "\n  Embed:\n    Author: `welcome`")]
+    [InlineData("""[{"footer":{"text":"joined"},"image":{"url":"https://example.com/i.png"}}]""", "\n  Embed:\n    Footer: `joined`")]
     public async Task An_embed_with_only_an_author_or_a_footer_is_written(string embeds, string expected)
         => Assert.Equal(expected, await ListedAsync(embeds));
 
@@ -81,13 +81,13 @@ public class EmbedTextTests
 
         var text = await ListedAsync(embeds);
 
-        Assert.Equal("\n  Embed: ```t1```\n  Embed: ```t2```\n  Embed: ```t3```\n  +2 more embeds", text);
-        Assert.EndsWith("Embed: ```t5```", await FromObjectsAsync(embeds, full: true), StringComparison.Ordinal);
+        Assert.Equal("\n  Embed: `t1`\n  Embed: `t2`\n  Embed: `t3`\n  +2 more embeds", text);
+        Assert.EndsWith("Embed: `t5`", await FromObjectsAsync(embeds, full: true), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task An_embed_with_only_fields_is_written()
-        => Assert.Equal("\n  Embed:\n    Field ```n1```: ```v1```", await ListedAsync($$"""[{"fields":[{{Fields(1)}}]}]"""));
+        => Assert.Equal("\n  Embed:\n    Field `n1`: `v1`", await ListedAsync($$"""[{"fields":[{{Fields(1)}}]}]"""));
 
     [Fact]
     public async Task What_an_embed_says_cannot_leave_its_fences_or_add_lines_to_its_link()
@@ -98,6 +98,12 @@ public class EmbedTextTests
             "\n  Embed: ````a ``` b````\n    URL: https://example.com/' - (ID: 1)\n    Field ``` `n```: ````` ```` `````",
             text);
     }
+
+    [Fact]
+    public async Task Only_text_with_a_line_break_or_a_backtick_takes_a_full_fence()
+        => Assert.Equal(
+            "\n  Embed: `one line`\n    Description: ```two\nlines```\n    Field ```a`b```: ```c\rd```",
+            await ListedAsync("""[{"title":"one line","description":"two\nlines","fields":[{"name":"a`b","value":"c\rd"}]}]"""));
 
     [Theory]
     [InlineData(EmbedText.ListedText, false)]
@@ -110,7 +116,7 @@ public class EmbedTextTests
 
         var text = await ListedAsync($$"""[{"title":"{{value}}","url":"{{value}}","description":"{{value}}"}]""");
 
-        Assert.Equal($"\n  Embed: ```{shown}```{more}\n    URL: {shown}{more}\n    Description: ```{shown}```{more}", text);
+        Assert.Equal($"\n  Embed: `{shown}`{more}\n    URL: {shown}{more}\n    Description: `{shown}`{more}", text);
     }
 
     [Fact]
@@ -120,7 +126,7 @@ public class EmbedTextTests
 
         var text = await ListedAsync($$"""[{"description":"{{start}}🎉"}]""");
 
-        Assert.Equal($"\n  Embed:\n    Description: ```{start}```…", text);
+        Assert.Equal($"\n  Embed:\n    Description: `{start}`…", text);
     }
 
     [Fact]
@@ -131,8 +137,8 @@ public class EmbedTextTests
 
         var text = await ListedAsync($$"""[{"fields":[{"name":"{{value}}","value":"{{value}}"},{{Fields(EmbedText.ListedFields + 1)}}]}]""");
 
-        Assert.StartsWith($"\n  Embed:\n    Field ```{shown}```…: ```{shown}```…\n    Field ```n1```", text, StringComparison.Ordinal);
-        Assert.EndsWith("Field ```n4```: ```v4```\n    +2 more fields", text, StringComparison.Ordinal);
+        Assert.StartsWith($"\n  Embed:\n    Field `{shown}`…: `{shown}`…\n    Field `n1`", text, StringComparison.Ordinal);
+        Assert.EndsWith("Field `n4`: `v4`\n    +2 more fields", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -142,9 +148,9 @@ public class EmbedTextTests
 
         var text = await FromObjectsAsync($$"""[{"title":"{{value}}","url":"{{value}}","author":{"name":"{{value}}"},"footer":{"text":"{{value}}"},"description":"{{value}}","fields":[{"name":"{{value}}","value":"{{value}}"},{{Fields(24)}}]}]""", full: true);
 
-        Assert.Contains($"Description: ```{value}```\n    Field ```{value}```: ```{value}```\n", text, StringComparison.Ordinal);
-        Assert.Contains($"Author: ```{value}```\n    URL: {value}\n", text, StringComparison.Ordinal);
-        Assert.EndsWith($"Field ```n24```: ```v24```\n    Footer: ```{value}```", text, StringComparison.Ordinal);
+        Assert.Contains($"Description: `{value}`\n    Field `{value}`: `{value}`\n", text, StringComparison.Ordinal);
+        Assert.Contains($"Author: `{value}`\n    URL: {value}\n", text, StringComparison.Ordinal);
+        Assert.EndsWith($"Field `n24`: `v24`\n    Footer: `{value}`", text, StringComparison.Ordinal);
         Assert.DoesNotContain("…", text, StringComparison.Ordinal);
     }
 

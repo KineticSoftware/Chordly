@@ -47,7 +47,7 @@ public class MessageFormatterAllocationTests
 
         // Was 17,640 bytes per call (176 per message) before the direct appends.
         Assert.Contains("Reactions: x 3, party:750000000000000000 1", sb.ToString(), StringComparison.Ordinal);
-        Assert.Contains("Embed: ```Post 100```", sb.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Embed: `Post 100`", sb.ToString(), StringComparison.Ordinal);
         Assert.Contains("+1 more embeds", sb.ToString(), StringComparison.Ordinal);
         Assert.True(bytes <= 64, $"AppendAll(100 messages) allocated {bytes} bytes per call");
         Assert.True(read <= 64, $"AppendJson(100 messages) allocated {read} bytes per call");

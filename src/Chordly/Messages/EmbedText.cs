@@ -6,7 +6,7 @@ using NetCord;
 namespace Chordly.Messages;
 
 /// <summary>
-/// The embeds of a message: title, author, link, text, fields and footer. They are as untrusted as a message's text and are fenced the same way. A list of
+/// The embeds of a message: title, author, link, text, fields and footer. They are as untrusted as a message's text and are written as code. A list of
 /// messages cuts long parts and shows only the first embeds, so that they cannot swamp a page; a part that was cut is followed by <c>…</c>.
 /// One message shown on its own has all of it, and the addresses of the pictures. An embed with none of these is left out: in a list, that is
 /// one that holds only a picture or a video.
@@ -150,7 +150,7 @@ internal static class EmbedText
         if (!title.IsEmpty)
         {
             sb.Append(' ');
-            AppendCutFenced(sb, title, limit);
+            AppendCut(sb, title, limit);
         }
     }
 
@@ -175,9 +175,9 @@ internal static class EmbedText
         }
     }
 
-    /// <summary>Adds one text of an embed in its fence.</summary>
+    /// <summary>Adds one text of an embed as code.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="label">What goes before the fence.</param>
+    /// <param name="label">What goes before it.</param>
     /// <param name="text">The text, or nothing, which adds nothing.</param>
     /// <param name="limit">How many characters of it to show.</param>
     private static void AppendPart(StringBuilder sb, string label, ReadOnlySpan<char> text, int limit)
@@ -185,7 +185,7 @@ internal static class EmbedText
         if (!text.IsEmpty)
         {
             sb.Append(label);
-            AppendCutFenced(sb, text, limit);
+            AppendCut(sb, text, limit);
         }
     }
 
@@ -202,14 +202,14 @@ internal static class EmbedText
         }
     }
 
-    /// <summary>Adds text in a fence, cut to a length, with <c>…</c> after the fence when it was cut.</summary>
+    /// <summary>Adds text as code, cut to a length, with <c>…</c> after it when it was cut.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="text">The text.</param>
     /// <param name="limit">How many characters of it to show.</param>
-    private static void AppendCutFenced(StringBuilder sb, ReadOnlySpan<char> text, int limit)
+    private static void AppendCut(StringBuilder sb, ReadOnlySpan<char> text, int limit)
     {
         var shown = Cut(text, limit);
-        MessageFormatter.AppendFenced(sb, shown);
+        MessageFormatter.AppendCode(sb, shown);
         if (shown.Length < text.Length)
         {
             sb.Append('…');

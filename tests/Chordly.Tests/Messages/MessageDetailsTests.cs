@@ -99,9 +99,9 @@ public class MessageDetailsTests
         var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
 
         var parts = text.Split("\n**Replying to:**\n");
-        Assert.Contains($"Description: ```{long_}```", parts[0], StringComparison.Ordinal);
+        Assert.Contains($"Description: `{long_}`", parts[0], StringComparison.Ordinal);
         Assert.DoesNotContain("…", parts[0], StringComparison.Ordinal);
-        Assert.Contains($"Description: ```{long_[..^1]}```…", parts[1], StringComparison.Ordinal);
+        Assert.Contains($"Description: `{long_[..^1]}`…", parts[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -117,6 +117,6 @@ public class MessageDetailsTests
 
         var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
 
-        Assert.Contains($"Description: ```{long_}```", text, StringComparison.Ordinal);
+        Assert.Contains($"Description: `{long_}`", text, StringComparison.Ordinal);
     }
 }

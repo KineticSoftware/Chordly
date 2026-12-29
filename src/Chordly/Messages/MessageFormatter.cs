@@ -249,6 +249,24 @@ internal static class MessageFormatter
     /// <returns>A space for a line break, an apostrophe for a backtick, or the character itself.</returns>
     private static char SafeInName(char c) => c switch { '\r' or '\n' => ' ', '`' => '\'', _ => c };
 
+    /// <summary>
+    /// Writes <paramref name="text"/> as code: between single backticks when it is one line without any, else fenced. For short texts that
+    /// come many to a message, where each backtick saved is six bytes less on the wire.
+    /// </summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="text">The text, not empty.</param>
+    internal static void AppendCode(StringBuilder sb, ReadOnlySpan<char> text)
+    {
+        if (text.IndexOfAny(s_unsafeInName) < 0)
+        {
+            sb.Append('`').Append(text).Append('`');
+        }
+        else
+        {
+            AppendFenced(sb, text);
+        }
+    }
+
     /// <summary>Writes <paramref name="text"/> inside a backtick fence that no run of backticks in the text can end.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="text">The text to fence.</param>
