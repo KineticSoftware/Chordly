@@ -163,7 +163,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "read_messages", Title = "Read messages", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory, When = "A direct message needs no permission")]
-    [Description("Read messages, newest first. Default: the latest `count` messages; page with before, after or around (at most one). Other modes: messageId (one message, with attachments and the message it replies to), repliesToMessageId (scans the messages after it for replies), pinned (the pinned messages). " + Target + ", or webhookUrl with messageId for a webhook message")]
+    [Description("Read messages, newest first. Default: the latest `count` messages; page with before, after or around (at most one). Other modes: messageId (one message, with attachments and the message it replies to), repliesToMessageId (scans the messages after it for replies), pinned (the pinned messages). Messages show attachments, forwarded content, reaction counts and embeds; long embed text is cut except with messageId. " + Target + ", or webhookUrl with messageId for a webhook message")]
     public async Task<string> ReadMessages(
         [Description("Channel or thread ID")] string? channelId = null,
         [Description("Discord user ID of the direct-message partner")] string? userId = null,
@@ -254,7 +254,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "search_messages", Title = "Search messages", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory)]
-    [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first). " +
+    [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first); " +
+        "the scan does not match embed text. " +
         "Without channelId it uses Discord's server-wide search (needs the Message Content intent to match other people's text), which also takes filters: author, mentions, replies, " +
         "links, files, embeds, dates (minId and maxId), pinned and sorting. A fresh search index may answer 'still indexing', retry shortly")]
     public async Task<string> SearchMessages(

@@ -107,11 +107,11 @@ internal sealed class FakeDiscordHandler : IRestRequestHandler
 
     public static string MessageJson(
         ulong id, ulong channelId, string content, string author = "alice", ulong authorId = 222222222222222222, string? extra = null,
-        string attachments = "[]", int type = 0, string? messageReference = null, string? referencedMessage = null)
+        string attachments = "[]", int type = 0, string? messageReference = null, string? referencedMessage = null, string embeds = "[]")
         => $$"""
         {"id":"{{id}}","channel_id":"{{channelId}}","author":{"id":"{{authorId}}","username":"{{author}}","discriminator":"0","avatar":null},
          "content":{{System.Text.Json.JsonSerializer.Serialize(content)}},"timestamp":"2026-12-15T12:00:00.000000+00:00","edited_timestamp":null,
-         "tts":false,"mention_everyone":false,"mentions":[],"mention_roles":[],"attachments":{{attachments}},"embeds":[],"pinned":false,"type":{{type}}
+         "tts":false,"mention_everyone":false,"mentions":[],"mention_roles":[],"attachments":{{attachments}},"embeds":{{embeds}},"pinned":false,"type":{{type}}
          {{(messageReference is null ? "" : $",\"message_reference\":{messageReference}")}}{{(referencedMessage is null ? "" : $",\"referenced_message\":{referencedMessage}")}}{{extra}}}
         """;
 

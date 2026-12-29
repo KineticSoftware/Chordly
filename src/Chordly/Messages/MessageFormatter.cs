@@ -22,11 +22,12 @@ internal static class MessageFormatter
 
     /// <summary>One message as a single list entry.</summary>
     /// <param name="message">The message.</param>
+    /// <param name="full">Whether to show its embeds in full rather than cut as a list cuts them.</param>
     /// <returns>The text.</returns>
-    public static string Format(RestMessage message)
+    public static string Format(RestMessage message, bool full = false)
     {
         var sb = StringBuilders.Rent();
-        Append(sb, message);
+        Append(sb, message, full);
         return StringBuilders.ToStringAndReturn(sb);
     }
 
@@ -48,10 +49,14 @@ internal static class MessageFormatter
 
     // Direct appends and span formatting on purpose: an interpolated string handler boxes its arguments when the code is not
     // optimised (Debug builds, tests), and this runs once per message.
-    /// <summary>Adds one message: ID, author, time and text, then its attachments, then what it forwards with that message's attachments.</summary>
+    /// <summary>
+    /// Adds one message: ID, author, time and text, then its attachments and embeds, then what it forwards with that message's attachments
+    /// and embeds, and last its reactions.
+    /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="message">The message.</param>
-    public static void Append(StringBuilder sb, RestMessage message)
+    /// <param name="full">Whether to show its embeds in full rather than cut as a list cuts them.</param>
+    public static void Append(StringBuilder sb, RestMessage message, bool full = false)
     {
         sb.Append("- (ID: ").Append(message.Id).Append(") **[").Append(Name(message.Author.Username))
             .Append("]** (Author ID: ").Append(message.Author.Id).Append(") `");
@@ -65,6 +70,7 @@ internal static class MessageFormatter
         sb.Append(": ");
         AppendFenced(sb, message.Content);
         AppendAttachments(sb, message.Attachments);
+        EmbedText.Append(sb, message.Embeds, full);
 
         var snapshots = message.MessageSnapshots;
         for (var i = 0; i < snapshots.Count; i++)
@@ -72,7 +78,10 @@ internal static class MessageFormatter
             sb.Append(ForwardedLabel);
             AppendFenced(sb, snapshots[i].Message.Content);
             AppendAttachments(sb, snapshots[i].Message.Attachments);
+            EmbedText.Append(sb, snapshots[i].Message.Embeds, full);
         }
+
+        ReactionText.Append(sb, message.Reactions);
     }
 
     /// <summary>Adds the files of a message.</summary>
@@ -96,8 +105,8 @@ internal static class MessageFormatter
     }
 
     /// <summary>
-    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/>. The history and the searches are read in place, so
-    /// these are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
+    /// Adds one message from Discord's JSON, in the same shape as <see cref="Append"/> gives a list. The history and the searches are read in
+    /// place, so these are never turned into <see cref="RestMessage"/> objects, and their text goes to the builder without becoming strings.
     /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="message">The message as Discord sent it.</param>
@@ -127,6 +136,7 @@ internal static class MessageFormatter
             sb.Append(": ");
             AppendFenced(sb, TextOr(message.Field("content"u8), buffer, string.Empty));
             AppendJsonAttachments(sb, message.Field("attachments"u8), buffer);
+            EmbedText.AppendJson(sb, message.Field("embeds"u8), buffer);
 
             var snapshots = Snapshots(message);
             if (snapshots.ValueKind == JsonValueKind.Array)
@@ -137,8 +147,11 @@ internal static class MessageFormatter
                     sb.Append(ForwardedLabel);
                     AppendFenced(sb, TextOr(forwarded.Field("content"u8), buffer, string.Empty));
                     AppendJsonAttachments(sb, forwarded.Field("attachments"u8), buffer);
+                    EmbedText.AppendJson(sb, forwarded.Field("embeds"u8), buffer);
                 }
             }
+
+            ReactionText.AppendJson(sb, message.Field("reactions"u8), buffer);
         }
         finally
         {
@@ -236,6 +249,24 @@ internal static class MessageFormatter
     /// <returns>A space for a line break, an apostrophe for a backtick, or the character itself.</returns>
     private static char SafeInName(char c) => c switch { '\r' or '\n' => ' ', '`' => '\'', _ => c };
 
+    /// <summary>
+    /// Writes <paramref name="text"/> as code: between single backticks when it is one line without any, else fenced. For short texts that
+    /// come many to a message, where each backtick saved is six bytes less on the wire.
+    /// </summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="text">The text, not empty.</param>
+    internal static void AppendCode(StringBuilder sb, ReadOnlySpan<char> text)
+    {
+        if (text.IndexOfAny(s_unsafeInName) < 0)
+        {
+            sb.Append('`').Append(text).Append('`');
+        }
+        else
+        {
+            AppendFenced(sb, text);
+        }
+    }
+
     /// <summary>Writes <paramref name="text"/> inside a backtick fence that no run of backticks in the text can end.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="text">The text to fence.</param>
@@ -244,9 +275,10 @@ internal static class MessageFormatter
         var longest = LongestBacktickRun(text);
         var fence = longest < 3 ? 3 : longest + 1;
 
-        // A backtick at either end would merge with the fence into a longer run, so pad that side with a space.
+        // A backtick at either end would merge with the fence into a longer run, so pad that side with a space. With no text at all
+        // the two fences would merge into one run of six, which a fence of six further on would pair with.
         sb.Append('`', fence);
-        if (text.StartsWith('`'))
+        if (text.IsEmpty || text.StartsWith('`'))
         {
             sb.Append(' ');
         }

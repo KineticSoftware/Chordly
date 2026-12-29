@@ -10,13 +10,17 @@ namespace Chordly.Tests.Messages;
 /// <summary>Allocation budgets for formatting messages and names (R-071). The messages are parsed before measuring.</summary>
 public class MessageFormatterAllocationTests
 {
+    private static string Page(int count)
+        => "[" + string.Join(',', Enumerable.Range(1, count).Select(i =>
+            FakeDiscordHandler.MessageJson(
+                (ulong)(900000000000000000 + i), ChannelId, $"message number {i} with `some` text",
+                extra: ""","reactions":[{"emoji":{"id":null,"name":"x"},"count":3,"count_details":{"burst":0,"normal":3},"burst_colors":[],"me":false,"me_burst":false},{"emoji":{"id":"750000000000000000","name":"party"},"count":1,"count_details":{"burst":0,"normal":1},"burst_colors":[],"me":false,"me_burst":false}]""",
+                embeds: $$"""[{"author":{"name":"log"},"footer":{"text":"footer"},"title":"Post {{i}}","url":"https://example.com/{{i}}","description":"{{new string('e', 400)}}","fields":[{"name":"a","value":"1"},{"name":"b","value":"2"}]},{"title":"two"},{"title":"three"},{"title":"four"}]""",
+                attachments: """[{"id":"5","filename":"cat.png","size":2048,"url":"https://cdn.example/cat.png","proxy_url":"https://cdn.example/cat.png","content_type":"image/png"}]"""))) + "]";
+
     private static async Task<List<RestMessage>> MessagesAsync(int count)
     {
-        var json = "[" + string.Join(',', Enumerable.Range(1, count).Select(i =>
-            FakeDiscordHandler.MessageJson(
-                (ulong)(900000000000000000 + i), ChannelId, $"message number {i} with `some` text", extra: null,
-                attachments: """[{"id":"5","filename":"cat.png","size":2048,"url":"https://cdn.example/cat.png","proxy_url":"https://cdn.example/cat.png","content_type":"image/png"}]"""))) + "]";
-        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", json);
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", Page(count));
         return await discord.CreateClient().GetMessagesAsync(ChannelId, new() { BatchSize = 100 }).Take(count).ToListAsync(TestContext.Current.CancellationToken);
     }
 
@@ -24,16 +28,29 @@ public class MessageFormatterAllocationTests
     public async Task Formatting_a_hundred_messages_allocates_nothing_beyond_the_builder()
     {
         var messages = await MessagesAsync(100);
-        StringBuilder sb = new(64 * 1024);
+        var page = JsonElement.Parse(Page(100));
+        StringBuilder sb = new(256 * 1024);
 
         var bytes = AllocationMeter.PerCall(() =>
         {
             sb.Clear();
             MessageFormatter.AppendAll(sb, messages);
         });
+        var read = AllocationMeter.PerCall(() =>
+        {
+            sb.Clear();
+            foreach (var message in page.EnumerateArray())
+            {
+                MessageFormatter.AppendJson(sb, message);
+            }
+        });
 
         // Was 17,640 bytes per call (176 per message) before the direct appends.
+        Assert.Contains("Reactions: x 3, party:750000000000000000 1", sb.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Embed: `Post 100`", sb.ToString(), StringComparison.Ordinal);
+        Assert.Contains("+1 more embeds", sb.ToString(), StringComparison.Ordinal);
         Assert.True(bytes <= 64, $"AppendAll(100 messages) allocated {bytes} bytes per call");
+        Assert.True(read <= 64, $"AppendJson(100 messages) allocated {read} bytes per call");
     }
 
     [Fact]

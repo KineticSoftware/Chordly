@@ -5,7 +5,7 @@ using NetCord.Rest;
 
 namespace Chordly.Messages;
 
-/// <summary>One message in full, as <c>read_messages</c> shows it: its text, attachments and the message it replies to.</summary>
+/// <summary>One message in full, as <c>read_messages</c> shows it: its text, attachments, whole embeds and the message it replies to.</summary>
 internal static class MessageDetails
 {
     /// <summary>Reads one message, through the webhook when the destination is one.</summary>
@@ -64,7 +64,7 @@ internal static class MessageDetails
     /// <returns>The text.</returns>
     private static string WithAttachments(RestMessage message)
     {
-        var text = MessageFormatter.Format(message);
+        var text = MessageFormatter.Format(message, full: true);
         if (message.Attachments.Count == 0)
         {
             return text;
