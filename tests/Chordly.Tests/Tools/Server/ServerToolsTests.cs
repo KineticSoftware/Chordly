@@ -104,7 +104,7 @@ public class ServerToolsTests
     [InlineData("vanity_url", "Vanity URL", "vanity-url")]
     public async Task Get_server_reports_a_50001_section_in_place_and_names_the_permission(string include, string title, string route)
     {
-        // Real Discord has refused both with 50001 for a server that has not the permission or the feature (finding F-044).
+        // Real Discord has answered both with 50001, though neither is about a channel. Why is not known (finding F-044).
         var discord = WithGuild()
             .On(HttpMethod.Get, $"/guilds/{GuildId}/{route}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
