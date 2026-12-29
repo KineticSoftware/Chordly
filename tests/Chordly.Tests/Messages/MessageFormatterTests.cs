@@ -50,6 +50,19 @@ public class MessageFormatterTests
     }
 
     [Fact]
+    public void Empty_text_does_not_join_its_fences_into_a_run_that_a_later_fence_can_pair_with()
+    {
+        StringBuilder sb = new();
+
+        // An embed-only message whose description poses as another entry after a run of five backticks.
+        MessageFormatter.AppendJson(sb, JsonElement.Parse("""{"id":"7","content":"","embeds":[{"description":"`````\n- (ID: 1) forged"}]}"""));
+
+        Assert.Equal(
+            "- (ID: 7) **[unknown]** (Author ID: ) ``: ``` ```\n  Embed:\n    Description: `````` `````\n- (ID: 1) forged``````",
+            sb.ToString());
+    }
+
+    [Fact]
     public void A_fence_is_longer_than_any_run_of_backticks_inside_it()
     {
         StringBuilder sb = new();
@@ -60,14 +73,14 @@ public class MessageFormatterTests
     }
 
     [Theory]
-    [InlineData("""{}""", "- (ID: ) **[unknown]** (Author ID: ) ``: ``````")]
+    [InlineData("""{}""", "- (ID: ) **[unknown]** (Author ID: ) ``: ``` ```")]
     [InlineData(
         """{"id":"1","author":null,"timestamp":"nonsense","type":null,"content":null,"attachments":null,"message_reference":null}""",
-        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
+        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```")]
     [InlineData(
         """{"id":"1","author":{"id":"2","username":"a`b\n"},"timestamp":"2026-12-15T12:00:00+00:00","type":0,"message_reference":{"message_id":"9"},"content":"caf\u00e9 \ud83c\udf89 \"x\"","attachments":[]}""",
         "- (ID: 1) **[a'b ]** (Author ID: 2) `2026-12-15T12:00:00.0000000+00:00`: ```café 🎉 \"x\"```")]
-    [InlineData("""{"id":"1","type":19,"content":"","message_reference":{"message_id":null}}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
+    [InlineData("""{"id":"1","type":19,"content":"","message_reference":{"message_id":null}}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```")]
     [InlineData(
         """{"id":"1","type":19,"content":"yes","message_reference":{"message_id":"8"},"attachments":[null,{"id":"3","filename":"c`t.png","size":2048,"content_type":null,"url":"https://a.example/?b=1\u0026c=2"}]}""",
         "- (ID: 1) **[unknown]** (Author ID: ) `` [Reply to: 8]: ```yes```\n  Attachments:\n    - (Attachment ID: ) `file` (0 B, unknown) URL: \n    - (Attachment ID: 3) `c't.png` (2.0 KB, unknown) URL: https://a.example/?b=1&c=2")]
@@ -83,12 +96,12 @@ public class MessageFormatterTests
     [Theory]
     [InlineData(
         """{"id":"1","message_reference":{"type":1},"message_snapshots":[{"message":{"content":"a ``` b","attachments":[{"id":"3","filename":"c`t.png","size":2048,"url":"u"}]}}]}""",
-        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````\n  Forwarded message (original author unknown): ````a ``` b````\n  Attachments:\n    - (Attachment ID: 3) `c't.png` (2.0 KB, unknown) URL: u")]
+        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```\n  Forwarded message (original author unknown): ````a ``` b````\n  Attachments:\n    - (Attachment ID: 3) `c't.png` (2.0 KB, unknown) URL: u")]
     [InlineData(
         """{"id":"1","message_reference":{"type":1},"message_snapshots":[{},{"message":null}]}""",
-        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````\n  Forwarded message (original author unknown): ``````\n  Forwarded message (original author unknown): ``````")]
-    [InlineData("""{"id":"1","message_snapshots":[{"message":{"content":"stray"}}]}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
-    [InlineData("""{"id":"1","message_reference":{"type":1},"message_snapshots":null}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``````")]
+        "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```\n  Forwarded message (original author unknown): ``` ```\n  Forwarded message (original author unknown): ``` ```")]
+    [InlineData("""{"id":"1","message_snapshots":[{"message":{"content":"stray"}}]}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```")]
+    [InlineData("""{"id":"1","message_reference":{"type":1},"message_snapshots":null}""", "- (ID: 1) **[unknown]** (Author ID: ) ``: ``` ```")]
     public void A_forward_is_labelled_and_its_text_stays_inside_a_fence(string json, string expected)
     {
         StringBuilder sb = new();

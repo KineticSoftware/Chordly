@@ -15,7 +15,7 @@ public class MessageFormatterAllocationTests
             FakeDiscordHandler.MessageJson(
                 (ulong)(900000000000000000 + i), ChannelId, $"message number {i} with `some` text",
                 extra: ""","reactions":[{"emoji":{"id":null,"name":"x"},"count":3,"count_details":{"burst":0,"normal":3},"burst_colors":[],"me":false,"me_burst":false},{"emoji":{"id":"750000000000000000","name":"party"},"count":1,"count_details":{"burst":0,"normal":1},"burst_colors":[],"me":false,"me_burst":false}]""",
-                embeds: $$"""[{"title":"Post {{i}}","url":"https://example.com/{{i}}","description":"{{new string('e', 400)}}","fields":[{"name":"a","value":"1"},{"name":"b","value":"2"}]}]""",
+                embeds: $$"""[{"author":{"name":"log"},"footer":{"text":"footer"},"title":"Post {{i}}","url":"https://example.com/{{i}}","description":"{{new string('e', 400)}}","fields":[{"name":"a","value":"1"},{"name":"b","value":"2"}]},{"title":"two"},{"title":"three"},{"title":"four"}]""",
                 attachments: """[{"id":"5","filename":"cat.png","size":2048,"url":"https://cdn.example/cat.png","proxy_url":"https://cdn.example/cat.png","content_type":"image/png"}]"""))) + "]";
 
     private static async Task<List<RestMessage>> MessagesAsync(int count)
@@ -48,6 +48,7 @@ public class MessageFormatterAllocationTests
         // Was 17,640 bytes per call (176 per message) before the direct appends.
         Assert.Contains("Reactions: x 3, party:750000000000000000 1", sb.ToString(), StringComparison.Ordinal);
         Assert.Contains("Embed: ```Post 100```", sb.ToString(), StringComparison.Ordinal);
+        Assert.Contains("+1 more embeds", sb.ToString(), StringComparison.Ordinal);
         Assert.True(bytes <= 64, $"AppendAll(100 messages) allocated {bytes} bytes per call");
         Assert.True(read <= 64, $"AppendJson(100 messages) allocated {read} bytes per call");
     }

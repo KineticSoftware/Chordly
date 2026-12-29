@@ -257,9 +257,10 @@ internal static class MessageFormatter
         var longest = LongestBacktickRun(text);
         var fence = longest < 3 ? 3 : longest + 1;
 
-        // A backtick at either end would merge with the fence into a longer run, so pad that side with a space.
+        // A backtick at either end would merge with the fence into a longer run, so pad that side with a space. With no text at all
+        // the two fences would merge into one run of six, which a fence of six further on would pair with.
         sb.Append('`', fence);
-        if (text.StartsWith('`'))
+        if (text.IsEmpty || text.StartsWith('`'))
         {
             sb.Append(' ');
         }

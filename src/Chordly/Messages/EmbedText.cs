@@ -6,20 +6,24 @@ using NetCord;
 namespace Chordly.Messages;
 
 /// <summary>
-/// The embeds of a message: title, link, text and fields. They are as untrusted as a message's text and are fenced the same way. A list of
-/// messages cuts long parts, so that a few embeds cannot swamp a page; a part that was cut is followed by <c>…</c>. An embed with no title,
-/// text or fields is only the preview of a picture or a video and is left out.
+/// The embeds of a message: title, author, link, text, fields and footer. They are as untrusted as a message's text and are fenced the same way. A list of
+/// messages cuts long parts and shows only the first embeds, so that they cannot swamp a page; a part that was cut is followed by <c>…</c>.
+/// One message shown on its own has all of it, and the addresses of the pictures. An embed with none of these is left out: in a list, that is
+/// one that holds only a picture or a video.
 /// </summary>
 internal static class EmbedText
 {
     /// <summary>How much of a title, link or description a list shows.</summary>
     internal const int ListedText = 300;
 
-    /// <summary>How much of a field's name or value a list shows.</summary>
+    /// <summary>How much of an author's name, a footer, or a field's name or value a list shows.</summary>
     internal const int ListedFieldText = 100;
 
     /// <summary>How many fields of an embed a list shows.</summary>
     internal const int ListedFields = 5;
+
+    /// <summary>How many embeds of a message a list shows.</summary>
+    internal const int ListedEmbeds = 3;
 
     /// <summary>Adds the embeds of a message.</summary>
     /// <param name="sb">The builder the text is added to.</param>
@@ -27,29 +31,49 @@ internal static class EmbedText
     /// <param name="full">Whether to add every field and all of every text, for one message shown on its own.</param>
     public static void Append(StringBuilder sb, IReadOnlyList<Embed> embeds, bool full)
     {
+        int written = 0, leftOut = 0;
         for (var i = 0; i < embeds.Count; i++) // index loops: foreach over an interface boxes an enumerator
         {
             var embed = embeds[i];
             var fields = embed.Fields;
-            if (string.IsNullOrEmpty(embed.Title) && string.IsNullOrEmpty(embed.Description) && fields.Count == 0)
+            var author = embed.Author?.Name;
+            var footer = embed.Footer?.Text;
+            var image = full ? embed.Image?.Url : null;
+            var thumbnail = full ? embed.Thumbnail?.Url : null;
+            if (string.IsNullOrEmpty(embed.Title) && string.IsNullOrEmpty(embed.Description) && fields.Count == 0
+                && string.IsNullOrEmpty(author) && string.IsNullOrEmpty(footer) && string.IsNullOrEmpty(image) && string.IsNullOrEmpty(thumbnail))
             {
                 continue;
             }
 
+            if (!full && written == ListedEmbeds)
+            {
+                leftOut++;
+                continue;
+            }
+
+            written++;
             var limit = full ? int.MaxValue : ListedText;
+            var shortLimit = full ? int.MaxValue : ListedFieldText;
             AppendTitle(sb, embed.Title, limit);
-            AppendLink(sb, embed.Url, limit);
-            AppendDescription(sb, embed.Description, limit);
+            AppendPart(sb, "\n    Author: ", author, shortLimit);
+            AppendLink(sb, "\n    URL: ", embed.Url, limit);
+            AppendPart(sb, "\n    Description: ", embed.Description, limit);
 
             var shown = full ? fields.Count : Math.Min(fields.Count, ListedFields);
             for (var j = 0; j < shown; j++)
             {
-                AppendFieldName(sb, fields[j].Name, full ? int.MaxValue : ListedFieldText);
-                AppendFieldValue(sb, fields[j].Value, full ? int.MaxValue : ListedFieldText);
+                AppendPart(sb, "\n    Field ", fields[j].Name, shortLimit);
+                AppendPart(sb, ": ", fields[j].Value, shortLimit);
             }
 
-            AppendLeftOut(sb, fields.Count - shown);
+            AppendLeftOut(sb, "\n    +", fields.Count - shown, " more fields");
+            AppendPart(sb, "\n    Footer: ", footer, shortLimit);
+            AppendLink(sb, "\n    Image: ", image, limit);
+            AppendLink(sb, "\n    Thumbnail: ", thumbnail, limit);
         }
+
+        AppendLeftOut(sb, "\n  +", leftOut, " more embeds");
     }
 
     /// <summary>Adds the embeds of a message from Discord's JSON, cut as a list cuts them.</summary>
@@ -63,31 +87,46 @@ internal static class EmbedText
             return;
         }
 
+        int written = 0, leftOut = 0;
         foreach (var embed in embeds.EnumerateArray())
         {
             var title = embed.Field("title"u8);
             var description = embed.Field("description"u8);
             var fields = embed.Field("fields"u8);
+            var author = embed.Field("author"u8).Field("name"u8);
+            var footer = embed.Field("footer"u8).Field("text"u8);
             var count = fields.ValueKind == JsonValueKind.Array ? fields.GetArrayLength() : 0;
-            if (IsEmpty(title) && IsEmpty(description) && count == 0)
+            if (IsEmpty(title) && IsEmpty(description) && count == 0 && IsEmpty(author) && IsEmpty(footer))
             {
                 continue;
             }
 
+            if (written == ListedEmbeds)
+            {
+                leftOut++;
+                continue;
+            }
+
+            written++;
+
             // Every text is read into the same buffer and written before the next one is read.
             AppendTitle(sb, Text(title, buffer), ListedText);
-            AppendLink(sb, Text(embed.Field("url"u8), buffer), ListedText);
-            AppendDescription(sb, Text(description, buffer), ListedText);
+            AppendPart(sb, "\n    Author: ", Text(author, buffer), ListedFieldText);
+            AppendLink(sb, "\n    URL: ", Text(embed.Field("url"u8), buffer), ListedText);
+            AppendPart(sb, "\n    Description: ", Text(description, buffer), ListedText);
 
             var shown = Math.Min(count, ListedFields);
             for (var i = 0; i < shown; i++)
             {
-                AppendFieldName(sb, Text(fields[i].Field("name"u8), buffer), ListedFieldText);
-                AppendFieldValue(sb, Text(fields[i].Field("value"u8), buffer), ListedFieldText);
+                AppendPart(sb, "\n    Field ", Text(fields[i].Field("name"u8), buffer), ListedFieldText);
+                AppendPart(sb, ": ", Text(fields[i].Field("value"u8), buffer), ListedFieldText);
             }
 
-            AppendLeftOut(sb, count - shown);
+            AppendLeftOut(sb, "\n    +", count - shown, " more fields");
+            AppendPart(sb, "\n    Footer: ", Text(footer, buffer), ListedFieldText);
         }
+
+        AppendLeftOut(sb, "\n  +", leftOut, " more embeds");
     }
 
     /// <summary>Whether a text field of the JSON has nothing to show.</summary>
@@ -115,18 +154,19 @@ internal static class EmbedText
         }
     }
 
-    /// <summary>Adds what an embed links to.</summary>
+    /// <summary>Adds an address: what an embed links to, or one of its pictures.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="url">The link, or nothing.</param>
+    /// <param name="label">The line's start.</param>
+    /// <param name="url">The address, or nothing, which adds no line.</param>
     /// <param name="limit">How many characters of it to show.</param>
-    private static void AppendLink(StringBuilder sb, ReadOnlySpan<char> url, int limit)
+    private static void AppendLink(StringBuilder sb, string label, ReadOnlySpan<char> url, int limit)
     {
         if (url.IsEmpty)
         {
             return;
         }
 
-        sb.Append("\n    URL: ");
+        sb.Append(label);
         var shown = Cut(url, limit);
         MessageFormatter.AppendName(sb, shown);
         if (shown.Length < url.Length)
@@ -135,47 +175,30 @@ internal static class EmbedText
         }
     }
 
-    /// <summary>Adds the text of an embed.</summary>
+    /// <summary>Adds one text of an embed in its fence.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="description">The text, or nothing.</param>
+    /// <param name="label">What goes before the fence.</param>
+    /// <param name="text">The text, or nothing, which adds nothing.</param>
     /// <param name="limit">How many characters of it to show.</param>
-    private static void AppendDescription(StringBuilder sb, ReadOnlySpan<char> description, int limit)
+    private static void AppendPart(StringBuilder sb, string label, ReadOnlySpan<char> text, int limit)
     {
-        if (!description.IsEmpty)
+        if (!text.IsEmpty)
         {
-            sb.Append("\n    Description: ");
-            AppendCutFenced(sb, description, limit);
+            sb.Append(label);
+            AppendCutFenced(sb, text, limit);
         }
     }
 
-    /// <summary>Starts a field with its name.</summary>
+    /// <summary>Says how many fields or embeds a list did not show.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="name">The name.</param>
-    /// <param name="limit">How many characters of it to show.</param>
-    private static void AppendFieldName(StringBuilder sb, ReadOnlySpan<char> name, int limit)
-    {
-        sb.Append("\n    Field ");
-        AppendCutFenced(sb, name, limit);
-    }
-
-    /// <summary>Ends a field with its value.</summary>
-    /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="value">The value.</param>
-    /// <param name="limit">How many characters of it to show.</param>
-    private static void AppendFieldValue(StringBuilder sb, ReadOnlySpan<char> value, int limit)
-    {
-        sb.Append(": ");
-        AppendCutFenced(sb, value, limit);
-    }
-
-    /// <summary>Says how many fields a list did not show.</summary>
-    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="start">The line's start.</param>
     /// <param name="count">How many; 0 adds nothing.</param>
-    private static void AppendLeftOut(StringBuilder sb, int count)
+    /// <param name="what">What they are.</param>
+    private static void AppendLeftOut(StringBuilder sb, string start, int count, string what)
     {
         if (count > 0)
         {
-            sb.Append("\n    +").Append(count).Append(" more fields");
+            sb.Append(start).Append(count).Append(what);
         }
     }
 

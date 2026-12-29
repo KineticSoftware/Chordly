@@ -103,4 +103,20 @@ public class MessageDetailsTests
         Assert.DoesNotContain("…", parts[0], StringComparison.Ordinal);
         Assert.Contains($"Description: ```{long_[..^1]}```…", parts[1], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_forwarded_embed_is_whole_for_the_message_asked_for()
+    {
+        var long_ = new string('d', EmbedText.ListedText + 1);
+        var forward = FakeDiscordHandler.MessageJson(
+            7, ChannelId, string.Empty, messageReference: """{"type":1,"message_id":"5","channel_id":"1"}""",
+            extra: $$""","message_snapshots":[{"message":{"type":0,"content":"","attachments":[],"embeds":[{"description":"{{long_}}"}],"mentions":[]} }]""");
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages/7", forward);
+        using var rest = discord.CreateClient();
+        var message = await rest.GetMessageAsync(ChannelId, 7, cancellationToken: TestContext.Current.CancellationToken);
+
+        var text = await MessageDetails.DescribeAsync(rest, message, new(ChannelId), TestContext.Current.CancellationToken);
+
+        Assert.Contains($"Description: ```{long_}```", text, StringComparison.Ordinal);
+    }
 }

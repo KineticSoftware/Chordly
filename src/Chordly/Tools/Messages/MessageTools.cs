@@ -254,7 +254,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "search_messages", Title = "Search messages", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory)]
-    [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first). " +
+    [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first); " +
+        "the scan does not match embed text. " +
         "Without channelId it uses Discord's server-wide search (needs the Message Content intent to match other people's text), which also takes filters: author, mentions, replies, " +
         "links, files, embeds, dates (minId and maxId), pinned and sorting. A fresh search index may answer 'still indexing', retry shortly")]
     public async Task<string> SearchMessages(
