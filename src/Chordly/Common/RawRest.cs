@@ -53,7 +53,8 @@ internal static class RawRest
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <param name="query">The query string with its leading ?, already escaped, or null.</param>
     /// <param name="resource">
-    /// The server or channel the route is about, or null. Give it for a route NetCord has a method for, so both share one rate limit.
+    /// The server or channel the route is about, or null. Each one then has its own rate limit, and a route NetCord has a method for
+    /// shares it with that method.
     /// </param>
     /// <param name="properties">How to send the request, such as what to do about a rate limit, or null for the usual way.</param>
     /// <returns>Discord's answer, for the caller to dispose, or null when it has no body.</returns>

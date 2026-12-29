@@ -131,7 +131,20 @@ public class RoleMembersTests
         Assert.DoesNotContain(discord.Requests, r => IsCounts(r));
     }
 
+    /// <summary>Whether a request reads the role member counts.</summary>
+    /// <param name="request">The request.</param>
     private static bool IsCounts(FakeDiscordHandler.Recorded request) => request.PathAndQuery.EndsWith("/roles/member-counts", StringComparison.Ordinal);
+
+    /// <summary>What Discord sends when a rate limit refuses a request.</summary>
+    /// <param name="scope">What the limit counts: <c>user</c> or <c>global</c>.</param>
+    /// <param name="retryAfter">When it allows the request again.</param>
+    private static HttpResponseMessage RateLimited(string scope, TimeSpan retryAfter)
+    {
+        var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"message":"You are being rate limited."}""") };
+        limited.Headers.Add("X-RateLimit-Scope", scope);
+        limited.Headers.RetryAfter = new(retryAfter);
+        return limited;
+    }
 
     /// <summary>
     /// A lookup that can have no counts: either the answer before it was the last Discord allows for an hour, or Discord refuses this
@@ -152,10 +165,7 @@ public class RoleMembersTests
 
             if (refused)
             {
-                var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"message":"You are being rate limited."}""") };
-                limited.Headers.Add("X-RateLimit-Scope", "user");
-                limited.Headers.RetryAfter = new(TimeSpan.FromHours(1));
-                return limited;
+                return RateLimited("user", TimeSpan.FromHours(1));
             }
 
             var last = FakeDiscordHandler.LimitUsedUp();
@@ -207,6 +217,69 @@ public class RoleMembersTests
         var (text, _) = await ScanWithoutCountsAsync(refused: false, limit: 1, Page(1, 3, 2, 3));
 
         Assert.EndsWith("There are more: call again with after=2.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_global_rate_limit_on_the_counts_is_waited_out_and_the_total_is_shown()
+    {
+        var discord = Server(total: 1, Page(1, 2, 1));
+        var refused = 0;
+        discord.Override = r => IsCounts(r) && refused++ == 0 ? RateLimited("global", TimeSpan.Zero) : null;
+
+        var (text, _) = await ScanAsync(discord, limit: 10);
+
+        Assert.EndsWith("\n1 members have this role in total.", text, StringComparison.Ordinal);
+        Assert.Equal(2, discord.Requests.Count(IsCounts));
+    }
+
+    [Fact]
+    public async Task Cancelling_stops_the_wait_for_the_counts()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = Server(total: 1, Page(1, 2, 1));
+        discord.Override = r =>
+        {
+            if (!IsCounts(r))
+            {
+                return null;
+            }
+
+            cancel.Cancel();
+            return RateLimited("global", TimeSpan.FromHours(1));
+        };
+
+        var scan = RoleMembers.ListAsync(discord.CreateClient(), new(GuildId), new(Role), 10, null, cancel.Token);
+
+        // Bounded, so a wait that does not listen to the token fails here instead of lasting the hour.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => scan.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Each_server_has_its_own_limit_for_the_counts()
+    {
+        const ulong other = 700000000000000001;
+        var discord = Server(total: 1, Page(1, 2, 1), Page(1, 2, 1))
+            .On(HttpMethod.Get, $"/guilds/{other}/roles", $"[{FakeDiscordHandler.RoleJson(Role, "Mods")}]")
+            .On(HttpMethod.Get, $"/guilds/{other}/members", Page(1, 2, 1));
+        discord.Override = r =>
+        {
+            if (!IsCounts(r))
+            {
+                return null;
+            }
+
+            var last = FakeDiscordHandler.LimitUsedUp();
+            last.Content = new StringContent($$"""{"{{Role}}":1}""");
+            return last;
+        };
+        using var rest = discord.CreateClient();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await RoleMembers.ListAsync(rest, new(GuildId), new(Role), 10, null, cancellationToken);
+
+        var text = await RoleMembers.ListAsync(rest, new(other), new(Role), 10, null, cancellationToken);
+
+        Assert.EndsWith("\n1 members have this role in total.", text, StringComparison.Ordinal);
+        Assert.Equal(2, discord.Requests.Count(IsCounts));
     }
 
     [Fact]

@@ -19,8 +19,11 @@ internal static class RoleMembers
     /// <summary>The most members one call looks at.</summary>
     internal const int MaxScan = 20000;
 
-    /// <summary>For the counts: fail at once instead of waiting until Discord allows another read.</summary>
-    private static readonly RestRequestProperties s_noWait = new() { RateLimitHandling = RestRateLimitHandling.NoRetry };
+    /// <summary>
+    /// For the counts: fail at once instead of waiting until Discord allows another read. A global limit is still waited out, as the
+    /// members requests would wait for it anyway.
+    /// </summary>
+    private static readonly RestRequestProperties s_noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
 
     /// <summary>Lists the members who have a role.</summary>
     /// <param name="rest">The Discord REST client.</param>
@@ -178,7 +181,8 @@ internal static class RoleMembers
     {
         try
         {
-            using var counts = await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/roles/member-counts", cancellationToken, properties: s_noWait);
+            using var counts = await RawRest.GetPooledAsync(
+                rest, $"/guilds/{guild}/roles/member-counts", cancellationToken, resource: new TopLevelResourceInfo(guild.Value), properties: s_noWait);
             var count = counts?.Root.Field(Encoding.UTF8.GetBytes(role.ToString(CultureInfo.InvariantCulture))) ?? default;
             return count.HasValue() ? count.GetInt32() : 0;
         }
