@@ -99,6 +99,24 @@ public class ServerToolsTests
         Assert.Contains(discord.Requests, r => r.PathAndQuery == $"/guilds/{GuildId}/prune?days=14");
     }
 
+    [Theory]
+    [InlineData("templates", "Templates", "templates")]
+    [InlineData("vanity_url", "Vanity URL", "vanity-url")]
+    public async Task Get_server_reports_a_50001_section_in_place_and_names_the_permission(string include, string title, string route)
+    {
+        // Real Discord has refused both with 50001 for a server that has not the permission or the feature (finding F-044).
+        var discord = WithGuild()
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/{route}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_server", ("include", include));
+
+        Assert.False(isError, text);
+        Assert.Contains($"{title}: not available.", text, StringComparison.Ordinal);
+        Assert.Contains("Discord refused access.", text, StringComparison.Ordinal);
+        Assert.Contains("Manage Server", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Get_server_shows_the_preview_widget_welcome_screen_onboarding_integrations_and_regions()
     {
@@ -372,6 +390,20 @@ public class ServerToolsTests
         Assert.Contains("Updated template **Renamed**", edited.Text, StringComparison.Ordinal);
         Assert.Contains("synced with the server", edited.Text, StringComparison.Ordinal);
         Assert.Equal("Renamed", Body(discord, "PATCH").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task A_50001_from_save_template_is_an_error_that_names_the_permission()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Post, $"/guilds/{GuildId}/templates", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_template", ("name", "Starter"), ("description", "d"));
+
+        Assert.True(isError);
+        Assert.Contains("Missing Access (Discord error 50001)", text, StringComparison.Ordinal);
+        Assert.Contains("this tool needs: Manage Server.", text, StringComparison.Ordinal);
     }
 
     [Theory]

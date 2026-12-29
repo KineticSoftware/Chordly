@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Chordly.Common;
 using ModelContextProtocol;
+using NetCord.JsonModels;
 using NetCord.Rest;
 using NetCord;
 
@@ -81,10 +82,24 @@ internal static class ChannelDescriptions
     public static async Task<IGuildChannel> GetInGuildAsync(RestClient rest, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
     {
         var channel = await rest.GetChannelAsync(channelId.Value, cancellationToken: cancellationToken);
-        return channel is IGuildChannel guildChannel && guildChannel.GuildId == guildId.Value
-            ? guildChannel
-            : throw new McpException($"Channel {channelId} was not found in server {guildId}.");
+        if (channel is IGuildChannel guildChannel)
+        {
+            return guildChannel.GuildId == guildId.Value ? guildChannel : throw NotInServer(channelId, guildId);
+        }
+
+        // A type NetCord does not know arrives as a plain channel, so only Discord's own JSON says which server it is in.
+        var model = ((IJsonModel<JsonChannel>)channel).JsonModel;
+        throw model.GuildId == guildId.Value
+            ? new McpException($"Channel {channelId} is in server {guildId}, but its type ({(int)model.Type}) is one Chordly cannot read.")
+            : NotInServer(channelId, guildId);
     }
+
+    /// <summary>The refusal for a channel that is not in the server. It says the same for every such channel, so it tells nothing about another server's channels.</summary>
+    /// <param name="channelId">ID of the channel that was asked for.</param>
+    /// <param name="guildId">The server it was looked for in.</param>
+    /// <returns>The exception to throw.</returns>
+    private static McpException NotInServer(ChannelId channelId, GuildId guildId)
+        => new($"Channel {channelId} was not found in server {guildId}.");
 
     /// <summary>Fetches a channel, checks it belongs to the server and is a category.</summary>
     /// <param name="rest">The Discord REST client.</param>
