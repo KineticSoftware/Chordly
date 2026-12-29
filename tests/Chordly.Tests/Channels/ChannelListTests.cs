@@ -40,14 +40,16 @@ public class ChannelListTests
         var categories = channels.OfType<CategoryGuildChannel>().OrderBy(c => c.Position ?? int.MinValue).ThenBy(c => c.Id).ToList();
         var ids = categories.Select(c => c.Id).ToHashSet();
 
-        IEnumerable<IGuildChannel> In(ulong? category) => channels
-            .Where(c => c is not CategoryGuildChannel
-                && (ChannelDescriptions.ParentIdOf(c)?.Value is { } parent && ids.Contains(parent) ? parent : (ulong?)null) == category)
+        // Zero is for the channels that name no category.
+        var inside = channels.Where(c => c is not CategoryGuildChannel).ToLookup(c => ChannelDescriptions.ParentIdOf(c)?.Value ?? 0);
+
+        IEnumerable<IGuildChannel> In(ulong category) => inside[category]
             .OrderBy(c => c is VoiceGuildChannel or StageGuildChannel)
             .ThenBy(c => c.Position ?? int.MinValue)
             .ThenBy(c => c.Id);
 
-        return [.. In(null), .. categories.SelectMany(category => In(category.Id).Prepend(category))];
+        var unlisted = inside.Select(group => group.Key).Where(key => !ids.Contains(key)).Order();
+        return [.. unlisted.SelectMany(In), .. categories.SelectMany(category => In(category.Id).Prepend(category))];
     }
 
     /// <summary>A server with every case the order has to settle, listed by Discord in no useful order.</summary>
@@ -55,7 +57,8 @@ public class ChannelListTests
         => Server($$"""
             [{{Json(30, 0, "in second", 20)}},{{Json(31, 2, "talk", 10)}},{{Json(34, 13, "show", 10)}},{{Json(32, 0, "later", 10, 5)}},
              {{Json(33, 0, "sooner", 10, 2)}},{{Json(21, 4, "Also second", position: 2)}},{{Json(20, 4, "Second", position: 2)}},
-             {{Json(10, 4, "First", position: 1)}},{{Json(7, 0, "hidden category", 999, 9)}},{{Json(6, 2, "loose voice")}},
+             {{Json(10, 4, "First", position: 1)}},{{Json(7, 0, "in 999", 999, 9)}},{{Json(6, 2, "loose voice")}},
+             {{Json(9, 0, "in 998", 998, 10)}},{{Json(11, 0, "also in 999", 999, 11)}},
              {{Json(5, 0, "loose", position: 9)}},{{Json(41, 0, "in unplaced", 40)}},{"id":"40","type":4,"name":"Unplaced"},
              {"id":"8","type":0,"name":"unplaced","position":null}]
             """);
@@ -102,7 +105,9 @@ public class ChannelListTests
     {
         Assert.Equal(
             [
-                "unplaced", "loose", "hidden category", "loose voice",
+                "unplaced", "loose", "loose voice",
+                "in 998",
+                "in 999", "also in 999",
                 "Unplaced", "in unplaced",
                 "First", "sooner", "later", "talk", "show",
                 "Second", "in second",
@@ -112,7 +117,7 @@ public class ChannelListTests
     }
 
     [Theory]
-    [InlineData("TEXT", null, new[] { "unplaced", "loose", "hidden category", "in unplaced", "sooner", "later", "in second" })]
+    [InlineData("TEXT", null, new[] { "unplaced", "loose", "in 998", "in 999", "also in 999", "in unplaced", "sooner", "later", "in second" })]
     [InlineData("VOICE", null, new[] { "loose voice", "talk" })]
     [InlineData("CATEGORY", null, new[] { "Unplaced", "First", "Second", "Also second" })]
     [InlineData(null, 10UL, new[] { "sooner", "later", "talk", "show" })]

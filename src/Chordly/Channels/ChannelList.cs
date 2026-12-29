@@ -31,8 +31,9 @@ internal static class ChannelList
     }
 
     /// <summary>
-    /// Writes the channels that pass the filters, in the order of Discord's sidebar: first those in no category the list holds, then
-    /// each category followed by its channels, voice and stage channels after the others. Position, then ID, orders each of these.
+    /// Writes the channels that pass the filters, in the order of Discord's sidebar: first those in no category, then those whose
+    /// category the list does not hold, one category after another, then each category followed by its channels. Within each of these,
+    /// voice and stage channels come after the others, and position, then ID, settles the rest.
     /// </summary>
     /// <param name="channels">All the server's channels, as Discord sent them.</param>
     /// <param name="guild">ID of the server.</param>
@@ -140,7 +141,7 @@ internal static class ChannelList
         var group = type is ChannelType.VoiceGuildChannel or ChannelType.StageGuildChannel ? 2 : 1;
         return parent is { } wanted && IndexOf(categories, wanted) is var at and >= 0
             ? new(categories[at].Position, wanted.Value, group, position, id)
-            : new(long.MinValue, 0, group, position, id); // Below any category's position, even a missing one.
+            : new(long.MinValue, parent?.Value ?? 0, group, position, id); // Below any category's position, even a missing one.
     }
 
     /// <summary>Writes the heading, then one line for each channel.</summary>
