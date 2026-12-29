@@ -136,7 +136,7 @@ public class RoleMembersTests
     private static bool IsCounts(FakeDiscordHandler.Recorded request) => request.PathAndQuery.EndsWith("/roles/member-counts", StringComparison.Ordinal);
 
     /// <summary>What Discord sends when a rate limit refuses a request.</summary>
-    /// <param name="scope">What the limit counts: <c>user</c> or <c>global</c>.</param>
+    /// <param name="scope">What the limit counts: <c>user</c>, <c>shared</c> or <c>global</c>.</param>
     /// <param name="retryAfter">When it allows the request again.</param>
     private static HttpResponseMessage RateLimited(string scope, TimeSpan retryAfter)
     {
@@ -150,10 +150,10 @@ public class RoleMembersTests
     /// A lookup that can have no counts: either the answer before it was the last Discord allows for an hour, or Discord refuses this
     /// one with a rate limit. Waiting it out would take the hour, so the limit here only keeps a broken scan from hanging the run.
     /// </summary>
-    /// <param name="refused">Whether Discord answers 429, rather than NetCord knowing that the limit is used up.</param>
+    /// <param name="refusedScope">The scope of the 429 Discord answers with, or null when NetCord knows that the limit is used up.</param>
     /// <param name="limit">How many holders to list at most.</param>
     /// <param name="page">The page of members the lookup gets.</param>
-    private static async Task<(string Text, int CountsRequests)> ScanWithoutCountsAsync(bool refused, int limit, string page)
+    private static async Task<(string Text, int CountsRequests)> ScanWithoutCountsAsync(string? refusedScope, int limit, string page)
     {
         var discord = Server(total: 1, Page(1, 2, 1), page);
         discord.Override = r =>
@@ -163,9 +163,9 @@ public class RoleMembersTests
                 return null;
             }
 
-            if (refused)
+            if (refusedScope is not null)
             {
-                return RateLimited("user", TimeSpan.FromHours(1));
+                return RateLimited(refusedScope, TimeSpan.FromHours(1));
             }
 
             var last = FakeDiscordHandler.LimitUsedUp();
@@ -174,13 +174,13 @@ public class RoleMembersTests
         };
         using var rest = discord.CreateClient();
         var cancellationToken = TestContext.Current.CancellationToken;
-        if (!refused)
+        if (refusedScope is null)
         {
             await RoleMembers.ListAsync(rest, new(GuildId), new(Role), 10, null, cancellationToken);
         }
         else
         {
-            // Takes the first page, so both cases give the lookup under test the same one.
+            // Takes the first page, so every case gives the lookup under test the same one.
             await rest.GetGuildUsersAsync(GuildId).ToListAsync(cancellationToken);
         }
 
@@ -190,11 +190,12 @@ public class RoleMembersTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_rate_limit_on_the_counts_is_not_waited_for_and_the_scan_runs_without_the_total(bool refused)
+    [InlineData(null)]
+    [InlineData("user")]
+    [InlineData("shared")]
+    public async Task A_rate_limit_on_the_counts_is_not_waited_for_and_the_scan_runs_without_the_total(string? refusedScope)
     {
-        var (text, countsRequests) = await ScanWithoutCountsAsync(refused, limit: 10, Page(1, 3, 2, 3));
+        var (text, countsRequests) = await ScanWithoutCountsAsync(refusedScope, limit: 10, Page(1, 3, 2, 3));
 
         Assert.StartsWith("Retrieved 2 members", text, StringComparison.Ordinal);
         Assert.EndsWith("\nThe role's total is not shown: Discord limits how often it can be read.", text, StringComparison.Ordinal);
@@ -204,7 +205,7 @@ public class RoleMembersTests
     [Fact]
     public async Task Without_the_counts_a_scan_that_finds_nobody_does_not_say_that_nobody_has_the_role()
     {
-        var (text, _) = await ScanWithoutCountsAsync(refused: false, limit: 10, Page(1, 3));
+        var (text, _) = await ScanWithoutCountsAsync(refusedScope: null, limit: 10, Page(1, 3));
 
         Assert.Equal(
             $"None of the 3 members scanned have the role Mods (ID: {Role}).\nThe role's total is not shown: Discord limits how often it can be read.",
@@ -214,7 +215,7 @@ public class RoleMembersTests
     [Fact]
     public async Task Without_the_counts_a_list_cut_at_the_limit_still_says_where_to_continue()
     {
-        var (text, _) = await ScanWithoutCountsAsync(refused: false, limit: 1, Page(1, 3, 2, 3));
+        var (text, _) = await ScanWithoutCountsAsync(refusedScope: null, limit: 1, Page(1, 3, 2, 3));
 
         Assert.EndsWith("There are more: call again with after=2.", text, StringComparison.Ordinal);
     }
