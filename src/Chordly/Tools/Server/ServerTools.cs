@@ -32,7 +32,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_server", Title = "Get server", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ManageRoles | Permissions.KickUsers,
-        When = "Only for some include values: widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, " +
+        When = "Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, " +
         "prune_estimate needs Kick Members, welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified). A section the bot may not read is reported in place; the rest is still shown")]
     [Description("Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. " +
         "Add extras with include (comma-separated): preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate. " +

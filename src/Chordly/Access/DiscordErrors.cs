@@ -51,7 +51,7 @@ internal static class DiscordErrors
         var hint = (ex.Error?.Code, ex.StatusCode) switch
         {
             (50013, _) => MissingPermissionHint(method),
-            (50001, _) => " The bot cannot see that resource. Check that the bot is in the server and can view the channel." + MissingAccessPermissionNote(method),
+            (50001, _) => " Discord refused access. If this is about a channel, check that the bot can view it. Otherwise check that the bot is in the server; the server may also lack the feature this needs." + MissingAccessPermissionNote(method),
             (50007, _) => " Discord refused to deliver a direct message: the user has DMs from server members turned off, or shares no server with the bot.",
             (50278, _) => " Discord reports that the bot and the user share no server it will deliver DMs for. The user may have turned off direct messages from members of the server they share with the bot (Server menu, Privacy Settings, Direct Messages), or may not be in a server with the bot.",
             (40115, _) => " Discord is still processing the invite's user list; try again in a few seconds.",
