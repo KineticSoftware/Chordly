@@ -140,7 +140,8 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
             return (Outcome.Failed, $"Discord did not refuse this without {label}.");
         }
 
-        if (Refusal().Match(error) is not { Success: true } code)
+        var code = Refusal().Match(error) is { Success: true } refused ? refused : UnknownInvite().Match(error);
+        if (!code.Success)
         {
             return (Outcome.Failed, $"This is not the refusal of a missing permission: {error}");
         }
@@ -163,6 +164,10 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
         run.Note(tool, step, judged.Outcome, judged.Note);
         return judged.Outcome == Outcome.Passed ? text : null;
     }
+
+    /// <summary>What Discord says of an invite the bot may not delete.</summary>
+    [GeneratedRegex(@"Discord error (10006)\b")]
+    private static partial Regex UnknownInvite();
 
     [GeneratedRegex(@"Discord error (50013|50001)\b")]
     private static partial Regex Refusal();

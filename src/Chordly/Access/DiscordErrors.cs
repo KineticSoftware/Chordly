@@ -73,6 +73,8 @@ internal static class DiscordErrors
             (40032, _) => " The user is not connected to a voice channel.",
             (10003, _) => " No channel with that ID exists (or the bot cannot see it).",
             (10004, _) => " No server with that ID exists, or the bot is not a member of it.",
+            // Discord says so too of an invite that is there and that the bot may not delete (finding F-055).
+            (10006, _) when method == "DeleteInvite" => " No such invite, or it has run out." + MissingAccessPermissionNote(method),
             (10007, _) or (10013, _) => " No such member or user.",
             (10008, _) => " No message with that ID exists in that channel.",
             (50101, _) => " The server needs a higher boost level for this (role pictures and emoji need level 2).",

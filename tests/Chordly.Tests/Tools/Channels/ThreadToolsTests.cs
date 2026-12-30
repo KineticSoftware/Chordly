@@ -166,6 +166,24 @@ public class ThreadToolsTests
     }
 
     [Fact]
+    public async Task A_standalone_thread_in_an_announcement_channel_has_the_type_of_its_own_and_cannot_be_private()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 5, GuildId, "news"))
+            .On(HttpMethod.Post, $"/channels/{ChannelId}/threads", FakeDiscordHandler.ThreadJson(ThreadId, ChannelId, "Plans"));
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var open = await CallAsync(server, "create_thread", ("channelId", ChannelId.ToString()), ("name", "Plans"));
+        var closed = await CallAsync(server, "create_thread", ("channelId", ChannelId.ToString()), ("name", "Plans"), ("visibility", "private"));
+
+        Assert.False(open.IsError, open.Text);
+        Assert.True(closed.IsError);
+        Assert.Contains("An announcement channel has no private threads", closed.Text, StringComparison.Ordinal);
+        var post = Assert.Single(discord.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Equal(10, JsonElement.Parse(post.Body!).GetProperty("type").GetInt32());
+    }
+
+    [Fact]
     public async Task A_thread_can_start_from_a_message()
     {
         var discord = new FakeDiscordHandler()

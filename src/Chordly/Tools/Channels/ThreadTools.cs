@@ -16,7 +16,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <summary>
     /// Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement
     /// channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or
-    /// private). The new thread's ID can be used as channelId in send_message and read_messages
+    /// private in a text channel). The new thread's ID can be used as channelId in send_message and read_messages
     /// </summary>
     /// <param name="channelId">Parent channel ID (text, announcement, forum or media)</param>
     /// <param name="name">Thread or post title (at most 100 characters)</param>
@@ -34,7 +34,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     [McpServerTool(Name = "create_thread", Title = "Create thread or forum post", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.CreatePublicThreads | Permissions.CreatePrivateThreads | Permissions.SendMessages,
         When = "Create Public Threads for a thread in a text or announcement channel, Create Private Threads for a private one, Send Messages for a forum post (Create Public Threads is not needed there)")]
-    [Description("Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or private). " +
+    [Description("Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or private in a text channel). " +
         "The new thread's ID can be used as channelId in send_message and read_messages")]
     public async Task<string> CreateThread(
         [Description("Parent channel ID (text, announcement, forum or media)")] string channelId,

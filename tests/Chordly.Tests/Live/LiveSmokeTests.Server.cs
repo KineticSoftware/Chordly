@@ -467,13 +467,13 @@ public partial class LiveSmokeTests
 
             if (OfType(5) is { } theirs)
             {
-                // The server can have one rule of this kind. Its own gets the values it has, so that nothing changes.
-                await run.CallAsync(
-                    "save_automod_rule", "the server's own mention rule, with what it has", ("ruleId", LiveJson.Text(theirs, "id")),
-                    ("mentionLimit", int.Parse(LiveJson.Text(theirs, "trigger_metadata.mention_total_limit")!, CultureInfo.InvariantCulture)),
-                    ("mentionRaidProtection", LiveJson.Text(theirs, "trigger_metadata.mention_raid_protection_enabled") == "true"));
-                var now = await run.AskDiscordAsync("save_automod_rule", "the server's own mention rule", scene.Get($"/guilds/{scene.Guild}/auto-moderation/rules/{ulong.Parse(LiveJson.Text(theirs, "id")!, CultureInfo.InvariantCulture)}"));
-                run.Check("save_automod_rule", "the server's own mention rule is as it was", JsonNode.DeepEquals(now, theirs), "It is not the same as before.");
+                // The server can have one rule of this kind. The one Discord makes for a Community server is not a bot's to change; it
+                // is sent the state it has, so that nothing changes if Discord ever takes it.
+                await run.RefusalAsync(
+                    "save_automod_rule", "the mention rule Discord made", "Discord lets no bot change that rule.", ["Discord API error 404"],
+                    ("ruleId", LiveJson.Text(theirs, "id")), ("enabled", LiveJson.Text(theirs, "enabled") == "true"));
+                var now = await run.AskDiscordAsync("save_automod_rule", "the mention rule Discord made, read back", scene.Get($"/guilds/{scene.Guild}/auto-moderation/rules/{ulong.Parse(LiveJson.Text(theirs, "id")!, CultureInfo.InvariantCulture)}"));
+                run.Check("save_automod_rule", "the mention rule is as it was", JsonNode.DeepEquals(now, theirs), "It is not the same as before.");
             }
             else if (Free("mention_spam", 5))
             {

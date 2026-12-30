@@ -141,7 +141,8 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("edit_invite_targets", "of somebody else's invite", null, Permissions.ManageGuild, Permissions.ManageGuild), ["added 1 and removed 0 users"], ("inviteCode", theirs), ("addUserIds", _bot));
             await HoldAsync(0);
             await NeedsAsync(new("get_invites", "of a channel", _text, View | Manage, Manage), [theirs], ("channelId", _text));
-            // One that is for some people only is the server's to manage.
+            // One that is for some people only is the server's to manage. The step before took everything else away in the channel.
+            await FreeAsync(_text, View);
             await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", theirs));
             var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;
             await HoldAsync(0);

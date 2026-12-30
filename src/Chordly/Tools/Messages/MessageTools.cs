@@ -210,7 +210,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (pinned)
         {
-            var pins = await DiscordErrors.RunAsync(async () => await rest.GetChannelPinsAsync((await route.ChannelAsync(rest, cancellationToken)).Value).Take(count).ToListAsync(cancellationToken));
+            var pins = await DiscordErrors.RunAsync(async () => await PinReader.ReadAsync(rest, await route.ChannelAsync(rest, cancellationToken), count, cancellationToken));
             return pins.Count == 0 ? "No pinned messages." : await contentGate.WithNoticeAsync(MessageListText.Pins(pins), cancellationToken);
         }
 

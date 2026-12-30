@@ -363,4 +363,16 @@ public class InviteToolsTests
         Assert.True(alone.IsError);
         Assert.Contains("goes with inviteCode", alone.Text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task An_invite_discord_calls_unknown_may_be_one_the_bot_may_not_delete()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.Error(10006, "Unknown Invite"), System.Net.HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "delete_invite", ("inviteCode", "abc123"));
+
+        Assert.True(isError);
+        Assert.Contains("No such invite, or it has run out. Discord also uses this error when a permission is missing; this tool needs: Manage Channels", text, StringComparison.Ordinal);
+    }
 }

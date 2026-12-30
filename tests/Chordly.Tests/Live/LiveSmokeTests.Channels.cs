@@ -238,7 +238,7 @@ public partial class LiveSmokeTests
             await ChannelKeptAsync("the changed tags, and those left out", on.Forum, new()
             {
                 ["flags"] = 0,
-                ["default_tag_setting"] = null,
+                ["default_tag_setting"] = "match_some", // Discord's default, which null puts back
                 ["available_tags"] = new JsonArray(renamed, Tag("gamma", moderated: false, "🎵"), Tag("delta", moderated: false, null)),
             });
             if (IdIn(await run.QuietAsync("get_channel", ("channelId", on.Forum)), TagId("gamma")) is not { } gamma)
@@ -597,8 +597,10 @@ public partial class LiveSmokeTests
                 await run.ExpectAsync("list_threads", "search, sorted by " + sort, all, here, words, ("sortBy", sort));
             }
 
-            var up = await run.CallAsync("list_threads", "search, oldest first", here, words, byAge, oldest) ?? string.Empty;
-            run.Check("list_threads", "the oldest post is first", InOrder(up, posts.One, posts.Two, posts.Three), "The posts are not from old to new.");
+            // A post can be found a while before it is in its place.
+            await run.CallAsync("list_threads", "search, oldest first", here, words, byAge, oldest);
+            var ordered = await UntilAsync(async () => InOrder(await run.QuietAsync("list_threads", here, words, byAge, oldest), posts.One, posts.Two, posts.Three));
+            run.Check("list_threads", "the oldest post is first", ordered, "The posts are not from old to new.");
             var down = await run.CallAsync("list_threads", "search, newest first", here, words, byAge, ("sortOrder", "desc")) ?? string.Empty;
             run.Check("list_threads", "the newest post is first", InOrder(down, posts.Three, posts.Two, posts.One), "The posts are not from new to old.");
 
@@ -608,7 +610,7 @@ public partial class LiveSmokeTests
             await run.ExpectAsync("list_threads", "posts with any of two tags", ["Found 2 posts:", posts.One, posts.Two], here, tags, ("tagSetting", "any"));
             await run.ExpectAsync("list_threads", "posts after one", ["Found 2 posts:", posts.Two, posts.Three], here, ("minId", posts.One));
             await run.ExpectAsync("list_threads", "posts before one", ["Found 2 posts:", posts.One, posts.Two], here, ("maxId", posts.Three));
-            await run.ExpectAsync("list_threads", "the second post alone", ["Found 1 posts (there are more", posts.Two], here, byAge, oldest, ("offset", 1), ("limit", 1));
+            await run.ExpectSoonAsync("list_threads", "the second post alone", ["Found 1 posts (there are more", posts.Two], here, byAge, oldest, ("offset", 1), ("limit", 1));
         }
 
         private async Task PostEditedAsync(string forum, ForumPosts posts)

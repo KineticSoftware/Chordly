@@ -346,7 +346,7 @@ internal sealed partial class LiveMembersFake
             var isAllowed = OnServer(by).HasFlag(Permissions.ManageGuild) || (users.Count == 0 && In(_inviteChannels[path[1]], by).HasFlag(Permissions.ManageChannels));
             return isAllowed && _invites.Remove(path[1])
                 ? Json(Parse(FakeDiscordHandler.InviteJson(path[1], Number(_inviteChannels[path[1]]))))
-                : Denied();
+                : users.Count == 0 ? Error(10006, HttpStatusCode.NotFound) : Denied();
         }
 
         if (_inviters[path[1]] != by && !OnServer(by).HasFlag(Permissions.ManageGuild))

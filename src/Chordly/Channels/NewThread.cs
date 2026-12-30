@@ -91,9 +91,18 @@ internal sealed record NewThread(
             throw new McpException("content and tagIds only apply to a forum or media channel.");
         }
 
+        var kind = Kind;
+        if (parent is AnnouncementGuildChannel && Message is null)
+        {
+            // Threads there have a type of their own, and none is private (finding F-058).
+            kind = Kind == ChannelType.PublicGuildThread
+                ? ChannelType.AnnouncementGuildThread
+                : throw new McpException("An announcement channel has no private threads; leave visibility out or use a text channel.");
+        }
+
         return Message is { } from
             ? await rest.CreateGuildThreadAsync(channelId.Value, from.Value, new GuildThreadFromMessageProperties(Title) { AutoArchiveDuration = Archive, Slowmode = Slowmode }, ToolArguments.Reason(reason), cancellationToken)
-            : await rest.CreateGuildThreadAsync(channelId.Value, new GuildThreadProperties(Title) { ChannelType = Kind, AutoArchiveDuration = Archive, Slowmode = Slowmode, Invitable = Invitable }, ToolArguments.Reason(reason), cancellationToken);
+            : await rest.CreateGuildThreadAsync(channelId.Value, new GuildThreadProperties(Title) { ChannelType = kind, AutoArchiveDuration = Archive, Slowmode = Slowmode, Invitable = Invitable }, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>Checks the auto-archive time is one Discord allows.</summary>

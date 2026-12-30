@@ -99,7 +99,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="defaultAutoArchiveDuration">Text, announcement or forum channel: minutes after which its threads archive themselves: 60, 1440, 4320 or 10080</param>
     /// <param name="defaultReactionEmoji">Forum: the emoji offered for reacting to a post (a Unicode character, or name:id for a custom emoji; an empty string clears it)</param>
     /// <param name="defaultThreadSlowmode">Text channel or forum: the slowmode a new thread starts with, in seconds (0 to 21600)</param>
-    /// <param name="defaultTagSetting">Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string clears it</param>
+    /// <param name="defaultTagSetting">Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string puts back Discord's default, any</param>
     /// <param name="requireTag">Forum: whether every new post must have a tag</param>
     /// <param name="availableTags">Forum: change its tags. A tag with an id changes that tag, a tag without one is added, tags you leave out are kept, and delete removes one. At most 20 tags</param>
     /// <param name="invitable">Private thread: whether members can add others (false lets only moderators)</param>
@@ -137,7 +137,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         [Description("Text, announcement or forum channel: minutes after which its threads archive themselves: 60, 1440, 4320 or 10080")] int? defaultAutoArchiveDuration = null,
         [Description("Forum: the emoji offered for reacting to a post (a Unicode character, or name:id for a custom emoji; an empty string clears it)")] string? defaultReactionEmoji = null,
         [Description("Text channel or forum: the slowmode a new thread starts with, in seconds (0 to 21600)")] int? defaultThreadSlowmode = null,
-        [Description("Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string clears it")] string? defaultTagSetting = null,
+        [Description("Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string puts back Discord's default, any")] string? defaultTagSetting = null,
         [Description("Forum: whether every new post must have a tag")] bool? requireTag = null,
         [Description("Forum: change its tags. A tag with an id changes that tag, a tag without one is added, tags you leave out are kept, and delete removes one. At most 20 tags")] List<ForumTagInput>? availableTags = null,
         [Description("Private thread: whether members can add others (false lets only moderators)")] bool? invitable = null,

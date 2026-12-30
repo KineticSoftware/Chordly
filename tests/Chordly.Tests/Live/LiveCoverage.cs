@@ -11,6 +11,7 @@ internal sealed class LiveCoverage
     private readonly HashSet<string> _used = new(StringComparer.Ordinal);
     private const string AboutDirectMessages = "A bot can write only to a person, not to another bot, and no person should get messages from every run.";
     private const string AboutBoosts = "The test server has no boosts. A run checks the refusal; gradients were tried by hand on a boosted server (finding F-039).";
+    private const string AboutMentionRule = "A server can have one mention rule, and the test server has the one Discord makes, which a bot cannot change (finding F-059).";
     private const string AboutPurchases = "It needs the ID of something that is sold, and the test bot's application sells nothing.";
 
     /// <summary>
@@ -31,6 +32,8 @@ internal sealed class LiveCoverage
         ["read_messages.userId"] = AboutDirectMessages,
         ["remove_integration"] = "It would remove one of the server's bots, and only a person can add it again.",
         ["review_join_request"] = "It needs a person who asks to join the test server.",
+        ["save_automod_rule.mentionLimit"] = AboutMentionRule,
+        ["save_automod_rule.mentionRaidProtection"] = AboutMentionRule,
         ["save_role.icon"] = AboutBoosts,
         ["save_role.iconUrl"] = AboutBoosts,
         ["save_role.secondaryColor"] = AboutBoosts,
