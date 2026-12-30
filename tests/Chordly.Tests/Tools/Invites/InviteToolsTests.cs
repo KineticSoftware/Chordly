@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;
@@ -127,6 +128,20 @@ public class InviteToolsTests
         Assert.True(isError);
         Assert.Contains("does not belong to server", text, StringComparison.Ordinal);
         Assert.DoesNotContain(discord.Requests, r => r.Method == HttpMethod.Delete);
+    }
+
+    [Fact]
+    public async Task An_invite_for_other_people_is_not_blamed_on_a_permission()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_invites", ("inviteCode", "abc123"));
+
+        Assert.True(isError);
+        Assert.Contains("for some people only", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The bot lacks", text, StringComparison.Ordinal);
     }
 
     [Fact]

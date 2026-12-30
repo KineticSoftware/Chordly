@@ -65,6 +65,8 @@ internal static class DiscordErrors
 
         var hint = (ex.Error?.Code, ex.StatusCode) switch
         {
+            // Whatever its permissions, a bot is not shown an invite that is for other people (finding F-062).
+            (50013, _) when method == "GetInvite" => " Discord shows an invite that is for some people only to them and to whoever made it. If this is one of the server's, get_invites without inviteCode lists it.",
             (50013, _) => MissingPermissionHint(method),
             (50001, _) => " Discord refused access. If this is about a channel, check that the bot can view it. Otherwise check that the bot is in the server; the server may also lack the feature this needs." + MissingAccessPermissionNote(method) + refusedNote,
             (50007, _) => " Discord refused to deliver a direct message: the user has DMs from server members turned off, or shares no server with the bot.",
