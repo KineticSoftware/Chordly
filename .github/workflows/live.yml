@@ -8,6 +8,10 @@
 # off for a few calls and back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets
 # so that neither shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is
 # skipped for them.
+#
+# Two more bots stand in for other people. The member bot is in the test server, with no role, no permission of its own and no
+# privileged intent; its token is the secret DISCORD_TEST_MEMBER_TOKEN. The ban target is in no server at all, and the run bans it
+# and lifts the ban; its user ID is the secret DISCORD_TEST_BAN_USER_ID, and its token is not needed.
 name: Live test
 
 on:
@@ -28,7 +32,7 @@ jobs:
     name: Live Discord test
     if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     # All runs share one server, and each one removes what it finds under the test's name, so they take turns. A run that is
     # under way is left to finish and tidy up, and the ones behind it wait in line instead of replacing each other.
     concurrency:
@@ -51,6 +55,16 @@ jobs:
             echo "::error::Set the DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID repository secrets."
             exit 1
           fi
+      - name: The secrets of the other two bots are set
+        shell: bash
+        env:
+          MEMBER: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+          BAN_TARGET: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+        run: |
+          if [ -z "$MEMBER" ] || [ -z "$BAN_TARGET" ]; then
+            echo "::error::Set the DISCORD_TEST_MEMBER_TOKEN and DISCORD_TEST_BAN_USER_ID repository secrets."
+            exit 1
+          fi
       - name: Build
         run: dotnet build tests/Chordly.Tests --configuration Release
       # For the part of the test that runs the container. It goes to the Docker of this machine only; nothing is pushed.
@@ -68,6 +82,8 @@ jobs:
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
           CHORDLY_LIVE_IMAGE: chordly:latest
+          CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+          CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
         run: |
           status=0
           dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
@@ -91,9 +107,9 @@ jobs:
           }
           flags="$(discord | jq .flags)"
           intents=$(( 1 << 15 | 1 << 19 ))
-          if (( (flags & intents) != intents )); then
+          if (( (flags & (1 << 13 | intents)) != intents )); then
             discord --request PATCH --header 'Content-Type: application/json' \
-              --data "{\"flags\":$(( (flags & 1 << 13) | intents ))}" > /dev/null
+              --data "{\"flags\":$intents}" > /dev/null
             echo "::warning::The test left the bot's Server Members or Message Content intent off. Both are on again."
           fi
       - name: Show the report on the run page

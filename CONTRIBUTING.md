@@ -42,9 +42,17 @@ Some things only a person can do, so a person does them once and the run only re
 1. Have a bot post a poll with the question `Chordly fixture poll: which one did a person choose?` and two answers, and vote for the first.
 2. Post `Chordly fixture message, written by a person.` followed by a mention of the test bot and the link `https://example.com/chordly-fixture`, with a text file named `chordly-fixture.txt`.
 3. React to that message with 🎉.
-4. Make an event named `Chordly fixture event`, a few years ahead, and mark yourself as interested.
+4. Post `@silent Chordly fixture mention: @everyone`. Only a person who may mention everyone can.
+5. Make an event named `Chordly fixture event`, a few years ahead, and mark yourself as interested.
 
 Nobody else should vote, react or be interested. Without these the steps are skipped, except in the workflow, where they fail.
+
+Two more bots stand in for other people, so that no person is ever acted on:
+
+- The member bot is in the test server, with no role, no permission of its own and no privileged intent. Put its token in `CHORDLY_LIVE_MEMBER_TOKEN` (repository secret `DISCORD_TEST_MEMBER_TOKEN`). The run gives it roles, a nickname, a timeout and a place in a voice channel, and calls tools as this bot without a permission and then with it. It puts all of that back, and never kicks or bans this bot: a person would have to add it again.
+- The ban target is in no server, and must stay so. Put its user ID in `CHORDLY_LIVE_BAN_USER_ID` (repository secret `DISCORD_TEST_BAN_USER_ID`); its token is not needed. The run bans it and lifts the ban. It bans nobody when that ID is a member of the server or is not a bot.
+
+For the status of the member bot, the run also switches the test bot's own Presence intent on for a moment. Without these two variables the steps are skipped, except in the workflow, where they fail.
 
 ```powershell
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"

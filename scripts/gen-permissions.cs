@@ -1,4 +1,4 @@
-// Generates docs/PERMISSIONS.md. Integers are computed here from Discord's documented bit positions (checked against NetCord's
+because otherwise results look empty or `search_messages` finds nothing. Discord refuses the server-wide `search_messages` altogether (403, code 50001); the error says so |// Generates docs/PERMISSIONS.md. Integers are computed here from Discord's documented bit positions (checked against NetCord's
 // Permissions enum). The C# test PermissionDocTests keeps the implemented tools in sync.
 //
 // The tool list is read from the app itself, so the code stays the source of truth:

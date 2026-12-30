@@ -1,4 +1,5 @@
 using System.Globalization;
+using Chordly.Access;
 using Chordly.Webhooks;
 using NetCord;
 using NetCord.Rest;
@@ -536,7 +537,7 @@ public partial class LiveSmokeTests
                 await fresh.ExpectAsync("read_messages", "one, content intent off", [Notice], ("channelId", channel), ("messageId", message));
                 await fresh.LacksAsync("read_messages", "others' text in one, content intent off", content, ("channelId", channel), ("messageId", message));
                 await fresh.ExpectAsync("search_messages", "a channel, content intent off", [$"No messages containing '{word}'", Notice], ("channelId", channel), ("searchText", word));
-                await fresh.JudgeAsync("search_messages", "server-wide for others' text, content intent off", answer => LiveMessages.Problem(answer, [], [message]), tries: 1, ("searchText", word));
+                await fresh.RefusalAsync("search_messages", "server-wide, content intent off", "Discord refuses the server-wide search without the Message Content intent.", ["Discord error 50001", DiscordErrors.SearchIntentNote], ("searchText", word));
                 if (mention is not null)
                 {
                     await fresh.ExpectAsync("read_messages", "one that mentions the bot, content intent off", [Mention, Notice], ("channelId", at.Main), ("messageId", mention));
@@ -608,11 +609,11 @@ public partial class LiveSmokeTests
         await SeedFile("image", "chordly-photo.png", LiveMessages.Bytes(LiveFiles.Png(64)));
         await SeedFile("sound", "chordly-tune.mp3", LiveMessages.Bytes(LiveFiles.Mp3()));
 
-        // Only this one mentions everyone and a role. The tools never do that, so it goes past them.
+        // Only this one mentions a role. The tools never do that, so it goes past them.
         var (hookId, token) = WebhookUrl.Parse(hook);
-        var pinging = await at.Rest.ExecuteWebhookAsync(hookId.Value, token, LiveMessages.Pinging($"{word} @everyone <@&{at.Role}>"), wait: true, cancellationToken: TestContext.Current.CancellationToken);
+        var pinging = await at.Rest.ExecuteWebhookAsync(hookId.Value, token, LiveMessages.Pinging($"{word} <@&{at.Role}>"), wait: true, cancellationToken: TestContext.Current.CancellationToken);
         ids.Add("webhook", pinging!.Id.ToString(CultureInfo.InvariantCulture));
-        run.Check("search_messages", "a message that does mention everyone and a role", pinging.MentionEveryone && pinging.MentionedRoleIds.Contains(Number(at.Role)), "Discord did not take the mentions, so the search for them has nothing to find.");
+        run.Check("search_messages", "a message that does mention a role", pinging.MentionedRoleIds.Contains(Number(at.Role)), "Discord did not take the mention, so the search for it has nothing to find.");
 
         var forward = await LiveForward.PostAsync(at.Main, channel);
         await run.CallAsync("pin_message", "to search for", ("channelId", channel), ("messageId", ids["plain"]));
@@ -649,12 +650,10 @@ public partial class LiveSmokeTests
             await Finds("by author type: not a user", [plain, webhook], [], ("authorType", "not_user"));
             await Finds("by mentioned user", Of("mention"), [plain], ("mentions", at.Bot));
             await Finds("by mentioned role", [webhook], [plain], ("mentionsRoleId", at.Role));
-            await Finds("that mention everyone", [webhook], [plain], ("mentionEveryone", true));
-            await Finds("that do not mention everyone", [plain], [webhook], ("mentionEveryone", false));
             await Finds("replies to a user", [reply], [plain], ("repliedToUserId", at.Bot));
             await Finds("replies to a message", [reply], [plain], ("repliedToMessageId", plain));
             await Finds("pinned", [plain], [reply], ("pinned", true));
-            await Finds("not pinned", [reply], [plain], ("pinned", false));
+            await Finds("pinned or not, because Discord ignores false", [plain, reply], [], ("pinned", false));
             await Finds("after a message", Of("mention"), [plain, reply], ("minId", reply));
             await Finds("before a message", [plain], [reply, .. Of("mention")], ("maxId", reply));
             await Finds("by linked host", Of("link"), [plain, .. Of("picture")], ("linkHostname", "example.com"));
@@ -671,7 +670,10 @@ public partial class LiveSmokeTests
 
             // A forward has no text of its own, so this is also a search with filters alone.
             await Asks("that have: snapshot, with no text", answer => LiveMessages.Problem(answer, [seeds.Forward], [reply]), 4, ("has", "snapshot"), ("minId", plain));
-            await Asks("that do not have: snapshot, with no text", answer => LiveMessages.Problem(answer, [reply], [seeds.Forward]), 4, ("has", "not_snapshot"), ("minId", plain), ("limit", 100));
+
+            // The channel of many pins is still being filled, so this one ends at the forward and starts with the oldest.
+            var afterForward = (Number(seeds.Forward) + 1).ToString(CultureInfo.InvariantCulture);
+            await Asks("that do not have: snapshot, with no text", answer => LiveMessages.Problem(answer, [reply], [seeds.Forward]), 4, ("has", "not_snapshot"), ("minId", plain), ("maxId", afterForward), ("sortOrder", "asc"), ("limit", 100));
             await LinkEmbedsAsync(at, seeds, Finds);
             await Finds("by embed type: sound", [], [plain, .. Of("video", "sound")], ("embedType", "sound"));
 

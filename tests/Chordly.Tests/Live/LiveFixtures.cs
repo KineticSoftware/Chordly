@@ -18,6 +18,9 @@ internal sealed record LiveFixtures(string Channel, string Message, string Poll,
     /// <summary>How the person's message starts.</summary>
     public const string MessageText = "Chordly fixture message, written by a person.";
 
+    /// <summary>How the person's message that mentions @everyone starts. No bot can send one: the test bot lacks Mention Everyone, so that it cannot disturb people.</summary>
+    public const string MentionText = "Chordly fixture mention:";
+
     /// <summary>The name of its file.</summary>
     public const string FileName = "chordly-fixture.txt";
 

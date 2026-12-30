@@ -470,7 +470,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
             note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
         }
 
-        Steps.Add(new LiveStep(tool, step, outcome, Shown(note, _guildId)));
+        Steps.Add(new LiveStep(tool, step, outcome, Shown(LiveAccounts.Current.Hide(note), _guildId)));
     }
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]

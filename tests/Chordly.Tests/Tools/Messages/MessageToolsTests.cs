@@ -400,6 +400,19 @@ public class MessageToolsTests
     }
 
     [Fact]
+    public async Task A_50001_from_the_server_wide_search_names_the_message_content_intent()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "release"));
+
+        Assert.True(isError);
+        Assert.Contains("The server-wide search also needs the Message Content intent", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Search_limits_are_checked_for_both_modes()
     {
         var discord = new FakeDiscordHandler();

@@ -114,7 +114,7 @@ internal static partial class LiveMessages
         Embeds = title is null ? null : [new EmbedProperties { Title = title, Description = description }],
     };
 
-    /// <summary>A webhook message that pings @everyone and a role, which no tool sends. It is silent, so nobody is disturbed.</summary>
+    /// <summary>A webhook message that pings a role, which no tool sends. It is silent, so nobody is disturbed.</summary>
     /// <param name="content">Its text, which has the mentions in it.</param>
     /// <returns>What to send.</returns>
     public static WebhookMessageProperties Pinging(string content) => new()

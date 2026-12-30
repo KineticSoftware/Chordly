@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using ModelContextProtocol;
+using NetCord;
 using NetCord.Rest;
 
 namespace Chordly.Access;
@@ -16,6 +17,9 @@ internal static class DiscordErrors
 
     /// <summary>What a 50001 from listing a server's members also means: the bot's Server Members intent is off (finding F-041).</summary>
     internal const string MembersIntentNote = " Listing members also needs the Server Members intent switched on for the bot in the Developer Portal.";
+
+    /// <summary>What a 50001 from the server-wide search also means: the bot's Message Content intent is off (finding F-016).</summary>
+    internal const string SearchIntentNote = " The server-wide search also needs the Message Content intent switched on for the bot in the Developer Portal; a search with channelId does not.";
 
     /// <summary>Runs a Discord call and turns a failed one into an <see cref="McpException"/> that says what went wrong and, for a permission error, which permissions the tool needs.</summary>
     /// <param name="call">The Discord call.</param>
@@ -123,7 +127,7 @@ internal static class DiscordErrors
         {
             if (tool.Required != 0)
             {
-                return $" Discord also uses this error when a permission is missing; this tool needs: {string.Join(", ", PermissionCatalog.Labels(tool.Required))}. See docs/PERMISSIONS.md.";
+                return $" Discord also uses this error when a permission is missing; this tool needs: {string.Join(", ", PermissionCatalog.Labels(tool.Required))}{AlsoInSomeCases(tool.Optional)}. See docs/PERMISSIONS.md.";
             }
 
             // A tool whose permission depends on the fields given (edit_member) lists the ones it may need.
@@ -136,6 +140,12 @@ internal static class DiscordErrors
         return string.Empty;
     }
 
+    /// <summary>The permissions a tool needs only for some of its options, as a remark in brackets.</summary>
+    /// <param name="optional">Those permissions.</param>
+    /// <returns>The remark, with a space in front, or empty text when there are none.</returns>
+    private static string AlsoInSomeCases(Permissions optional)
+        => optional == 0 ? string.Empty : $" (also {string.Join(", ", PermissionCatalog.Labels(optional))} in some cases)";
+
     /// <summary>The hint added to a "Missing Permissions" error.</summary>
     /// <param name="method">The calling tool's method name.</param>
     /// <returns>The sentence to append.</returns>
@@ -145,10 +155,8 @@ internal static class DiscordErrors
         if (PermissionCatalog.ForMethod(method) is { Declared: true } tool && (tool.Required | tool.Optional) != 0)
         {
             var required = PermissionCatalog.Labels(tool.Required);
-            var optional = PermissionCatalog.Labels(tool.Optional);
             var needs = required.Count > 0 ? string.Join(", ", required) : "no server-wide permission";
-            var extra = optional.Count > 0 ? $" (also {string.Join(", ", optional)} in some cases)" : string.Empty;
-            return $" The bot lacks a permission. This tool needs: {needs}{extra}.{General} See docs/PERMISSIONS.md.";
+            return $" The bot lacks a permission. This tool needs: {needs}{AlsoInSomeCases(tool.Optional)}.{General} See docs/PERMISSIONS.md.";
         }
 
         return $" The bot lacks the required permission.{General} See docs/PERMISSIONS.md.";

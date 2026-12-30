@@ -52,6 +52,9 @@ public partial class LiveSmokeTests
             await HoldsAsync("search_messages", $"a person's message, by {name}", [$"(ID: {found.Message})"], ("searchText", "written by a person"), (name, value));
         }
 
+        // Both of the person's messages have the word; only one mentions @everyone.
+        await HoldsAsync("search_messages", "a person's message that mentions everyone", ["Found 1 messages", LiveFixtures.MentionText], ("searchText", "fixture"), ("mentionEveryone", true));
+        await HoldsAsync("search_messages", "that mention everyone or not, because Discord ignores false", [LiveFixtures.MentionText, LiveFixtures.MessageText], ("searchText", "fixture"), ("mentionEveryone", false));
         await HoldsAsync("search_messages", "not from a person", ["No messages"], ("searchText", "written by a person"), ("authorType", "not_user"));
 
         // The answers name a person, so what is wrong is said without them.

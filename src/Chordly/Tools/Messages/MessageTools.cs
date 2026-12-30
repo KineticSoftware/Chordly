@@ -238,7 +238,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="mentionsRoleId">Server-wide: messages that mention these role IDs, comma-separated</param>
     /// <param name="repliedToUserId">Server-wide: replies to these user IDs, comma-separated</param>
     /// <param name="repliedToMessageId">Server-wide: replies to these message IDs, comma-separated</param>
-    /// <param name="mentionEveryone">Server-wide: true for messages that mention @everyone or @here, false for those that do not</param>
+    /// <param name="mentionEveryone">Server-wide: true for only messages that mention @everyone or @here; Discord ignores false</param>
     /// <param name="minId">Server-wide: only messages after this message ID</param>
     /// <param name="maxId">Server-wide: only messages before this message ID</param>
     /// <param name="offset">Server-wide: skip this many results (0-9975)</param>
@@ -248,7 +248,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="embedType">Server-wide: comma-separated image, video, gif, sound, article</param>
     /// <param name="attachmentExtension">Server-wide: messages with a file of these types, comma-separated, e.g. png,pdf</param>
     /// <param name="attachmentFilename">Server-wide: messages with a file of these names, comma-separated</param>
-    /// <param name="pinned">Server-wide: true for pinned messages only, false for unpinned only</param>
+    /// <param name="pinned">Server-wide: true for pinned messages only; Discord ignores false</param>
     /// <param name="includeNsfw">Server-wide: true to include results from age-restricted channels</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
@@ -256,7 +256,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory)]
     [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first); " +
         "the scan does not match embed text. " +
-        "Without channelId it uses Discord's server-wide search (needs the Message Content intent to match other people's text), which also takes filters: author, mentions, replies, " +
+        "Without channelId it uses Discord's server-wide search (refused without the Message Content intent), which also takes filters: author, mentions, replies, " +
         "links, files, embeds, dates (minId and maxId), pinned and sorting. A fresh search index may answer 'still indexing', retry shortly")]
     public async Task<string> SearchMessages(
         [Description("Text to search for. Needed with channelId; optional in the server-wide search when a filter is given")] string? searchText = null,
@@ -272,7 +272,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Server-wide: messages that mention these role IDs, comma-separated")] string? mentionsRoleId = null,
         [Description("Server-wide: replies to these user IDs, comma-separated")] string? repliedToUserId = null,
         [Description("Server-wide: replies to these message IDs, comma-separated")] string? repliedToMessageId = null,
-        [Description("Server-wide: true for messages that mention @everyone or @here, false for those that do not")] bool? mentionEveryone = null,
+        [Description("Server-wide: true for only messages that mention @everyone or @here; Discord ignores false")] bool? mentionEveryone = null,
         [Description("Server-wide: only messages after this message ID")] string? minId = null,
         [Description("Server-wide: only messages before this message ID")] string? maxId = null,
         [Description("Server-wide: skip this many results (0-9975)")] int? offset = null,
@@ -282,7 +282,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Server-wide: comma-separated image, video, gif, sound, article")] string? embedType = null,
         [Description("Server-wide: messages with a file of these types, comma-separated, e.g. png,pdf")] string? attachmentExtension = null,
         [Description("Server-wide: messages with a file of these names, comma-separated")] string? attachmentFilename = null,
-        [Description("Server-wide: true for pinned messages only, false for unpinned only")] bool? pinned = null,
+        [Description("Server-wide: true for pinned messages only; Discord ignores false")] bool? pinned = null,
         [Description("Server-wide: true to include results from age-restricted channels")] bool? includeNsfw = null,
         CancellationToken cancellationToken = default)
     {
@@ -324,7 +324,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         filters.RequireSearchable();
         var guild = guilds.Resolve(guildId);
         var wanted = ToolArguments.Range(limit ?? 25, 1, 100, nameof(limit));
-        using var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken));
+        using var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken), refusedNote: DiscordErrors.SearchIntentNote);
 
         return page is { Messages.Count: 0, Indexing: true }
             ? MessageListText.StillIndexing

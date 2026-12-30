@@ -1,4 +1,4 @@
-# Permissions, scopes and intents
+because otherwise results look empty or `search_messages` finds nothing. Discord refuses the server-wide `search_messages` altogether (403, code 50001); the error says so |# Permissions, scopes and intents
 
 The bot must **never run as Administrator**. Administrator switches off every permission check, so a bug or a prompt-injected tool call could do anything in the server. This page lists the exact permissions each tool needs, so you can grant only what the tool groups you use require.
 
