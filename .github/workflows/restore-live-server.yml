@@ -9,11 +9,6 @@ name: Restore the live test server
 
 on:
   workflow_call:
-    inputs:
-      ref:
-        description: What to check out. Empty for the commit of the calling run.
-        type: string
-        default: ""
     secrets:
       DISCORD_TEST_BOT_TOKEN:
         required: false
@@ -65,7 +60,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

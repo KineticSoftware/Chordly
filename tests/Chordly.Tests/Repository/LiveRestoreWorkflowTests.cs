@@ -67,15 +67,13 @@ public partial class LiveRestoreWorkflowTests
     public void No_job_has_a_concurrency_group_of_its_own()
         => Assert.All((string[])[.. s_callers, s_called], workflow => Assert.DoesNotMatch(JobGroup(), workflow));
 
-    /// <summary>The restore that follows a run takes nothing from it and checks out the default branch.</summary>
+    /// <summary>
+    /// The restore that follows a run has secrets, so it may not check out what that run was for. With no commit named, GitHub
+    /// gives it the default branch.
+    /// </summary>
     [Fact]
-    public void The_restore_after_a_run_checks_out_the_default_branch()
-    {
-        Assert.Contains("      ref: ${{ github.event.repository.default_branch }}\n", s_callers[1], StringComparison.Ordinal);
-        Assert.DoesNotContain("head_sha", s_callers[1] + s_called, StringComparison.Ordinal);
-        Assert.DoesNotContain("head_branch", s_callers[1] + s_called, StringComparison.Ordinal);
-        Assert.DoesNotContain("pull_request.head", s_called, StringComparison.Ordinal);
-    }
+    public void The_restore_names_no_commit_to_check_out()
+        => Assert.DoesNotMatch(@"(?m)^\s*(ref|inputs):|head_sha|head_branch|head_repository", s_callers[1] + s_called);
 
     /// <summary>The document lists every variable.</summary>
     [Fact]

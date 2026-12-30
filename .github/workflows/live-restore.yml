@@ -1,8 +1,8 @@
 # Puts the Discord test server back after every live test, however it ended (docs/LIVE-TEST-RESTORE.md): a run that is cancelled
 # or times out cannot be relied on to tidy up after itself. It can also be started by hand (Actions, Live restore, Run workflow).
 #
-# It has the test bot's secrets and runs after runs for pull requests, so it takes nothing from the run that set it off and
-# checks out the default branch only.
+# It has the test bot's secrets and runs after runs for pull requests, so it takes nothing from the run that set it off. After a
+# live test GitHub runs it on the default branch, and that is what is checked out; no other commit can be named.
 name: Live restore
 
 on:
@@ -25,8 +25,6 @@ jobs:
     name: Live restore
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped' }}
     uses: ./.github/workflows/restore-live-server.yml
-    with:
-      ref: ${{ github.event.repository.default_branch }}
     # GitHub hides secrets in its logs, but not variables. The variables that name the server or hold free text are therefore
     # passed as secrets, which looks like a mistake and is not: without it their values show in the public log.
     secrets:
