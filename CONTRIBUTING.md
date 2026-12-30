@@ -35,24 +35,7 @@ The tests above use a fake Discord. One opt-in test runs the real server against
 
 The workflow takes the test bot and its server from the repository secrets `DISCORD_TEST_BOT_TOKEN` and `DISCORD_TEST_GUILD_ID`. Its runs take turns, but a run on your own machine does not wait for them, and each run removes what it finds under the test's name. So do not run it against that server while the workflow is running.
 
-Use a server you keep for testing, with a bot you keep for testing, which is in that server and no other. Before it changes anything, the run asks Discord which servers the bot is in, and stops unless it is that server alone: application emoji and the like belong to the bot wherever it is. The bot also needs the Server Members and Message Content intents, Attach Files (the run sends files, which `--print-invite` does not ask for), and to view every channel of the server, private ones included: Discord refuses to list, create or sync templates for a bot that cannot. With `CHORDLY_DISCORD_TOKEN_FILE` set, a `CHORDLY_DISCORD_TOKEN` in your environment is not passed on. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. It changes the server's own settings (name, description, welcome screen, onboarding and the like) one at a time and puts each back, so a run that is killed can leave one changed. What cannot be undone runs in preview mode, where nothing is sent. The run also switches the bot's Server Members and Message Content intents off, one at a time, for a few calls, to check what the tools say without them, and then back on; if a run is killed in between, the workflow switches them back on, and so does the next run. `leave_server` is not called.
-
-Some things only a person can do, so a person does them once and the run only reads them. In a channel named `live-fixtures`:
-
-1. Have a bot post a poll with the question `Chordly fixture poll: which one did a person choose?` and two answers, and vote for the first.
-2. Post `Chordly fixture message, written by a person.` followed by a mention of the test bot and the link `https://example.com/chordly-fixture`, with a text file named `chordly-fixture.txt`.
-3. React to that message with 🎉.
-4. Post `@silent Chordly fixture mention: @everyone`. Only a person who may mention everyone can.
-5. Make an event named `Chordly fixture event`, a few years ahead, and mark yourself as interested.
-
-Nobody else should vote, react or be interested. Without these the steps are skipped, except in the workflow, where they fail.
-
-Two more bots stand in for other people, so that no person is ever acted on:
-
-- The member bot is in the test server, with no role, no permission of its own and no privileged intent. Put its token in `CHORDLY_LIVE_MEMBER_TOKEN` (repository secret `DISCORD_TEST_MEMBER_TOKEN`). The run gives it roles, a nickname, a timeout and a place in a voice channel, and calls tools as this bot without a permission and then with it. It puts all of that back, and never kicks or bans this bot: a person would have to add it again.
-- The ban target is in no server, and must stay so. Put its user ID in `CHORDLY_LIVE_BAN_USER_ID` (repository secret `DISCORD_TEST_BAN_USER_ID`); its token is not needed. The run bans it and lifts the ban. It bans nobody when that ID is a member of the server or is not a bot.
-
-For the status of the member bot, the run also switches the test bot's own Presence intent on for a moment. Without these two variables the steps are skipped, except in the workflow, where they fail.
+It needs a server and bots kept for testing, and a few things a person sets up once: see [Live test fixtures](docs/LIVE-TEST-FIXTURES.md), which also says what a run changes and puts back. With those in place:
 
 ```powershell
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
@@ -60,8 +43,6 @@ $env:CHORDLY_DISCORD_TOKEN_FILE = "<file holding the test bot's token>"
 $env:CHORDLY_LIVE_REPORT = "$PWD\TestResults\live.md"
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveSmokeTests
 ```
-
-Some checks need a server with other settings (over HTTP, for one other Discord server only, asking before a deletion, with the presence or `/botname`), so the run starts more of them, one at a time and reachable from your machine only. The bot shows as online for a moment, and its slash commands and nickname are replaced and then put back. To check the container image too, build it (`dotnet publish src/Chordly -t:PublishContainer`) and set `CHORDLY_LIVE_IMAGE` to `chordly:latest`; without that setting those checks are skipped.
 
 The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. One call reads that way without one: Discord refuses `get_server`'s vanity URL with the same error on a server that has no boosts for one. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. `Expected` is a refusal the test asked for, such as looking up an ID it made up. The test fails on an unexpected error or refusal, on a tool with no line, on a tool parameter that no successful call used (unless `LiveCoverage.Exceptions` names it and says why), and on anything it made that is still there afterwards.
 

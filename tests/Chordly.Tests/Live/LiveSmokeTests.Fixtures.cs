@@ -13,7 +13,7 @@ public partial class LiveSmokeTests
         if (found is null || IdIn(happening) is not { } eventId)
         {
             // They cannot be made by the run, so a developer's own server may lack them. The one the workflow uses may not.
-            const string Why = "the things a person sets up by hand are not on the server; see CONTRIBUTING.md";
+            const string Why = "the things a person sets up by hand are not on the server; see docs/LIVE-TEST-FIXTURES.md";
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
             {
                 run.Fail("get_poll_voters", "find what a person set up", Why);

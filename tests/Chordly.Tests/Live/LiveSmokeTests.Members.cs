@@ -80,7 +80,7 @@ public partial class LiveSmokeTests
             return;
         }
 
-        var why = $"{variable} is not set, or is not what it should be; see CONTRIBUTING.md";
+        var why = $"{variable} is not set, or is not what it should be; see docs/LIVE-TEST-FIXTURES.md";
         if (inActions)
         {
             run.Fail(tool, "find the other two bots", why);
@@ -381,7 +381,7 @@ public partial class LiveSmokeTests
             await GuardedAsync(_run, "edit_member", "find the member bot", async () =>
             {
                 there = await IsMemberAsync(stage.BotRest, _guild, _member);
-                _run.Check("edit_member", "the member bot is in the server", there, "The member bot is not in the test server. A person has to add it; see CONTRIBUTING.md.");
+                _run.Check("edit_member", "the member bot is in the server", there, "The member bot is not in the test server. A person has to add it; see docs/LIVE-TEST-FIXTURES.md.");
             });
             if (!there)
             {

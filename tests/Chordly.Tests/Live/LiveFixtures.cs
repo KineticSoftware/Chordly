@@ -5,7 +5,7 @@ namespace Chordly.Tests.Live;
 
 /// <summary>
 /// What a person did once on the test server, by hand, for the live run to read: a bot cannot vote, react as somebody else or be
-/// interested in an event. CONTRIBUTING.md says how to make them. The run only reads them.
+/// interested in an event. docs/LIVE-TEST-FIXTURES.md says how to make them. The run only reads them.
 /// </summary>
 /// <param name="Channel">ID of the channel they are in.</param>
 /// <param name="Message">ID of the person's message.</param>
