@@ -171,13 +171,13 @@ jobs:
                 echo
                 echo '🎯 Expected: meant to happen, nothing to fix.'
               fi
-              previewed="$(awk -F'|' 'NR > 2 && $4 == " Previewed " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "|" }' "$RUNNER_TEMP/live.md")"
-              if [ -n "$previewed" ]; then
-                printf '\n### 👀 Previewed\n\nThese act on people or on the server itself, so they run in preview mode: Chordly checked the arguments and made any reads it needed, then stopped before the change, so Discord did not check the change itself.\n\n| Tool | Step |\n|---|---|\n%s\n' "$previewed"
-              fi
               skipped="$(awk -F'|' 'NR > 2 && $4 == " Skipped " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $5 "|" }' "$RUNNER_TEMP/live.md")"
               if [ -n "$skipped" ]; then
                 printf '\n### ⏭️ Skipped\n\n| Tool | Why it was not called |\n|---|---|\n%s\n' "$skipped"
+              fi
+              previewed="$(awk -F'|' 'NR > 2 && $4 == " Previewed " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "|" }' "$RUNNER_TEMP/live.md")"
+              if [ -n "$previewed" ]; then
+                printf '\n### 👀 Previewed\n\nThese act on people or on the server itself, so they run in preview mode: Chordly checked the arguments and made any reads it needed, then stopped before the change, so Discord did not check the change itself.\n\n| Tool | Step |\n|---|---|\n%s\n' "$previewed"
               fi
               # A run can fail with no call marked Failed, and the rows above are then not the reason.
               if [ "$RESULT" != success ] && [ -z "$(awk -F'|' '$4 == " Failed "' "$RUNNER_TEMP/live.md")" ]; then

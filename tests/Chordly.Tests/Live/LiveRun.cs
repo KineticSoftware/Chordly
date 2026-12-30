@@ -359,10 +359,29 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Where a line stands in the report: what fails the run first, then what somebody could look at, and what went as it should last.
+    /// </summary>
+    /// <param name="step">The line.</param>
+    /// <returns>Its place; lines with the same one stay in the order of the run.</returns>
+    internal static int Place(LiveStep step) => step.Outcome switch
+    {
+        Outcome.Failed => 0,
+        Outcome.Refused when Fails(step) => 1,
+        Outcome.NoPermission when Fails(step) => 2,
+        Outcome.Refused or Outcome.NoPermission => 3,
+        Outcome.Skipped => 4,
+        Outcome.Previewed => 5,
+        Outcome.Expected => 6,
+        _ => 7,
+    };
+
+    /// <summary>The report as a table, sorted by <see cref="Place"/>. The workflow keeps this order wherever it shows lines of it.</summary>
+    /// <returns>The table.</returns>
     public string Report()
     {
         var report = new StringBuilder("| Tool | Step | Outcome | Note |\n|---|---|---|---|\n");
-        foreach (var step in Steps)
+        foreach (var step in Steps.OrderBy(Place))
         {
             report.Append("| ").Append(step.Tool).Append(" | ").Append(step.Step).Append(" | ").Append(step.Outcome).Append(" | ").Append(step.Note).Append(" |\n");
         }
