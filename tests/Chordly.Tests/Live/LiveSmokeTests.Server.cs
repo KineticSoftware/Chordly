@@ -53,7 +53,7 @@ public partial class LiveSmokeTests
         }
 
         await run.ShowsAsync("get_bans", "one user who is not banned", [$"User {bot} is not banned."], ("userId", bot));
-        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", server), ("excludeEnded", true), ("limit", 5));
+        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", server), ("skuIds", NoSuchId), ("excludeEnded", true), ("limit", 5));
 
         var category = IdIn(await run.CallAsync("save_channel", "category for the server steps", ("name", ServerPrefix), ("type", "category")));
         var text = await ChannelAsync("text");
@@ -462,7 +462,17 @@ public partial class LiveSmokeTests
                 }
             }
 
-            if (Free("mention_spam", 5))
+            if (OfType(5) is { } theirs)
+            {
+                // The server can have one rule of this kind. Its own gets the values it has, so that nothing changes.
+                await run.CallAsync(
+                    "save_automod_rule", "the server's own mention rule, with what it has", ("ruleId", LiveJson.Text(theirs, "id")),
+                    ("mentionLimit", int.Parse(LiveJson.Text(theirs, "trigger_metadata.mention_total_limit")!, CultureInfo.InvariantCulture)),
+                    ("mentionRaidProtection", LiveJson.Text(theirs, "trigger_metadata.mention_raid_protection_enabled") == "true"));
+                var now = await run.AskDiscordAsync("save_automod_rule", "the server's own mention rule", scene.Get($"/guilds/{scene.Guild}/auto-moderation/rules/{ulong.Parse(LiveJson.Text(theirs, "id")!, CultureInfo.InvariantCulture)}"));
+                run.Check("save_automod_rule", "the server's own mention rule is as it was", JsonNode.DeepEquals(now, theirs), "It is not the same as before.");
+            }
+            else if (Free("mention_spam", 5))
             {
                 var mentions = await RuleAsync(
                     "mention_spam", ["| MentionSpam on MessageSend | disabled | actions: ", "BlockMessage", $"SendAlertMessage to {alerts}", "Timeout for 120s", "| mention limit: 7"],
@@ -506,9 +516,12 @@ public partial class LiveSmokeTests
             return id;
         }
 
+        JsonNode? OfType(int type)
+            => (rules as JsonArray)?.FirstOrDefault(rule => LiveJson.Text(rule, "trigger_type") == type.ToString(CultureInfo.InvariantCulture));
+
         bool Free(string kind, int type)
         {
-            if ((rules as JsonArray)?.Any(rule => LiveJson.Text(rule, "trigger_type") == type.ToString(CultureInfo.InvariantCulture)) != true)
+            if (OfType(type) is null)
             {
                 return true;
             }
@@ -767,7 +780,7 @@ public partial class LiveSmokeTests
     {
         var run = scene.Run;
         await run.RefusalAsync(
-            "edit_server", "updates channel", "Discord refuses it to this bot, which has Manage Server but not Administrator and cannot see the channel there is.", ["Discord error 50013"], ("publicUpdatesChannelId", other));
+            "edit_server", "updates channel", "Discord refuses it to a bot that has Manage Server but not Administrator.", ["Discord error 50013"], ("publicUpdatesChannelId", other));
         if (LiveJson.Text(settings.Before.Guild, "rules_channel_id") is not { } rules)
         {
             run.Skip("edit_server", "the server has no rules channel to go back to; choose one to have it checked");
@@ -814,9 +827,52 @@ public partial class LiveSmokeTests
         }
     }
 
+    /// <summary>Gives the server another icon and then the one it had, which has the same hash as before.</summary>
+    private static async Task OtherIconAsync(ServerScene scene, string hash)
+    {
+        const string Tool = "edit_server";
+        var run = scene.Run;
+        var kept = scene.Get($"/guilds/{scene.Guild}");
+        string original;
+        try
+        {
+            using var http = new HttpClient();
+            original = "data:image/png;base64," + Convert.ToBase64String(await http.GetByteArrayAsync($"https://cdn.discordapp.com/icons/{scene.Server}/{hash}.png?size=4096", TestContext.Current.CancellationToken));
+        }
+        catch (HttpRequestException e)
+        {
+            run.Fail(Tool, "the server's own icon", "The icon was not changed, because it could not be downloaded first: " + e.Message);
+            return;
+        }
+
+        // The same picture first: when Discord would not keep it as it was, nothing else is tried.
+        await run.CallAsync(Tool, "the icon it has", ("icon", original));
+        if (!await IsAsync("the icon it has is still the same", now => now == hash))
+        {
+            return;
+        }
+
+        try
+        {
+            await run.CallAsync(Tool, "another icon", ("icon", LiveFiles.Png(128)));
+            await IsAsync("the other icon", now => now is not null && now != hash);
+        }
+        finally
+        {
+            await run.CallAsync(Tool, "the icon it had", ("icon", original));
+            await IsAsync("the icon it had is back", now => now == hash);
+        }
+
+        async Task<bool> IsAsync(string step, Func<string?, bool> right)
+        {
+            var holds = right(LiveJson.Text(await run.AskDiscordAsync(Tool, step, kept), "icon"));
+            run.Check(Tool, step, holds, "The server has another icon than it should.");
+            return holds;
+        }
+    }
+
     /// <summary>
-    /// The server's pictures. The icon is only tried on a server without one, since Discord does not give back the file it was made
-    /// from. The others need what the test server lacks, which Discord leaves out without an error.
+    /// The server's pictures. An icon the server has is put back from Discord's own copy, which it takes as the same picture. The others need what the test server lacks, which Discord leaves out without an error.
     /// </summary>
     private static async Task PictureSettingsAsync(ServerScene scene, LiveServerSettings settings)
     {
@@ -831,7 +887,7 @@ public partial class LiveSmokeTests
         }
         else
         {
-            run.Skip("edit_server", "the server has an icon, which could not be put back exactly; remove it to have icon checked");
+            await OtherIconAsync(scene, LiveJson.Text(settings.Before.Guild, "icon")!);
         }
 
         if (settings.Has("INVITE_SPLASH") || settings.Has("BANNER") || settings.Has("DISCOVERABLE"))
@@ -898,6 +954,18 @@ public partial class LiveSmokeTests
                 channels = new object[] { new { channelId = text, description = "Read this first", emojiName = "👋" }, new { channelId = other, description = "Then this" } },
             }));
         await run.ShowsAsync("get_server", "the edited welcome screen", [$"Welcome screen:\n - Description: {description}", .. channels], ("include", "welcome_screen"));
+        if (IdIn(await run.CallAsync("save_expression", "an emoji for the welcome screen", ("name", "chordly_live_welcome"), ("image", LiveFiles.Png(64)))) is { } emoji)
+        {
+            await run.CallAsync(
+                "edit_server", "welcome screen with an emoji of the server",
+                ("welcomeScreen", new { channels = new object[] { new { channelId = text, description = "Read this first", emojiId = emoji } } }));
+            await run.LeftBehindAsync("edit_server", "the welcome screen's emoji", scene.Get($"/guilds/{scene.Guild}/welcome-screen"), ("welcome_channels.0.emoji_id", emoji), ("description", description));
+            await run.CallAsync(
+                "edit_server", "the channels with plain emoji again",
+                ("welcomeScreen", new { channels = new object[] { new { channelId = text, description = "Read this first", emojiName = "👋" }, new { channelId = other, description = "Then this" } } }));
+            await run.RemoveAsync("delete_expression", "the emoji for the welcome screen", ("id", emoji));
+        }
+
         await run.CallAsync("edit_server", "the welcome screen's text only", ("welcomeScreen", new { description = "Changed by the live test" }));
         await run.ShowsAsync(
             "get_server", "the welcome screen's channels after its text was changed", ["Welcome screen:\n - Description: Changed by the live test", .. channels], ("include", "welcome_screen"));

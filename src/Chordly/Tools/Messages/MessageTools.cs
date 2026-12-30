@@ -341,7 +341,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "pin_message", Title = "Pin or unpin message", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.PinMessages)]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.PinMessages)]
     [Description("Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 250 pins")]
     public async Task<string> PinMessage(
         [Description("Discord channel ID")] string channelId,
@@ -367,7 +367,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "publish_message", Title = "Publish announcement", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.SendMessages, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to publish other people's messages")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.SendMessages, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to publish other people's messages")]
     [Description("Publish (crosspost) a message from an announcement channel to every server that follows it")]
     public async Task<string> PublishMessage(
         [Description("Discord announcement channel ID")] string channelId,

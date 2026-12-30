@@ -92,7 +92,7 @@ public partial class LiveSmokeTests
                 "save_channel", "a voice channel with every setting", ("name", Name + "voice"), ("type", "voice"), ("categoryId", first), ("position", 0),
                 ("bitrate", 32000), ("userLimit", 5), ("rtcRegion", "us-east"), ("videoQualityMode", "full"), ("slowmode", 10));
             var stage = await SaveAsync(
-                "save_channel", "a stage with every setting", ("name", Name + "stage"), ("type", "stage"), ("categoryId", first), ("position", 1), ("bitrate", 40000), ("userLimit", 100));
+                "save_channel", "a stage with every setting", ("name", Name + "stage"), ("type", "stage"), ("categoryId", first), ("position", 1), ("bitrate", 40000), ("userLimit", 99));
             var text = await SaveAsync(
                 "save_channel", "a text channel with every setting", ("name", Name + "text"), ("type", "text"), ("categoryId", first), ("position", 2), ("topic", "Grüße"),
                 ("nsfw", true), ("slowmode", 30), ("defaultAutoArchiveDuration", 60), ("defaultThreadSlowmode", 15), ("reason", Reason));
@@ -106,7 +106,7 @@ public partial class LiveSmokeTests
             var second = await SaveAsync("save_channel", "a second category", ("name", Name + "b"), ("type", "category"));
             var other = await SaveAsync("save_channel", "a channel in the second category", ("name", Name + "other"), ("type", "text"), ("categoryId", second));
             await run.RefusalAsync(
-                "save_channel", "a media channel", "Discord's API description leaves media (16) out of the types a new channel can have.", ["Discord error 50035", "type: "],
+                "save_channel", "a media channel", "Discord's API description leaves media (16) out of the types a new channel can have.", ["Discord error 50024"],
                 ("name", Name + "media"), ("type", "media"), ("categoryId", first));
 
             return looseVoice is not null && looseText is not null && first is not null && voice is not null && stage is not null
@@ -152,7 +152,7 @@ public partial class LiveSmokeTests
                 ["parent_id"] = on.First,
             });
             await run.ExpectAsync("get_channel", "a new voice channel", ["Type: VOICE", "Bitrate: 32000", "User Limit: 5", "Video quality: Full"], ("channelId", on.Voice));
-            await ChannelKeptAsync("a new stage's settings", on.Stage, new() { ["type"] = 13, ["bitrate"] = 40000, ["user_limit"] = 100, ["parent_id"] = on.First });
+            await ChannelKeptAsync("a new stage's settings", on.Stage, new() { ["type"] = 13, ["bitrate"] = 40000, ["user_limit"] = 99, ["parent_id"] = on.First });
             await ChannelKeptAsync("a new forum's settings", on.Forum, new()
             {
                 ["type"] = 15,
@@ -195,6 +195,8 @@ public partial class LiveSmokeTests
             await run.CallAsync(
                 "save_channel", "edit a voice channel", ("channelId", on.Voice), ("bitrate", 64000), ("userLimit", 0), ("rtcRegion", string.Empty), ("videoQualityMode", "auto"));
             await ChannelKeptAsync("the edited voice channel", on.Voice, new() { ["bitrate"] = 64000, ["user_limit"] = 0, ["rtc_region"] = null });
+            await run.CallAsync("save_channel", "a stage for more than a new one can hold", ("channelId", on.Stage), ("userLimit", 10_000));
+            await ChannelKeptAsync("the stage's new limit", on.Stage, new() { ["user_limit"] = 10_000 });
             await run.ExpectAsync("get_channel", "the edited voice channel's video quality", ["Video quality: Auto"], ("channelId", on.Voice));
 
             await run.CallAsync(

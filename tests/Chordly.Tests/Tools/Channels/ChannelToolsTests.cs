@@ -1170,8 +1170,9 @@ public class ChannelToolsTests
     }
 
     [Theory]
-    [InlineData("stage", 10000, null)]
-    [InlineData("stage", 10001, "between 0 and 10000")]
+    [InlineData("stage", 99, null)]
+    [InlineData("stage", 100, "between 0 and 99")]
+    [InlineData("stage", 10000, "only a stage channel that is there already takes up to 10000")]
     [InlineData("voice", 100, "between 0 and 99")]
     public async Task The_highest_user_limit_depends_on_the_kind_of_new_channel(string type, int limit, string? refusal)
     {

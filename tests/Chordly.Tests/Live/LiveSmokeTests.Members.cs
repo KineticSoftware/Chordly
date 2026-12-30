@@ -747,7 +747,10 @@ public partial class LiveSmokeTests
             }
         }
 
-        /// <summary>A rule that blocks a message, reports it and times its author out.</summary>
+        /// <summary>
+        /// A rule that blocks a message, reports it and times its author out. Discord applies its rules to people only and lets a bot's
+        /// message through, so no run can see one act; that needs a person who may not manage the server.
+        /// </summary>
         private async Task AutoModAsync()
         {
             var alerts = await MakeChannelAsync("alerts", 0);
@@ -763,14 +766,8 @@ public partial class LiveSmokeTests
 
             try
             {
-                // A new rule may take a moment to count, so a message that got through is not yet a failure.
-                int? error = null;
-                await SoonAsync(async () => (error = (await PostAsMemberAsync(_text, $"a {Blocked} word")).Error) is not null);
-                _run.Check("save_automod_rule", "the message is blocked", error == 200000, $"Discord should block the message with error 200000, and answered {error?.ToString(CultureInfo.InvariantCulture) ?? "with the message"}.");
-                await _byBot.ShowsSoonAsync("get_members", "somebody a rule timed out", ["Timed out until: 20"], ("userId", _member));
-                var told = await SoonAsync(async () => (await RawRest.GetAsync(stage.BotRest, $"/channels/{alerts}/messages", TestContext.Current.CancellationToken))!
-                    .AsArray().Any(message => (int?)message!["type"] == (int)MessageType.AutoModerationAction));
-                _run.Check("save_automod_rule", "the alert is posted", told, "No alert of the rule came into its channel.");
+                var posted = await PostAsMemberAsync(_text, $"a {Blocked} word");
+                _run.Check("save_automod_rule", "a bot's message is let through", posted.Error is null, $"Discord refused it with error {posted.Error}, so rules act on bots now: check that the message is blocked, reported and its author timed out.");
             }
             finally
             {

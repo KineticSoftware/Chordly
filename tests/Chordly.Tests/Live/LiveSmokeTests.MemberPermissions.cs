@@ -55,7 +55,8 @@ public partial class LiveSmokeTests
             await OnlyAsync(new("read_messages", "the latest, without Read Message History", _text, View, 0), ["Retrieved 0 messages", "lacks Read Message History"], ("channelId", _text));
             await OnlyAsync(new("read_messages", "the latest", _text, View | History, 0), [theirs], ("channelId", _text));
             await NeedsAsync(new("read_messages", "one", _text, View | History, History), [theirs], at);
-            await NeedsAsync(new("pin_message", "somebody else's", _text, View | Permissions.PinMessages, Permissions.PinMessages), ["Message pinned."], at);
+            await NeedsAsync(new("pin_message", "somebody else's", _text, View | History | Permissions.PinMessages, Permissions.PinMessages), ["Message pinned."], at);
+            await WithoutAsync(new("pin_message", "somebody else's", _text, View | History | Permissions.PinMessages, History), at);
             await NeedsAsync(new("delete_message", "somebody else's", _text, View | Permissions.ManageMessages, Permissions.ManageMessages), ["Message deleted successfully."], at);
 
             var own = IdIn(await NeedsAsync(new("send_message", "text", _text, View | Send, Send), ["Message sent successfully"], ("channelId", _text), ("content", "from the member bot")), MessageId());
@@ -71,13 +72,13 @@ public partial class LiveSmokeTests
 
             if (poll is not null)
             {
-                await OnlyAsync(new("end_poll", "its own, with View Channels alone", _text, View, 0), ["Poll ended."], ("channelId", _text), ("messageId", poll));
+                await NeedsAsync(new("end_poll", "its own", _text, View | History, History), ["Poll ended."], ("channelId", _text), ("messageId", poll));
             }
 
             var news = await MakeChannelAsync("news", 5);
             var announced = await PostAsync(stage.BotRest, news, "news from the other bot");
             await NeedsAsync(
-                new("publish_message", "somebody else's", news, View | Send | Permissions.ManageMessages, Permissions.ManageMessages), ["Message published"], ("channelId", news), ("messageId", announced));
+                new("publish_message", "somebody else's", news, View | History | Send | Permissions.ManageMessages, Permissions.ManageMessages), ["Message published"], ("channelId", news), ("messageId", announced));
             await FreeAsync(news, View);
             await NeedsAsync(
                 new("follow_announcement_channel", "Manage Webhooks where the posts go", _text, View | Permissions.ManageWebhooks, Permissions.ManageWebhooks), ["is now followed in channel"],
@@ -100,7 +101,9 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("send_message", "in a thread, without Send Messages", _text, View | Speak, Speak), ["Message sent successfully"], ("channelId", theirs), ("content", "in the thread"));
             await NeedsAsync(new("add_thread_member", "somebody else", _text, View | Speak, Speak), [$"Added user {_bot}"], ("threadId", theirs), ("userId", _bot));
             await NeedsAsync(new("remove_thread_member", "somebody else", _text, View | Manage, Manage), [$"Removed user {_bot}"], ("threadId", theirs), ("userId", _bot));
-            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage, Manage), [Name + "-renamed"], ("channelId", theirs), ("name", Name + "-renamed"));
+            // Discord also wants one of three permissions to read or write there, whichever it is.
+            await WithoutAsync(new("save_channel", "somebody else's thread, and cannot read or write in it", _text, View | Manage | History, History), ("channelId", theirs), ("name", Name + "-renamed"));
+            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage | History, Manage), [Name + "-renamed"], ("channelId", theirs), ("name", Name + "-renamed"));
 
             // Who started a thread may remove others from it only when it is private.
             await OnlyInAsync(_text, View | Speak | Permissions.CreatePublicThreads | Permissions.CreatePrivateThreads);
@@ -122,7 +125,7 @@ public partial class LiveSmokeTests
 
         private async Task ChannelPermissionsAsync()
         {
-            const Permissions Manage = Permissions.ManageChannels, Stage = View | Manage | Permissions.MuteUsers | Permissions.MoveUsers;
+            const Permissions Manage = Permissions.ManageChannels, Stage = View | Permissions.Connect | Manage | Permissions.MuteUsers | Permissions.MoveUsers;
             var own = IdIn(
                 await NeedsAsync(
                     new("create_invite", "one", _text, View | Permissions.CreateInstantInvite, Permissions.CreateInstantInvite), ["discord.gg/"], ("channelId", _text), ("maxAge", 600), ("unique", true)),
@@ -137,7 +140,11 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("edit_invite_targets", "of somebody else's invite", null, Permissions.ManageGuild, Permissions.ManageGuild), ["added 1 and removed 0 users"], ("inviteCode", theirs), ("addUserIds", _bot));
             await HoldAsync(0);
             await NeedsAsync(new("get_invites", "of a channel", _text, View | Manage, Manage), [theirs], ("channelId", _text));
-            await NeedsAsync(new("delete_invite", "somebody else's", _text, View | Manage, Manage), ["Successfully deleted invite"], ("inviteCode", theirs));
+            // One that is for some people only is the server's to manage.
+            await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", theirs));
+            var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, TestContext.Current.CancellationToken))!["code"]!;
+            await HoldAsync(0);
+            await NeedsAsync(new("delete_invite", "somebody else's", _text, View | Manage, Manage), ["Successfully deleted invite"], ("inviteCode", open));
 
             await NeedsAsync(new("save_webhook", "new", _text, View | Permissions.ManageWebhooks, Permissions.ManageWebhooks), [Name + "-hook"], ("channelId", _text), ("name", Name + "-hook"));
             var spare = await MakeChannelAsync("spare", 0);
@@ -148,6 +155,7 @@ public partial class LiveSmokeTests
 
             var hall = await MakeChannelAsync("hall", 13);
             await NeedsAsync(new("set_stage_instance", "go live", hall, Stage, Permissions.MuteUsers), ["Started the stage"], ("channelId", hall), ("topic", "Live test"));
+            await WithoutAsync(new("end_stage_instance", "end it", hall, Stage, Permissions.Connect), ("channelId", hall));
             await NeedsAsync(new("end_stage_instance", "end it", hall, Stage, Permissions.MoveUsers), ["Ended the stage"], ("channelId", hall));
         }
 
@@ -253,7 +261,7 @@ public partial class LiveSmokeTests
         private async Task VoicePermissionsAsync(string first, string second)
         {
             await NeedsAsync(
-                new("save_channel", "voice status, in the channel", second, View | Permissions.SetVoiceChannelStatus, Permissions.SetVoiceChannelStatus), ["Updated voice channel"],
+                new("save_channel", "voice status, in the channel", second, View | Permissions.Connect | Permissions.SetVoiceChannelStatus, Permissions.SetVoiceChannelStatus), ["Updated voice channel"],
                 ("channelId", second), ("voiceStatus", "Live test"));
             await FreeAsync(second, View | Permissions.Connect);
             await NeedsAsync(new("edit_member", "mute, of itself", null, Permissions.MuteUsers, Permissions.MuteUsers), ["server-muted"], ("userId", _member), ("mute", true));

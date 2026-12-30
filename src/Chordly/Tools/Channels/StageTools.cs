@@ -29,7 +29,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "set_stage_instance", Title = "Start or edit a live stage", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.Connect | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
     [Description("Start a live stage in a stage channel, or change the topic or privacy of the one that is running. The stage ends with end_stage_instance")]
     public async Task<string> SetStageInstance(
         [Description("Stage channel ID")] string channelId,
@@ -85,7 +85,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "end_stage_instance", Title = "End a live stage", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.Connect | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
     [Description("End the live stage of a stage channel")]
     public async Task<string> EndStageInstance(
         [Description("Stage channel ID")] string channelId,

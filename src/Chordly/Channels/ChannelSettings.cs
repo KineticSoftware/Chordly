@@ -167,7 +167,7 @@ internal sealed class ChannelSettings
         }
 
         var kind = ChannelTypes.Parse(Type);
-        ChannelFieldRules.RequireUserLimit(UserLimit, kind == ChannelType.StageGuildChannel);
+        ChannelFieldRules.RequireUserLimit(UserLimit, ChannelFieldRules.MaxVoiceUserLimit);
         var parent = ChannelId.Optional(CategoryId, "categoryId");
         if (kind == ChannelType.CategoryChannel && parent is not null)
         {

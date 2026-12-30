@@ -205,7 +205,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_server", Title = "Edit server", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ManageGuild, Optional = Permissions.ManageRoles, When = "Manage Roles is also needed to change the onboarding settings. Discord may refuse publicUpdatesChannelId to a bot with Manage Server only")]
+    [RequiresDiscordPermissions(Permissions.ManageGuild, Optional = Permissions.ManageRoles, When = "Manage Roles is also needed to change the onboarding settings. Discord refuses publicUpdatesChannelId to a bot that has Manage Server but not Administrator")]
     [Description("Change server settings; give only the fields to change. A channel ID field accepts an empty string to clear it. " +
         "verificationLevel: none, low, medium, high or very_high. defaultNotifications: all_messages or only_mentions. contentFilter: disabled, members_without_roles or all_members. " +
         "widget, welcomeScreen, onboarding and incidentActions change those parts of the server. icon, splash, banner, discoverySplash and homeHeader are pictures (base64, a data URI or an https address; empty removes one). " +

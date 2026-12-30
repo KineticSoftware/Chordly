@@ -58,7 +58,7 @@ internal sealed partial class LiveMembersFake
             case (_, "messages"):
                 return OnMessage(by, method, path, isThread, may, body);
             case (_, "polls"):
-                return Json(_messages[path[3]].DeepClone());
+                return may.HasFlag(Permissions.ReadMessageHistory) ? Json(_messages[path[3]].DeepClone()) : Denied(50001);
             case (_, "thread-members"):
                 return OnThreadMember(by, method, path, channel, may);
             case (_, "threads"):
@@ -66,7 +66,7 @@ internal sealed partial class LiveMembersFake
             case ("PUT", "voice-status"):
                 return may.HasFlag(Permissions.SetVoiceChannelStatus) && (_voice == path[1] || may.HasFlag(Permissions.ManageChannels)) ? Done() : Denied();
             case ("PUT", "pins"):
-                return may.HasFlag(Permissions.PinMessages) ? Done() : Denied();
+                return Pin(may);
             case ("GET", "invites"):
                 return may.HasFlag(Permissions.ManageChannels)
                     ? List(_invites.Keys.Where(code => _inviteChannels[code] == path[1]).Select(code => Parse(FakeDiscordHandler.InviteJson(code, Number(path[1])))))
@@ -92,6 +92,12 @@ internal sealed partial class LiveMembersFake
         }
 
         // Without Connect, Discord takes Manage Channels away on a voice or stage channel as well.
+        const Permissions ReadsOrWrites = Permissions.SendMessages | Permissions.SendMessagesInThreads | Permissions.ReadMessageHistory;
+        if (isThread && method == "PATCH" && (may & ReadsOrWrites) == 0)
+        {
+            return Denied(50001);
+        }
+
         var needs = isThread ? Permissions.ManageThreads : (int)channel["type"]! is 2 or 13 ? Permissions.ManageChannels | Permissions.Connect : Permissions.ManageChannels;
         if (!may.HasFlag(needs))
         {
@@ -169,13 +175,13 @@ internal sealed partial class LiveMembersFake
 
         if (!_messages.TryGetValue(path[3], out var found))
         {
-            return path[3] == "pins" && method == "PUT" ? may.HasFlag(Permissions.PinMessages) ? Done() : Denied() : Error(10008);
+            return path[3] == "pins" && method == "PUT" ? Pin(may) : Error(10008);
         }
 
         if (path.Length > 4)
         {
             return path[4] == "crosspost"
-                ? may.HasFlag(Permissions.SendMessages | Permissions.ManageMessages) ? Json(found.DeepClone()) : Denied()
+                ? !may.HasFlag(Permissions.ReadMessageHistory) ? Denied(50001) : may.HasFlag(Permissions.SendMessages | Permissions.ManageMessages) ? Json(found.DeepClone()) : Denied()
                 : OnReaction(by, method, path, may);
         }
 
@@ -201,17 +207,12 @@ internal sealed partial class LiveMembersFake
             return Denied();
         }
 
-        var content = (string?)body["content"] ?? string.Empty;
-        foreach (var rule in _rules.Values.Where(rule => by == Member && (bool)rule["enabled"]! && content.Contains((string)rule["trigger_metadata"]!["keyword_filter"]![0]!, StringComparison.Ordinal)))
-        {
-            Members[by]["communication_disabled_until"] = "2099-01-01T00:00:00+00:00";
-            var alert = rule["actions"]!.AsArray().First(action => (int)action!["type"]! == 2)!["metadata"]!["channel_id"]!.ToString();
-            Keep(alert, content, by, 24);
-            return Error(200000, HttpStatusCode.BadRequest);
-        }
-
-        return Json(Keep(channel, content, by, 0));
+        // The server's rules are not looked at: Discord applies them to people only.
+        return Json(Keep(channel, (string?)body["content"] ?? string.Empty, by, 0));
     }
+
+    private static HttpResponseMessage Pin(Permissions may)
+        => !may.HasFlag(Permissions.ReadMessageHistory) ? Denied(50001) : may.HasFlag(Permissions.PinMessages) ? Done() : Denied();
 
     private JsonObject Keep(string channel, string content, string by, int type)
     {
@@ -341,7 +342,9 @@ internal sealed partial class LiveMembersFake
                 return Json(Parse(FakeDiscordHandler.InviteJson(path[1], Number(_inviteChannels[path[1]]))));
             }
 
-            return In(_inviteChannels[path[1]], by).HasFlag(Permissions.ManageChannels) && _invites.Remove(path[1])
+            // One that is for some people only is not the channel's to manage any more.
+            var isAllowed = OnServer(by).HasFlag(Permissions.ManageGuild) || (users.Count == 0 && In(_inviteChannels[path[1]], by).HasFlag(Permissions.ManageChannels));
+            return isAllowed && _invites.Remove(path[1])
                 ? Json(Parse(FakeDiscordHandler.InviteJson(path[1], Number(_inviteChannels[path[1]]))))
                 : Denied();
         }
@@ -388,6 +391,11 @@ internal sealed partial class LiveMembersFake
         if (method == "GET")
         {
             return _stages.TryGetValue(channel, out var live) ? Json(live.DeepClone()) : Error(10067);
+        }
+
+        if (!In(channel, by).HasFlag(Permissions.Connect))
+        {
+            return Denied(50001);
         }
 
         if (!In(channel, by).HasFlag(Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers))

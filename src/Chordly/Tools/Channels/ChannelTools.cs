@@ -86,7 +86,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="categoryId">Category ID. When editing, an empty string removes the channel from its category</param>
     /// <param name="position">Position in the channel list</param>
     /// <param name="bitrate">Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)</param>
-    /// <param name="userLimit">Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)</param>
+    /// <param name="userLimit">Voice or stage user limit (0 = unlimited; max 99, and 10000 when editing a stage)</param>
     /// <param name="rtcRegion">Voice region id such as 'us-east'. Empty string selects automatic</param>
     /// <param name="defaultSort">Forum default sort: RECENT_ACTIVITY or CREATION_TIME</param>
     /// <param name="defaultLayout">Forum default layout: LIST_VIEW or GALLERY_VIEW</param>
@@ -108,7 +108,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "save_channel", Title = "Create or edit channel", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ManageChannels, Optional = Permissions.ViewChannel | Permissions.ManageThreads | Permissions.SetVoiceChannelStatus | Permissions.Connect, When = "Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels; setting voiceStatus needs Set Voice Channel Status and Connect, and also Manage Channels unless the bot is in the channel")]
+    [RequiresDiscordPermissions(Permissions.ManageChannels, Optional = Permissions.ViewChannel | Permissions.ManageThreads | Permissions.ReadMessageHistory | Permissions.SetVoiceChannelStatus | Permissions.Connect, When = "Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels, and Read Message History or a permission to send messages there; setting voiceStatus needs Set Voice Channel Status and Connect, and also Manage Channels unless the bot is in the channel")]
     [Description("Create a channel (leave channelId out, give name and type) or edit one (give channelId and only the fields to change). Types: text, announcement, voice, stage, forum, media, category. " +
         "Forum settings: defaultReactionEmoji, defaultThreadSlowmode, defaultAutoArchiveDuration, defaultTagSetting, requireTag and availableTags (a tag with an id changes it, one without is added, delete removes). Thread settings: autoArchiveDuration, invitable. Voice: videoQualityMode. " +
         "Editing also moves a channel between categories (categoryId, empty string removes it), renames, sets topic, nsfw, slowmode, bitrate, user limit and region, a voice channel's status line (voiceStatus), a forum's default sort and layout, and archives, locks or pins a thread or forum post and sets its tags. " +
@@ -124,7 +124,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         [Description("Category ID. When editing, an empty string removes the channel from its category")] string? categoryId = null,
         [Description("Position in the channel list")] int? position = null,
         [Description("Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)")] int? bitrate = null,
-        [Description("Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)")] int? userLimit = null,
+        [Description("Voice or stage user limit (0 = unlimited; max 99, and 10000 when editing a stage)")] int? userLimit = null,
         [Description("Voice region id such as 'us-east'. Empty string selects automatic")] string? rtcRegion = null,
         [Description("Forum default sort: RECENT_ACTIVITY or CREATION_TIME")] string? defaultSort = null,
         [Description("Forum default layout: LIST_VIEW or GALLERY_VIEW")] string? defaultLayout = null,

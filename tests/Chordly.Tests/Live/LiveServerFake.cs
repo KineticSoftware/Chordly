@@ -24,6 +24,7 @@ internal sealed partial class LiveServerFake
     private readonly Dictionary<string, JsonObject> _rules = [];
     private readonly Dictionary<string, JsonObject> _webhooks = [];
     private readonly Dictionary<string, JsonObject> _messages = [];
+    private readonly Dictionary<string, JsonObject> _emoji = [];
     private readonly List<JsonObject> _log = [];
     private ulong _lastId = 700000000000000000;
     private int _countReads;
@@ -209,6 +210,14 @@ internal sealed partial class LiveServerFake
                 return Json(Welcome);
             case ("PATCH", ["welcome-screen"]):
                 return EditWelcome(sent);
+            case ("POST", ["emojis"]):
+                var emoji = Parse(FakeDiscordHandler.EmojiJson(ulong.Parse(NextId(), CultureInfo.InvariantCulture), LiveJson.Text(sent, "name")!));
+                _emoji[LiveJson.Text(emoji, "id")!] = emoji;
+                return Json(emoji);
+            case ("GET", ["emojis", var id]) when _emoji.TryGetValue(id, out var known):
+                return Json(known);
+            case ("DELETE", ["emojis", _]):
+                return _emoji.Remove(parts[1]) ? new(HttpStatusCode.NoContent) : Error(10014, HttpStatusCode.NotFound);
             case ("GET", ["onboarding"]):
                 return Json(Onboarding);
             case ("PUT", ["onboarding"]):

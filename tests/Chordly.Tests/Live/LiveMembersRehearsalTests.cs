@@ -55,7 +55,7 @@ public class LiveMembersRehearsalTests
         Assert.All(run.Steps.Where(LiveRun.Fails), step => Assert.Equal("Missing Permissions (Discord error 50013)", step.Note));
         Assert.Contains(run.Steps, LiveRun.Fails);
         Assert.Equal(["a channel, without Manage Channels: every member of the test server has that permission"], run.Steps.Where(step => step.Outcome == Outcome.Skipped).Select(step => step.Note));
-        Assert.Contains(run.Steps, step => step.Tool == "save_automod_rule" && step.Step == "the alert is posted" && step.Outcome == Outcome.Passed);
+        Assert.Contains(run.Steps, step => step.Tool == "save_automod_rule" && step.Step == "a bot's message is let through" && step.Outcome == Outcome.Passed);
         Assert.Equal(0, fake.Left);
         AssertPutBack(fake);
     }

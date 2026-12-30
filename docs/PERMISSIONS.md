@@ -29,7 +29,7 @@ Required = needed for the group's tools to work. With optional = also the permis
 
 | Group | Tools | Required | Required integer | Also optional | Integer with optional |
 |---|---|---|---|---|---|
-| Channels | 14 | Manage Channels, View Channels, Mute Members, Move Members, Manage Roles, Manage Webhooks | `826278928` | Send Messages, Read Message History, Connect, Manage Threads, Create Public Threads, Create Private Threads, Send Messages in Threads, Set Voice Channel Status | `281870941096976` |
+| Channels | 14 | Manage Channels, View Channels, Connect, Mute Members, Move Members, Manage Roles, Manage Webhooks | `827327504` | Send Messages, Read Message History, Manage Threads, Create Public Threads, Create Private Threads, Send Messages in Threads, Set Voice Channel Status | `281870941096976` |
 | Emojis | 3 | Manage Expressions, Create Expressions | `8797166764032` | - | `8797166764032` |
 | Events | 5 | Create Events | `17592186044416` | Manage Channels, View Channels, Connect, Mute Members, Move Members, Manage Events | `17600798000144` |
 | Identity | 3 | Change Nickname | `67108864` | - | `67108864` |
@@ -46,7 +46,7 @@ Required = needed for the group's tools to work. With optional = also the permis
 | Set | Permissions | Integer |
 |---|---|---|
 | Read-only (read tools only) | View Channels, Read Message History | `66560` |
-| All 70 tools, required only | Create Invite, Kick Members, Ban Members, Manage Channels, Manage Server, Add Reactions, View Audit Log, View Channels, Send Messages, Read Message History, Mute Members, Move Members, Change Nickname, Manage Roles, Manage Webhooks, Manage Expressions, Create Expressions, Create Events, Pin Messages | `2278190059949303` |
+| All 70 tools, required only | Create Invite, Kick Members, Ban Members, Manage Channels, Manage Server, Add Reactions, View Audit Log, View Channels, Send Messages, Read Message History, Connect, Mute Members, Move Members, Change Nickname, Manage Roles, Manage Webhooks, Manage Expressions, Create Expressions, Create Events, Pin Messages | `2278190060997879` |
 | All 70 tools, with optional | Create Invite, Kick Members, Ban Members, Manage Channels, Manage Server, Add Reactions, View Audit Log, View Channels, Send Messages, Manage Messages, Embed Links, Read Message History, Use External Emojis, Connect, Mute Members, Deafen Members, Move Members, Change Nickname, Manage Nicknames, Manage Roles, Manage Webhooks, Manage Expressions, Manage Events, Manage Threads, Create Public Threads, Create Private Threads, Send Messages in Threads, Moderate Members, Create Expressions, Create Events, Set Voice Channel Status, Create Polls, Pin Messages | `3124118372576503` |
 | Administrator (do not use) | Administrator | `8` |
 
@@ -61,7 +61,7 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `add_thread_member` | View Channels | Send Messages in Threads | implemented | Adding another member needs the bot to be able to send messages in the thread |
 | `create_thread` | View Channels | Send Messages, Create Public Threads, Create Private Threads | implemented | Create Public Threads for a thread in a text or announcement channel, Create Private Threads for a private one, Send Messages for a forum post (Create Public Threads is not needed there) |
 | `delete_channel` | Manage Channels, View Channels | Manage Threads | implemented | Deleting a thread or forum post needs Manage Threads instead of Manage Channels |
-| `end_stage_instance` | Manage Channels, View Channels, Mute Members, Move Members | - | implemented |  |
+| `end_stage_instance` | Manage Channels, View Channels, Connect, Mute Members, Move Members | - | implemented |  |
 | `follow_announcement_channel` | View Channels, Manage Webhooks | - | implemented | Manage Webhooks is needed in the channel that receives the posts |
 | `get_channel` | View Channels | - | implemented |  |
 | `list_channels` | - | - | implemented |  |
@@ -69,9 +69,9 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `remove_channel_permissions` | View Channels, Manage Roles | - | implemented |  |
 | `remove_thread_member` | View Channels | Manage Threads | implemented | Removing another member needs Manage Threads, or having started the thread if it is private |
 | `reorder_channels` | Manage Channels | - | implemented |  |
-| `save_channel` | Manage Channels | View Channels, Connect, Manage Threads, Set Voice Channel Status | implemented | Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels; setting voiceStatus needs Set Voice Channel Status and Connect, and also Manage Channels unless the bot is in the channel |
+| `save_channel` | Manage Channels | View Channels, Read Message History, Connect, Manage Threads, Set Voice Channel Status | implemented | Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels, and Read Message History or a permission to send messages there; setting voiceStatus needs Set Voice Channel Status and Connect, and also Manage Channels unless the bot is in the channel |
 | `set_channel_permissions` | View Channels, Manage Roles | - | implemented | The bot can only allow or deny permissions it holds itself |
-| `set_stage_instance` | Manage Channels, View Channels, Mute Members, Move Members | - | implemented |  |
+| `set_stage_instance` | Manage Channels, View Channels, Connect, Mute Members, Move Members | - | implemented |  |
 | `delete_expression` | Manage Expressions | - | implemented | Application emojis need no permission |
 | `get_expressions` | - | - | implemented | No permission; every member can see the server's emojis and stickers |
 | `save_expression` | Create Expressions | Manage Expressions | implemented | Manage Expressions is needed to edit expressions made by someone else; application emojis need no permission |
@@ -97,11 +97,11 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `add_reaction` | Add Reactions, View Channels, Read Message History | Use External Emojis | implemented | Add Reactions is needed only for an emoji that is not on the message yet; Use External Emojis for a custom emoji from another server |
 | `delete_message` | View Channels | Manage Messages | implemented | Manage Messages is needed to delete messages written by other people and for bulk delete. A webhook message is deleted with the webhook's own token and needs no permission |
 | `edit_message` | View Channels | Manage Messages | implemented | Discord only lets the bot edit messages it sent itself; on others it can only hide or show link previews, with Manage Messages. A webhook message is edited with the webhook's own token and needs no permission |
-| `end_poll` | View Channels | - | implemented | Discord only lets the bot end polls it posted itself |
+| `end_poll` | View Channels, Read Message History | - | implemented | Discord only lets the bot end polls it posted itself |
 | `get_poll_voters` | View Channels, Read Message History | - | implemented |  |
 | `get_reactions` | View Channels, Read Message History | - | implemented |  |
-| `pin_message` | View Channels, Pin Messages | - | implemented |  |
-| `publish_message` | View Channels, Send Messages | Manage Messages | implemented | Manage Messages is needed to publish other people's messages |
+| `pin_message` | View Channels, Read Message History, Pin Messages | - | implemented |  |
+| `publish_message` | View Channels, Send Messages, Read Message History | Manage Messages | implemented | Manage Messages is needed to publish other people's messages |
 | `read_messages` | View Channels, Read Message History | - | implemented | A direct message needs no permission |
 | `remove_reaction` | View Channels, Read Message History | Manage Messages | implemented | Manage Messages is needed to remove other people's reactions (scopes user, emoji and all) |
 | `search_messages` | View Channels, Read Message History | - | implemented |  |
@@ -115,7 +115,7 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `save_role` | Manage Roles | - | implemented | The bot's top role must be above the role it manages |
 | `delete_automod_rule` | Manage Server | - | implemented |  |
 | `delete_template` | Manage Server | - | implemented |  |
-| `edit_server` | Manage Server | Manage Roles | implemented | Manage Roles is also needed to change the onboarding settings. Discord may refuse publicUpdatesChannelId to a bot with Manage Server only |
+| `edit_server` | Manage Server | Manage Roles | implemented | Manage Roles is also needed to change the onboarding settings. Discord refuses publicUpdatesChannelId to a bot that has Manage Server but not Administrator |
 | `get_audit_log` | View Audit Log | - | implemented |  |
 | `get_automod_rules` | Manage Server | - | implemented |  |
 | `get_server` | - | Kick Members, Manage Server, Manage Roles | implemented | Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server, and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown |
