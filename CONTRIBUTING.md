@@ -53,6 +53,8 @@ $env:CHORDLY_LIVE_REPORT = "$PWD\TestResults\live.md"
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveSmokeTests
 ```
 
+Some checks need a server with other settings (over HTTP, for one other Discord server only, asking before a deletion, with the presence or `/botname`), so the run starts more of them, one at a time and reachable from your machine only. The bot shows as online for a moment, and its slash commands and nickname are replaced and then put back. To check the container image too, build it (`dotnet publish src/Chordly -t:PublishContainer`) and set `CHORDLY_LIVE_IMAGE` to `chordly:latest`; without that setting those checks are skipped.
+
 The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. One call reads that way without one: Discord refuses `get_server`'s vanity URL with the same error on a server that has no boosts for one. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. `Expected` is a refusal the test asked for, such as looking up an ID it made up. The test fails on an unexpected error, on a tool with no line, and on anything it made that is still there afterwards.
 
 ## Coverage

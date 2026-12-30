@@ -363,23 +363,25 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
-    private static async Task<McpClient> ConnectAsync(string name, Dictionary<string, string?> environment)
+    internal static async Task<McpClient> ConnectAsync(
+        string name, Dictionary<string, string?> environment, Action<string>? written = null, McpClientOptions? options = null, params string[] arguments)
     {
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = name,
             Command = "dotnet",
-            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
+            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location, .. arguments],
             EnvironmentVariables = environment,
             StandardErrorLines = line =>
             {
+                written?.Invoke(line);
                 if (line.Contains(" FAILED ", StringComparison.Ordinal))
                 {
                     s_failures.Enqueue(line);
                 }
             },
         });
-        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+        return await McpClient.CreateAsync(transport, options, cancellationToken: TestContext.Current.CancellationToken);
     }
     /// <summary>What a server process is started with, over what it takes from the developer's environment.</summary>
     /// <param name="guildId">The only server it may act in.</param>

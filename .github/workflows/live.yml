@@ -52,6 +52,9 @@ jobs:
           fi
       - name: Build
         run: dotnet build tests/Chordly.Tests --configuration Release
+      # For the part of the test that runs the container. It goes to the Docker of this machine only; nothing is pushed.
+      - name: Build the container image
+        run: dotnet publish src/Chordly --configuration Release -t:PublishContainer
       # A skipped test counts as not run, so asking for at least one makes a skip fail.
       # The calls that did not pass are printed last, so whoever reads the log of a failed run (a person, or an agent asked to
       # fix it) finds them there. The runner reads "##[" anywhere in a line as a command, and a failed test prints what Discord
@@ -63,6 +66,7 @@ jobs:
           CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
+          CHORDLY_LIVE_IMAGE: chordly:latest
         run: |
           status=0
           dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
