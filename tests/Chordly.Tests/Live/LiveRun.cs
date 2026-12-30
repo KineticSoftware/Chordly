@@ -52,8 +52,24 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public static async Task<LiveRun> StartAsync(string guildId)
     {
         var dataDirectory = Path.Combine(Path.GetTempPath(), "chordly-live-" + Guid.NewGuid().ToString("N"));
-        var live = await ConnectAsync(guildId, dataDirectory, preview: false);
-        return new LiveRun(live, await ConnectAsync(guildId, dataDirectory, preview: true), dataDirectory);
+        var live = await ConnectAsync("chordly-live", EnvironmentFor(guildId, dataDirectory, preview: false, TokenFile));
+        var preview = await ConnectAsync("chordly-preview", EnvironmentFor(guildId, dataDirectory, preview: true, TokenFile));
+        return new LiveRun(live, preview, dataDirectory) { _guildId = guildId };
+    }
+
+    private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
+
+    private string _guildId = string.Empty;
+
+    /// <summary>
+    /// The bot's answer about the servers it is in, from a process of its own with no server allow-list, which would leave the other
+    /// servers out. It is read-only, so nothing can be changed outside the test server with it.
+    /// </summary>
+    /// <returns>The text of get_bot_identity with the servers included.</returns>
+    public async Task<string> EveryServerAsync()
+    {
+        await using var client = await ConnectAsync("chordly-servers", EnvironmentForServerList(_guildId, _dataDirectory, TokenFile));
+        return (await RawAsync(client, "get_bot_identity", [("include", "servers")])).Text;
     }
 
     public async Task<IReadOnlyList<string>> ToolNamesAsync()
@@ -192,14 +208,14 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
-    private static async Task<McpClient> ConnectAsync(string guildId, string dataDirectory, bool preview)
+    private static async Task<McpClient> ConnectAsync(string name, Dictionary<string, string?> environment)
     {
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
-            Name = preview ? "chordly-preview" : "chordly-live",
+            Name = name,
             Command = "dotnet",
             Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
-            EnvironmentVariables = EnvironmentFor(guildId, dataDirectory, preview, Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE")),
+            EnvironmentVariables = environment,
             StandardErrorLines = line =>
             {
                 if (line.Contains(" FAILED ", StringComparison.Ordinal))
@@ -210,7 +226,6 @@ internal sealed partial class LiveRun : IAsyncDisposable
         });
         return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
     }
-
     /// <summary>What a server process is started with, over what it takes from the developer's environment.</summary>
     /// <param name="guildId">The only server it may act in.</param>
     /// <param name="dataDirectory">Where it keeps its own data.</param>
@@ -243,6 +258,20 @@ internal sealed partial class LiveRun : IAsyncDisposable
             environment["CHORDLY_DISCORD_TOKEN"] = null;
         }
 
+        return environment;
+    }
+
+    /// <summary>What the process that lists the bot's servers is started with: as the others, without the allow-list and read-only.</summary>
+    /// <param name="guildId">The test server.</param>
+    /// <param name="dataDirectory">Where it keeps its own data.</param>
+    /// <param name="tokenFile">The developer's CHORDLY_DISCORD_TOKEN_FILE, if set.</param>
+    /// <returns>The variables; one with no value is taken away from the process.</returns>
+    internal static Dictionary<string, string?> EnvironmentForServerList(string guildId, string dataDirectory, string? tokenFile)
+    {
+        var environment = EnvironmentFor(guildId, dataDirectory, preview: false, tokenFile);
+        environment["CHORDLY_ALLOWED_GUILD_IDS"] = null;
+        environment["Discord__AllowedGuildIds"] = null; // the same setting in the host's own form
+        environment["CHORDLY_READONLY"] = "true";
         return environment;
     }
 
