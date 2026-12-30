@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Chordly.Access;
 using Chordly.Common;
 using NetCord;
@@ -21,8 +22,8 @@ internal static class OverwriteText
     /// <summary>One block per overwrite, naming roles through <paramref name="roles"/> (which may be empty for member-only overwrites).</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="overwrites">The overwrites to describe.</param>
-    /// <param name="roles">The server's roles, for naming role overwrites.</param>
-    public static void Append(StringBuilder sb, IEnumerable<PermissionOverwrite> overwrites, IReadOnlyList<Role> roles)
+    /// <param name="roles">Discord's list of the server's roles, for naming role overwrites.</param>
+    public static void Append(StringBuilder sb, IEnumerable<PermissionOverwrite> overwrites, JsonElement roles)
     {
         var first = true;
         foreach (var o in overwrites)
@@ -36,7 +37,8 @@ internal static class OverwriteText
             sb.Append("- ");
             if (o.Type == PermissionOverwriteType.Role)
             {
-                sb.Append("Role ").Append(NameOf(o.Id, roles) ?? "(unknown)");
+                sb.Append("Role ");
+                AppendName(sb, o.Id, roles);
             }
             else
             {
@@ -65,20 +67,24 @@ internal static class OverwriteText
         sb.Append(" (").Append((ulong)permissions).Append(')');
     }
 
-    /// <summary>The name of a role. A plain search: a table of every role costs more than it saves for the few overwrites a channel has.</summary>
+    /// <summary>Adds the name of a role. A plain search: a table of every role costs more than it saves for the few overwrites a channel has.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
     /// <param name="id">ID of the role.</param>
-    /// <param name="roles">The server's roles.</param>
-    /// <returns>The name, or null when the server has no such role.</returns>
-    private static string? NameOf(ulong id, IReadOnlyList<Role> roles)
+    /// <param name="roles">The server's roles. No list at all, when no overwrite needed one.</param>
+    private static void AppendName(StringBuilder sb, ulong id, JsonElement roles)
     {
-        for (var i = 0; i < roles.Count; i++)
+        if (roles.ValueKind == JsonValueKind.Array)
         {
-            if (roles[i].Id == id)
+            foreach (var role in roles.EnumerateArray())
             {
-                return roles[i].Name;
+                if (role.GetProperty("id"u8).GetId() == id)
+                {
+                    role.GetProperty("name"u8).AppendTextTo(sb);
+                    return;
+                }
             }
         }
 
-        return null;
+        sb.Append("(unknown)");
     }
 }

@@ -81,18 +81,12 @@ internal static class MemberLookup
     /// <returns>The members, or a line saying that there are none.</returns>
     public static async Task<string> PageAsync(RestClient rest, GuildId guild, int limit, UserId? after, CancellationToken cancellationToken)
     {
-        var page = await Members(rest, guild, after, Math.Min(limit, MaxMembers)).Take(limit).ToListAsync(cancellationToken);
-        return page.Count == 0 ? "No members found." : MemberText.List("members", page);
+        // One page is all that is asked for: the limit is never more than Discord gives at once.
+        var count = Math.Min(limit, MaxMembers);
+        using var page = await RawRest.GetGuildListAsync(
+            rest, $"/guilds/{guild}/members", guild, cancellationToken, after is { } id ? $"?limit={count}&after={id}" : $"?limit={count}");
+        return page.Root.GetArrayLength() == 0 ? "No members found." : MemberText.List("members", page.Root);
     }
-
-    /// <summary>The member list in order of ID, fetched page by page as it is read.</summary>
-    /// <param name="rest">The Discord REST client.</param>
-    /// <param name="guild">ID of the server.</param>
-    /// <param name="after">Only members with an ID after this one, or null.</param>
-    /// <param name="batch">How many to ask Discord for at a time.</param>
-    /// <returns>The members.</returns>
-    internal static IAsyncEnumerable<GuildUser> Members(RestClient rest, GuildId guild, UserId? after, int batch)
-        => rest.GetGuildUsersAsync(guild.Value, new PaginationProperties<ulong> { From = after?.Value, Direction = after is null ? null : PaginationDirection.After, BatchSize = batch });
 
     /// <summary>A member's voice state.</summary>
     /// <param name="rest">The Discord REST client.</param>

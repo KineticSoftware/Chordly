@@ -1,29 +1,49 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Chordly.Common;
 using NetCord;
 using NetCord.Rest;
+using NetCord.Rest.RateLimits;
 
 namespace Chordly.Server;
 
 /// <summary>The text of <c>get_server</c> (the overview and each extra section) and of <c>prune_members</c>.</summary>
 internal static class ServerDescriptions
 {
+    /// <summary>Reads the server, its channel counts and its owner, and adds the first part of <c>get_server</c>.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="id">ID of the server.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The builder.</returns>
+    public static async Task<StringBuilder> ReadOverviewAsync(StringBuilder sb, RestClient rest, GuildId id, CancellationToken cancellationToken)
+    {
+        // The same request NetCord makes, query and rate-limit resource included.
+        using var guild = await RawRest.GetPooledAsync(rest, $"/guilds/{id}", cancellationToken, "?with_counts=True", new TopLevelResourceInfo(id.Value))
+            ?? throw new JsonException("Discord sent an empty answer instead of the server.");
+        var channels = await ChannelCounts.GetAsync(rest, id, cancellationToken);
+        var owner = await rest.GetUserAsync(guild.Root.GetProperty("owner_id"u8).GetId(), cancellationToken: cancellationToken);
+        AppendOverview(sb, guild.Root, channels, owner);
+        return sb;
+    }
+
     /// <summary>The first part of <c>get_server</c>: name, owner, member and channel counts, boosts and settings.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="guild">The server, fetched with its counts.</param>
+    /// <param name="guild">The server as Discord sent it, asked for with its counts. NetCord's object also holds every role, emoji and sticker.</param>
     /// <param name="channels">How many channels the server has.</param>
     /// <param name="owner">The server's owner.</param>
-    public static void AppendOverview(StringBuilder sb, RestGuild guild, ChannelCounts channels, User owner)
+    public static void AppendOverview(StringBuilder sb, JsonElement guild, ChannelCounts channels, User owner)
     {
+        var id = guild.GetProperty("id"u8).GetId();
         sb.Append(CultureInfo.InvariantCulture,
             $"""
-            Server Name: {guild.Name}
-            Server ID: {guild.Id}
+            Server Name: {guild.GetProperty("name"u8).GetString()}
+            Server ID: {id}
             Owner: {owner.Username}
-            Created On: {guild.CreatedAt:yyyy-MM-dd}
-            Members: {guild.ApproximateUserCount}
+            Created On: {NetCord.Snowflake.Timestamp(id):yyyy-MM-dd}
+            Members: {Number(guild.Field("approximate_member_count"u8))}
             Channels:
              - Text: {channels.Text}
              - Announcement: {channels.Announcement}
@@ -33,19 +53,24 @@ internal static class ServerDescriptions
              - Stage: {channels.Stage}
              - Categories: {channels.Categories}
             Boosts:
-             - Count: {guild.PremiumSubscriptionCount}
-             - Tier: {guild.PremiumTier}
+             - Count: {Number(guild.Field("premium_subscription_count"u8))}
+             - Tier: {guild.GetProperty("premium_tier"u8).GetInt32()}
             Settings:
-             - Verification level: {guild.VerificationLevel}
-             - Default notifications: {guild.DefaultMessageNotificationLevel}
-             - Content filter: {guild.ContentFilter}
-             - Locale: {guild.PreferredLocale}
+             - Verification level: {(VerificationLevel)guild.GetProperty("verification_level"u8).GetInt32()}
+             - Default notifications: {(DefaultMessageNotificationLevel)guild.GetProperty("default_message_notifications"u8).GetInt32()}
+             - Content filter: {(ContentFilter)guild.GetProperty("explicit_content_filter"u8).GetInt32()}
+             - Locale: {guild.GetProperty("preferred_locale"u8).GetString()}
             """);
-        if (!string.IsNullOrEmpty(guild.Description))
+        if (guild.Field("description"u8).TextOrNull() is { Length: > 0 } description)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"\nDescription: {guild.Description}");
+            sb.Append(CultureInfo.InvariantCulture, $"\nDescription: {description}");
         }
     }
+
+    /// <summary>A count Discord may leave out, or send as <c>null</c>.</summary>
+    /// <param name="count">The field.</param>
+    /// <returns>The count, or null, which is written as nothing.</returns>
+    private static int? Number(JsonElement count) => count.HasValue() ? count.GetInt32() : null;
 
     /// <summary>The server preview section: approximate counts, emojis, stickers and features.</summary>
     /// <param name="preview">The server's preview.</param>

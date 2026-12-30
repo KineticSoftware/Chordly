@@ -1,5 +1,6 @@
 using Chordly.Benchmarks.Harness;
 using Chordly.Channels;
+using Chordly.Common;
 using Chordly.Tests.Support;
 using NetCord;
 
@@ -14,7 +15,8 @@ public class ChannelDetailsAllocationTests
         using var rest = CannedDiscord.CreateClient();
         var cancellation = TestContext.Current.CancellationToken;
         var channel = (IGuildChannel)await rest.GetChannelAsync(Fixtures.ChannelId, cancellationToken: cancellation);
-        var roles = await rest.GetGuildRolesAsync(Fixtures.GuildId, cancellationToken: cancellation);
+        using var list = await RawRest.GetGuildListAsync(rest, $"/guilds/{Fixtures.GuildId}/roles", new(Fixtures.GuildId), cancellation);
+        var roles = list.Root;
         Assert.Equal(ChannelFixtures.MaxOverwrites, channel.PermissionOverwrites.Count);
         var text = ChannelDetails.Text(channel, roles, stage: null, members: null);
 
