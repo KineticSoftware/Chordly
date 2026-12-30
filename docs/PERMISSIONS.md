@@ -118,8 +118,8 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `edit_server` | Manage Server | Manage Roles | implemented | Manage Roles is also needed to change the onboarding settings |
 | `get_audit_log` | View Audit Log | - | implemented |  |
 | `get_automod_rules` | Manage Server | - | implemented |  |
-| `get_server` | - | Kick Members, Manage Server, Manage Roles | implemented | Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, prune_estimate needs Kick Members, welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown |
-| `prune_members` | Kick Members | Manage Server | implemented |  |
+| `get_server` | - | Kick Members, Manage Server, Manage Roles | implemented | Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown |
+| `prune_members` | Kick Members, Manage Server | - | implemented | A server with the PRUNE_REQUIRES_ADMIN feature asks for Administrator instead |
 | `remove_integration` | Manage Server | - | implemented |  |
 | `review_join_request` | Manage Server | - | implemented | Not verified live: Discord does not say which permission it checks |
 | `save_automod_rule` | Manage Server | Moderate Members | implemented | Moderate Members is needed for a rule that times members out (timeoutSeconds) |

@@ -785,4 +785,20 @@ public class ServerToolsTests
         Assert.DoesNotContain("invite splash:", text.Split("Discord did not apply")[1], StringComparison.Ordinal);
         Assert.DoesNotContain("Discord did not apply", removed.Text, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_prune_names_both_permissions_it_needs(bool dryRun)
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/prune", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden)
+            .On(HttpMethod.Post, $"/guilds/{GuildId}/prune", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "prune_members", ("dryRun", dryRun));
+
+        Assert.True(isError);
+        Assert.Contains("This tool needs: Kick Members, Manage Server.", text, StringComparison.Ordinal);
+    }
 }
