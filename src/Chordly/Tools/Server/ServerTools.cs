@@ -27,13 +27,13 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
     /// <param name="include">Extra sections, comma-separated: preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate</param>
     /// <param name="pruneDays">For prune_estimate: days of inactivity to count (1-30, default 7)</param>
     /// <param name="pruneRoleIds">For prune_estimate: comma-separated role IDs; members with only these roles are counted as well</param>
-    /// <param name="joinRequestStatus">For join_requests: SUBMITTED (waiting for review, the default), STARTED, APPROVED or REJECTED</param>
+    /// <param name="joinRequestStatus">For join_requests: SUBMITTED (waiting for review, the default), APPROVED or REJECTED</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_server", Title = "Get server", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ManageRoles | Permissions.KickUsers,
         When = "Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, " +
-        "prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown")]
+        "prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server, and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown")]
     [Description("Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. " +
         "Add extras with include (comma-separated): preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate. " +
         "Channels, roles and emojis have their own tools (list_channels, list_roles, get_expressions)")]
@@ -42,7 +42,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
         [Description("Extra sections, comma-separated: preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate")] string? include = null,
         [Description("For prune_estimate: days of inactivity to count (1-30, default 7)")] int pruneDays = 7,
         [Description("For prune_estimate: comma-separated role IDs; members with only these roles are counted as well")] string? pruneRoleIds = null,
-        [Description("For join_requests: SUBMITTED (waiting for review, the default), STARTED, APPROVED or REJECTED")] string? joinRequestStatus = null,
+        [Description("For join_requests: SUBMITTED (waiting for review, the default), APPROVED or REJECTED")] string? joinRequestStatus = null,
         CancellationToken cancellationToken = default)
     {
         var id = guilds.Resolve(guildId);
@@ -186,7 +186,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
     /// <param name="afkChannelId">Voice channel ID members are moved to when idle (empty string clears)</param>
     /// <param name="afkTimeoutSeconds">Seconds before an idle member is moved: 60, 300, 900, 1800 or 3600</param>
     /// <param name="systemChannelId">Channel for welcome and boost messages (empty string clears)</param>
-    /// <param name="rulesChannelId">Channel with the server rules, for Community servers (empty string clears)</param>
+    /// <param name="rulesChannelId">Channel with the server rules, for Community servers; the bot must be able to send messages in it (empty string clears)</param>
     /// <param name="publicUpdatesChannelId">Channel for updates from Discord, for Community servers (empty string clears)</param>
     /// <param name="safetyAlertsChannelId">Channel for safety alerts from Discord (empty string clears)</param>
     /// <param name="preferredLocale">Preferred locale, e.g. en-US</param>
@@ -205,7 +205,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_server", Title = "Edit server", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ManageGuild, Optional = Permissions.ManageRoles, When = "Manage Roles is also needed to change the onboarding settings")]
+    [RequiresDiscordPermissions(Permissions.ManageGuild, Optional = Permissions.ManageRoles, When = "Manage Roles is also needed to change the onboarding settings. Discord refuses publicUpdatesChannelId to a bot that has Manage Server but not Administrator")]
     [Description("Change server settings; give only the fields to change. A channel ID field accepts an empty string to clear it. " +
         "verificationLevel: none, low, medium, high or very_high. defaultNotifications: all_messages or only_mentions. contentFilter: disabled, members_without_roles or all_members. " +
         "widget, welcomeScreen, onboarding and incidentActions change those parts of the server. icon, splash, banner, discoverySplash and homeHeader are pictures (base64, a data URI or an https address; empty removes one). " +
@@ -220,7 +220,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
         [Description("Voice channel ID members are moved to when idle (empty string clears)")] string? afkChannelId = null,
         [Description("Seconds before an idle member is moved: 60, 300, 900, 1800 or 3600")] int? afkTimeoutSeconds = null,
         [Description("Channel for welcome and boost messages (empty string clears)")] string? systemChannelId = null,
-        [Description("Channel with the server rules, for Community servers (empty string clears)")] string? rulesChannelId = null,
+        [Description("Channel with the server rules, for Community servers; the bot must be able to send messages in it (empty string clears)")] string? rulesChannelId = null,
         [Description("Channel for updates from Discord, for Community servers (empty string clears)")] string? publicUpdatesChannelId = null,
         [Description("Channel for safety alerts from Discord (empty string clears)")] string? safetyAlertsChannelId = null,
         [Description("Preferred locale, e.g. en-US")] string? preferredLocale = null,
@@ -248,10 +248,10 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
         edit.SetSystemChannelMessages(systemChannelFlags);
 
         // Check the nested parts before anything is sent, so a bad value never leaves the server half changed.
-        var welcome = welcomeScreen?.ToOptions();
+        var welcome = welcomeScreen?.ToBody();
         var onboard = onboarding?.ToOptions();
         var incident = incidentActions?.ToBody();
-        var widgetSettings = widget?.ToOptions();
+        var widgetSettings = widget?.ToBody();
 
         if (edit.Changes.Count == 0 && widgetSettings is null && welcome is null && onboard is null && incident is null)
         {
@@ -275,14 +275,14 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
             if (widgetSettings is not null)
             {
                 await DiscordErrors.RunAsync(
-                    () => rest.ModifyGuildWidgetSettingsAsync(guild.Value, widgetSettings.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/widget", widgetSettings, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("widget");
             }
 
             if (welcome is not null)
             {
                 await DiscordErrors.RunAsync(
-                    () => rest.ModifyGuildWelcomeScreenAsync(guild.Value, welcome.ApplyTo, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
+                    () => RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/welcome-screen", welcome, ToolArguments.Reason(reason), cancellationToken), nameof(EditServer));
                 applied.Add("welcome screen");
             }
 

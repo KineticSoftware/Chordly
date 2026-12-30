@@ -118,13 +118,15 @@ public class OverwriteToolsTests
     }
 
     [Theory]
-    [InlineData("VIEW_CHANNEL")]
-    [InlineData("MANAGE_CHANNEL")]
-    [InlineData("MANAGE_ROLES")]
-    public async Task The_bot_will_not_lock_itself_out(string denied)
+    [InlineData("VIEW_CHANNEL", 0)]
+    [InlineData("MANAGE_CHANNEL", 0)]
+    [InlineData("MANAGE_ROLES", 0)]
+    [InlineData("CONNECT", 2)]
+    [InlineData("CONNECT", 13)]
+    public async Task The_bot_will_not_lock_itself_out(string denied, int type)
     {
         var discord = new FakeDiscordHandler()
-            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"))
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, type, GuildId, "general"))
             .On(HttpMethod.Get, "/users/@me", """{"id":"111111111111111111","username":"bot","discriminator":"0","avatar":null,"bot":true}""");
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
 
@@ -138,12 +140,14 @@ public class OverwriteToolsTests
     }
 
     [Theory]
-    [InlineData(GuildIdText, "VIEW_CHANNEL")]
-    [InlineData(HeldRoleText, "MANAGE_ROLES")]
-    public async Task The_bot_will_not_lock_itself_out_through_a_role_it_holds(string role, string denied)
+    [InlineData(GuildIdText, "VIEW_CHANNEL", 0)]
+    [InlineData(HeldRoleText, "MANAGE_ROLES", 0)]
+    [InlineData(GuildIdText, "CONNECT", 2)]
+    [InlineData(HeldRoleText, "CONNECT", 13)]
+    public async Task The_bot_will_not_lock_itself_out_through_a_role_it_holds(string role, string denied, int channelType)
     {
         var discord = WithRoles()
-            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"))
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, channelType, GuildId, "general"))
             .On(HttpMethod.Get, "/users/@me", """{"id":"111111111111111111","username":"bot","discriminator":"0","avatar":null,"bot":true}""")
             .On(HttpMethod.Get, $"/guilds/{GuildId}/members/{FakeDiscordHandler.BotId}", FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "bot", bot: true).Replace("[\"1\"]", $"[\"{HeldRoleText}\"]", StringComparison.Ordinal))
             .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(GuildId, "@everyone")},{FakeDiscordHandler.RoleJson(ulong.Parse(HeldRoleText), "Bot")}]");

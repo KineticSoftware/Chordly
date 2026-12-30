@@ -201,8 +201,9 @@ public class ServerToolsTests
 
     [Theory]
     [InlineData("welcomeScreen", "needs at least one of enabled, description or channels")]
+    [InlineData("widget", "needs at least one of enabled or channelId")]
     [InlineData("onboarding", "needs at least one of enabled, mode or defaultChannelIds")]
-    public async Task Edit_server_refuses_an_empty_welcome_screen_or_onboarding_block(string key, string expected)
+    public async Task Edit_server_refuses_an_empty_block(string key, string expected)
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), DefaultGuild);
 
@@ -396,6 +397,28 @@ public class ServerToolsTests
         Assert.Contains("Updated template **Renamed**", edited.Text, StringComparison.Ordinal);
         Assert.Contains("synced with the server", edited.Text, StringComparison.Ordinal);
         Assert.Equal("Renamed", Body(discord, "PATCH").GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData("widget", "enabled", true, """{"enabled":true}""")]
+    [InlineData("widget", "channelId", "555000000000000001", """{"channel_id":"555000000000000001"}""")]
+    [InlineData("widget", "channelId", "", """{"channel_id":null}""")]
+    [InlineData("welcomeScreen", "enabled", false, """{"enabled":false}""")]
+    [InlineData("welcomeScreen", "description", "Hi", """{"description":"Hi"}""")]
+    [InlineData("onboarding", "mode", "advanced", """{"mode":1}""")]
+    public async Task A_change_to_one_part_of_a_setting_does_not_send_the_others(string setting, string name, object value, string expected)
+    {
+        // A null would clear what is there (finding F-051).
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/widget", """{"enabled":true,"channel_id":null}""")
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/welcome-screen", """{"description":"Hi","welcome_channels":[]}""")
+            .On(HttpMethod.Put, $"/guilds/{GuildId}/onboarding", $$"""{"guild_id":"{{GuildId}}","prompts":[],"default_channel_ids":[],"enabled":false,"mode":1}""");
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "edit_server", (setting, new Dictionary<string, object?> { [name] = value }));
+
+        Assert.False(isError, text);
+        Assert.Equal(expected, Assert.Single(discord.Requests).Body);
     }
 
     [Fact]

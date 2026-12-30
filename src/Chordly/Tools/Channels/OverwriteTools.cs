@@ -19,8 +19,8 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
     /// <summary>
     /// Create or replace the permission overwrite of a role or a member on a channel or category. Give the allowed and denied permissions
     /// as names such as VIEW_CHANNEL,SEND_MESSAGES and/or as raw bitfield strings. The bot refuses to deny itself (or @everyone, or a
-    /// role it holds) View Channels, Manage Channels or Manage Roles, because it could not undo that. The current overwrites are listed
-    /// by get_channel
+    /// role it holds) View Channels, Manage Channels or Manage Roles, or Connect on a voice or stage channel, because it could not undo
+    /// that. The current overwrites are listed by get_channel
     /// </summary>
     /// <param name="channelId">Channel or category ID</param>
     /// <param name="targetType">Whether targetId is a 'role' or a 'member'</param>
@@ -36,7 +36,7 @@ public sealed class OverwriteTools(RestClient rest, GuildResolver guilds, BotUse
     [McpServerTool(Name = "set_channel_permissions", Title = "Set channel permissions", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageRoles, When = OnlyOwn)]
     [Description("Create or replace the permission overwrite of a role or a member on a channel or category. Give the allowed and denied permissions as names such as VIEW_CHANNEL,SEND_MESSAGES and/or as raw bitfield strings. " +
-        "The bot refuses to deny itself (or @everyone, or a role it holds) View Channels, Manage Channels or Manage Roles, because it could not undo that. The current overwrites are listed by get_channel")]
+        "The bot refuses to deny itself (or @everyone, or a role it holds) View Channels, Manage Channels or Manage Roles, or Connect on a voice or stage channel, because it could not undo that. The current overwrites are listed by get_channel")]
     public async Task<string> SetChannelPermissions(
         [Description("Channel or category ID")] string channelId,
         [Description("Whether targetId is a 'role' or a 'member'")] string targetType,

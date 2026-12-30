@@ -4,6 +4,7 @@ using System.Text;
 using Chordly.Configuration;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
+using NetCord.Rest;
 
 namespace Chordly.Tests.Access;
 
@@ -125,6 +126,40 @@ public class GuardedRequestHandlerTests
         var (isError, _) = await McpTestHelpers.CallAsync(server, "delete_invite", ("inviteCode", "abc"), ("guildId", Mine));
 
         Assert.True(isError);
+        NothingChanged(discord);
+    }
+
+    [Theory]
+    [InlineData("delete_invite", null, "DELETE /invites/abc")]
+    [InlineData("edit_invite_targets", "300", "PUT /invites/abc/target-users/300")]
+    public async Task An_invite_discord_hides_is_found_in_the_allowed_servers_list(string tool, string? add, string sent)
+    {
+        var discord = Discord()
+            .On(HttpMethod.Get, "/invites/abc", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden)
+            .On(HttpMethod.Get, $"/guilds/{Mine}/invites", "[" + FakeDiscordHandler.InviteJson("abc", 5, guildId: 100) + "]")
+            .On(HttpMethod.Delete, "/invites/abc", FakeDiscordHandler.InviteJson("abc", 5, guildId: 100))
+            .On(HttpMethod.Put, "/invites/abc/target-users/300", string.Empty, HttpStatusCode.NoContent);
+        await using var server = await ServerAsync(discord);
+
+        var (isError, text) = await McpTestHelpers.CallAsync(server, tool, add is null ? [("inviteCode", "abc"), ("guildId", Mine)] : [("inviteCode", "abc"), ("guildId", Mine), ("addUserIds", add)]);
+
+        Assert.False(isError, text);
+        Assert.Equal(sent, Sent(discord).Last());
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task An_invite_discord_hides_and_no_list_holds_is_not_deleted(HttpStatusCode list)
+    {
+        var discord = Discord()
+            .On(HttpMethod.Get, "/invites/abc", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden)
+            .On(HttpMethod.Get, $"/guilds/{Mine}/invites", list == HttpStatusCode.OK ? "[" + FakeDiscordHandler.InviteJson("ABC", 5, guildId: 100) + "]" : FakeDiscordHandler.Error(50013, "Missing Permissions"), list);
+        using var rest = discord.CreateClient(Policies.From(new() { AllowedGuildIds = Mine }));
+
+        var refused = await Assert.ThrowsAsync<RestException>(() => rest.DeleteInviteAsync("abc", cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(50013, refused.Error?.Code);
         NothingChanged(discord);
     }
 

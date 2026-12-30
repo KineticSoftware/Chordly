@@ -16,11 +16,19 @@ internal static class MessageListText
     /// <summary>The answer while Discord has no search index for the server.</summary>
     public const string StillIndexing = "Discord is still building the search index for this server; try again in a few seconds.";
 
+    /// <summary>The answer for an empty page. Discord gives one, and no error, to a bot that lacks the permission.</summary>
+    public const string EmptyHistory = "**Retrieved 0 messages:** \nIn a server, Discord also answers this when the bot lacks Read Message History in the channel.";
+
     /// <summary>One page of a channel's history, newest first, read in place from Discord's answer.</summary>
     /// <param name="page">The page as Discord sent it.</param>
     /// <returns>The text.</returns>
     public static string History(JsonElement page)
     {
+        if (page.GetArrayLength() == 0)
+        {
+            return EmptyHistory;
+        }
+
         var inOrder = IsNewestFirst(page);
         var sb = StringBuilders.Rent();
         sb.Append("**Retrieved ").Append(page.GetArrayLength()).Append(" messages:** \n");

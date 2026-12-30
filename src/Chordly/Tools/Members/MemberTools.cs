@@ -144,7 +144,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_voice_state", Title = "Edit stage voice state", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.MuteUsers | Permissions.RequestToSpeak, When = "Un-suppressing someone else needs Mute Members; for the bot itself Request to Speak (or Mute Members)")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.MuteUsers, When = "Changing somebody else, or letting the bot itself speak, needs Mute Members; the bot can always move itself to the audience")]
     [Description("Let a member speak on a live stage (suppress = false) or move them back to the audience (suppress = true). Leave userId out for the bot itself. For server-mute and server-deafen in ordinary voice channels use edit_member")]
     public async Task<string> EditVoiceState(
         [Description("Stage channel ID the member is in")] string channelId,

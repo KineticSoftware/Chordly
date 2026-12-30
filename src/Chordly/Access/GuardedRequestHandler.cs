@@ -22,6 +22,8 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
 
     private const string Unplaced = "Chordly cannot tell which server this request acts on, so it was not sent while CHORDLY_ALLOWED_GUILD_IDS is set.";
 
+    private const string InvitePath = "invites/";
+
     /// <summary>How many look-ups are remembered before the memory is cleared.</summary>
     private const int MaxRemembered = 10_000;
 
@@ -290,17 +292,25 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     {
         using var lookup = new HttpRequestMessage(HttpMethod.Get, apiRoot + path);
         var response = await inner.SendAsync(lookup, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        Owner owner;
+        if (response.IsSuccessStatusCode)
+        {
+            using (response)
+            {
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+                owner = read(json.RootElement);
+            }
+        }
+        else if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith(InvitePath, StringComparison.Ordinal)
+            && await FindInviteAsync(apiRoot, path[InvitePath.Length..], cancellationToken) is { } guild)
+        {
+            response.Dispose();
+            owner = new Owner(guild);
+        }
+        else
         {
             return await RelayAsync(response, cancellationToken);
-        }
-
-        Owner owner;
-        using (response)
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-            owner = read(json.RootElement);
         }
 
         if (_owners.Count >= MaxRemembered)
@@ -310,6 +320,39 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
 
         _owners[path] = owner;
         Judge(owner, userOwnedIsFine);
+        return null;
+    }
+
+    /// <summary>
+    /// Looks for an invite in the lists of the allowed servers. Discord does not show one that is for some people only to a bot that
+    /// neither made it nor is one of them, though the bot may delete it (finding F-062).
+    /// </summary>
+    /// <param name="apiRoot">The API root.</param>
+    /// <param name="code">The invite's code.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The server it belongs to, or null when it is in no list the bot may read.</returns>
+    private async Task<GuildId?> FindInviteAsync(string apiRoot, string code, CancellationToken cancellationToken)
+    {
+        foreach (var guild in policy.ListedServers)
+        {
+            using var lookup = new HttpRequestMessage(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"{apiRoot}guilds/{guild}/invites"));
+            using var response = await inner.SendAsync(lookup, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                continue;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            foreach (var invite in json.RootElement.EnumerateArray())
+            {
+                if (invite.TryGetProperty("code", out var listed) && listed.ValueEquals(code))
+                {
+                    return guild;
+                }
+            }
+        }
+
         return null;
     }
 

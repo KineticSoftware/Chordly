@@ -9,22 +9,26 @@ namespace Chordly.Server;
 
 /// <summary>The <c>widget</c> argument of <c>edit_server</c>.</summary>
 public sealed record WidgetSettings(
-    [property: Description("Whether the widget is on")] bool Enabled,
-    [property: Description("Channel its invite points at (empty or missing for none)")] string? ChannelId = null)
+    [property: Description("Whether the widget is on")] bool? Enabled = null,
+    [property: Description("Channel its invite points at (empty for none)")] string? ChannelId = null)
 {
-    /// <summary>Turns the widget settings the tool was given into Discord's options, refusing a bad channel ID.</summary>
-    /// <returns>The options to send.</returns>
-    internal Options ToOptions() => new(Enabled, Common.Snowflake<Common.ChannelKind>.Optional(ChannelId, "widget.channelId"));
-
-    internal sealed record Options(bool Enabled, Common.Snowflake<Common.ChannelKind>? ChannelId)
+    /// <summary>Turns the widget settings the tool was given into the request body, refusing an empty change or a bad channel ID.</summary>
+    /// <returns>The body to send. It holds only what was given, because Discord takes a null as a wish to clear.</returns>
+    internal JsonObject ToBody()
     {
-        /// <summary>Copies the settings into Discord's edit options.</summary>
-        /// <param name="options">The options to fill.</param>
-        public void ApplyTo(GuildWidgetSettingsOptions options)
+        if (Enabled is null && ChannelId is null)
         {
-            options.Enabled = Enabled;
-            options.ChannelId = ChannelId?.Value;
+            throw new McpException("widget needs at least one of enabled or channelId.");
         }
+
+        var body = new JsonObject();
+        body.Set("enabled", Enabled);
+        if (ChannelId is not null)
+        {
+            body["channel_id"] = Snowflake<ChannelKind>.Optional(ChannelId, "widget.channelId")?.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return body;
     }
 }
 
@@ -41,48 +45,51 @@ public sealed record WelcomeScreenSettings(
     [property: Description("Text shown at the top")] string? Description = null,
     [property: Description("The channels, replacing the current list (up to 5)")] WelcomeChannel[]? Channels = null)
 {
-    /// <summary>Turns the welcome screen the tool was given into Discord's options, refusing more than 5 channels.</summary>
-    /// <returns>The options to send.</returns>
-    internal Options ToOptions()
+    /// <summary>Turns the welcome screen the tool was given into the request body, refusing an empty change or more than 5 channels.</summary>
+    /// <returns>The body to send. It holds only what was given: a null for the channels takes all of them away (finding F-051).</returns>
+    internal JsonObject ToBody()
     {
+        if (Enabled is null && Description is null && Channels is null)
+        {
+            throw new McpException("welcomeScreen needs at least one of enabled, description or channels.");
+        }
+
         if (Channels is { Length: > 5 })
         {
             throw new McpException("welcomeScreen.channels can list at most 5 channels.");
         }
 
+        var body = new JsonObject();
+        body.Set("enabled", Enabled);
+        body.Set("description", Description);
         if (Channels is not null)
         {
             ToolArguments.RequireEntries(Channels, "welcomeScreen.channels", "a channel with channelId and description");
-        }
-
-        var channels = Channels?.Select(c =>
-        {
-            ToolArguments.RequireText(c.Description, "welcomeScreen.channels.description");
-            return new GuildWelcomeScreenChannelProperties(SnowflakeParser.Require(c.ChannelId, "welcomeScreen.channels.channelId"), c.Description)
+            var channels = new JsonArray();
+            foreach (var channel in Channels)
             {
-                EmojiName = string.IsNullOrWhiteSpace(c.EmojiName) ? null : c.EmojiName,
-                EmojiId = SnowflakeParser.Optional(c.EmojiId, "welcomeScreen.channels.emojiId"),
-            };
-        }).ToArray();
+                channels.Add((JsonNode)Channel(channel));
+            }
 
-        if (Enabled is null && Description is null && channels is null)
-        {
-            throw new McpException("welcomeScreen needs at least one of enabled, description or channels.");
+            body["welcome_channels"] = channels;
         }
 
-        return new Options(Enabled, Description, channels);
+        return body;
     }
 
-    internal sealed record Options(bool? Enabled, string? Description, IEnumerable<GuildWelcomeScreenChannelProperties>? Channels)
+    /// <summary>One channel in the form Discord takes.</summary>
+    /// <param name="channel">The channel the tool was given.</param>
+    /// <returns>The object for the list.</returns>
+    private static JsonObject Channel(WelcomeChannel channel)
     {
-        /// <summary>Copies the settings into Discord's edit options.</summary>
-        /// <param name="options">The options to fill.</param>
-        public void ApplyTo(GuildWelcomeScreenOptions options)
+        ToolArguments.RequireText(channel.Description, "welcomeScreen.channels.description");
+        return new JsonObject
         {
-            options.Enabled = Enabled;
-            options.Description = Description;
-            options.WelcomeChannels = Channels;
-        }
+            ["channel_id"] = SnowflakeParser.Require(channel.ChannelId, "welcomeScreen.channels.channelId").ToString(CultureInfo.InvariantCulture),
+            ["description"] = channel.Description,
+            ["emoji_id"] = SnowflakeParser.Optional(channel.EmojiId, "welcomeScreen.channels.emojiId")?.ToString(CultureInfo.InvariantCulture),
+            ["emoji_name"] = string.IsNullOrWhiteSpace(channel.EmojiName) ? null : channel.EmojiName,
+        };
     }
 }
 

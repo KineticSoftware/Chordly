@@ -19,9 +19,9 @@ internal static class JoinRequests
     public static string ParseStatus(string? status)
     {
         var word = status is null ? "SUBMITTED" : status.Trim().ToUpperInvariant();
-        return word is "STARTED" or "SUBMITTED" or "APPROVED" or "REJECTED"
+        return word is "SUBMITTED" or "APPROVED" or "REJECTED"
             ? word
-            : throw new McpException("joinRequestStatus must be SUBMITTED, STARTED, APPROVED or REJECTED.");
+            : throw new McpException("joinRequestStatus must be SUBMITTED, APPROVED or REJECTED.");
     }
 
     /// <summary>The join requests section of <c>get_server</c>.</summary>

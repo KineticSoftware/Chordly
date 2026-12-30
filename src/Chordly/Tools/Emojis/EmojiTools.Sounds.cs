@@ -67,7 +67,7 @@ public sealed partial class EmojiTools
         if (existing is not { } editing)
         {
             ToolArguments.RequireText(name, nameof(name));
-            var bytes = await RemoteImage.LoadBytesAsync(audio, audioUrl, handler: null, Soundboard.MaxSoundBytes, "sounds", cancellationToken, nameof(audio), nameof(audioUrl));
+            var bytes = await RemoteImage.LoadBytesAsync(audio, audioUrl, handler: null, Soundboard.MaxSoundBytes, "sounds", cancellationToken, "image", "imageUrl");
             body["sound"] = Soundboard.DataUri(bytes);
             var created = await DiscordErrors.RunAsync(() => Soundboard.CreateAsync(rest, guild, body, reason, cancellationToken), nameof(SaveExpression));
             return $"Created sound **{created?["name"]}** (ID: {created?["sound_id"]})";

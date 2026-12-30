@@ -18,7 +18,8 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <summary>
     /// List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no
     /// category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part
-    /// of the name (case-insensitive). To find a channel by name, pass nameContains
+    /// of the name (case-insensitive). To find a channel by name, pass nameContains. Channels the bot cannot view are missing, because
+    /// Discord does not list them
     /// </summary>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="type">Only this type: text, announcement, voice, stage, forum, media or category</param>
@@ -28,7 +29,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "list_channels", Title = "List channels", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions]
-    [Description("List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains")]
+    [Description("List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains. Channels the bot cannot view are missing, because Discord does not list them")]
     public async Task<string> ListChannels(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Only this type: text, announcement, voice, stage, forum, media or category")] string? type = null,
@@ -85,7 +86,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="categoryId">Category ID. When editing, an empty string removes the channel from its category</param>
     /// <param name="position">Position in the channel list</param>
     /// <param name="bitrate">Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)</param>
-    /// <param name="userLimit">Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)</param>
+    /// <param name="userLimit">Voice or stage user limit (0 = unlimited; max 99, and 10000 when editing a stage)</param>
     /// <param name="rtcRegion">Voice region id such as 'us-east'. Empty string selects automatic</param>
     /// <param name="defaultSort">Forum default sort: RECENT_ACTIVITY or CREATION_TIME</param>
     /// <param name="defaultLayout">Forum default layout: LIST_VIEW or GALLERY_VIEW</param>
@@ -98,7 +99,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="defaultAutoArchiveDuration">Text, announcement or forum channel: minutes after which its threads archive themselves: 60, 1440, 4320 or 10080</param>
     /// <param name="defaultReactionEmoji">Forum: the emoji offered for reacting to a post (a Unicode character, or name:id for a custom emoji; an empty string clears it)</param>
     /// <param name="defaultThreadSlowmode">Text channel or forum: the slowmode a new thread starts with, in seconds (0 to 21600)</param>
-    /// <param name="defaultTagSetting">Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string clears it</param>
+    /// <param name="defaultTagSetting">Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string puts back Discord's default, any</param>
     /// <param name="requireTag">Forum: whether every new post must have a tag</param>
     /// <param name="availableTags">Forum: change its tags. A tag with an id changes that tag, a tag without one is added, tags you leave out are kept, and delete removes one. At most 20 tags</param>
     /// <param name="invitable">Private thread: whether members can add others (false lets only moderators)</param>
@@ -107,7 +108,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "save_channel", Title = "Create or edit channel", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ManageChannels, Optional = Permissions.ViewChannel | Permissions.ManageThreads | Permissions.SetVoiceChannelStatus | Permissions.Connect, When = "Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels; setting voiceStatus needs Set Voice Channel Status and Connect")]
+    [RequiresDiscordPermissions(Permissions.ManageChannels, Optional = Permissions.ViewChannel | Permissions.ManageThreads | Permissions.SendMessagesInThreads | Permissions.SetVoiceChannelStatus | Permissions.Connect, When = "Editing a thread or forum post needs Manage Threads (or having started it) instead of Manage Channels, and Send Messages in Threads; setting voiceStatus needs Set Voice Channel Status and Connect, and also Manage Channels unless the bot is in the channel")]
     [Description("Create a channel (leave channelId out, give name and type) or edit one (give channelId and only the fields to change). Types: text, announcement, voice, stage, forum, media, category. " +
         "Forum settings: defaultReactionEmoji, defaultThreadSlowmode, defaultAutoArchiveDuration, defaultTagSetting, requireTag and availableTags (a tag with an id changes it, one without is added, delete removes). Thread settings: autoArchiveDuration, invitable. Voice: videoQualityMode. " +
         "Editing also moves a channel between categories (categoryId, empty string removes it), renames, sets topic, nsfw, slowmode, bitrate, user limit and region, a voice channel's status line (voiceStatus), a forum's default sort and layout, and archives, locks or pins a thread or forum post and sets its tags. " +
@@ -123,7 +124,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         [Description("Category ID. When editing, an empty string removes the channel from its category")] string? categoryId = null,
         [Description("Position in the channel list")] int? position = null,
         [Description("Voice or stage bitrate in bits/s (at least 8000; the maximum depends on the server's boost level)")] int? bitrate = null,
-        [Description("Voice or stage user limit (0 = unlimited; max 99 for voice, 10000 for stage)")] int? userLimit = null,
+        [Description("Voice or stage user limit (0 = unlimited; max 99, and 10000 when editing a stage)")] int? userLimit = null,
         [Description("Voice region id such as 'us-east'. Empty string selects automatic")] string? rtcRegion = null,
         [Description("Forum default sort: RECENT_ACTIVITY or CREATION_TIME")] string? defaultSort = null,
         [Description("Forum default layout: LIST_VIEW or GALLERY_VIEW")] string? defaultLayout = null,
@@ -136,7 +137,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         [Description("Text, announcement or forum channel: minutes after which its threads archive themselves: 60, 1440, 4320 or 10080")] int? defaultAutoArchiveDuration = null,
         [Description("Forum: the emoji offered for reacting to a post (a Unicode character, or name:id for a custom emoji; an empty string clears it)")] string? defaultReactionEmoji = null,
         [Description("Text channel or forum: the slowmode a new thread starts with, in seconds (0 to 21600)")] int? defaultThreadSlowmode = null,
-        [Description("Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string clears it")] string? defaultTagSetting = null,
+        [Description("Forum: whether its tag filter needs all of the selected tags (all) or any of them (any). An empty string puts back Discord's default, any")] string? defaultTagSetting = null,
         [Description("Forum: whether every new post must have a tag")] bool? requireTag = null,
         [Description("Forum: change its tags. A tag with an id changes that tag, a tag without one is added, tags you leave out are kept, and delete removes one. At most 20 tags")] List<ForumTagInput>? availableTags = null,
         [Description("Private thread: whether members can add others (false lets only moderators)")] bool? invitable = null,
@@ -178,7 +179,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         if (string.IsNullOrWhiteSpace(channelId))
         {
             var properties = settings.ToNewChannel();
-            var created = await DiscordErrors.RunAsync(() => ChannelOps.CreateAsync(rest, guild, properties, cancellationToken));
+            var created = await DiscordErrors.RunAsync(() => ChannelOps.CreateAsync(rest, guild, properties, reason, cancellationToken));
             return ChannelDescriptions.Created(created, properties.Type);
         }
 
@@ -244,7 +245,8 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     }
 
     /// <summary>
-    /// Set the position of several channels, and optionally their category, in one call (up to 100). Use save_channel with an empty
+    /// Set the position of several channels, and optionally their category, in one call (up to 100; Discord lets only one of them change
+    /// category per call). Use save_channel with an empty
     /// categoryId to take a channel out of its category
     /// </summary>
     /// <param name="moves">The channels to place</param>
@@ -254,7 +256,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "reorder_channels", Title = "Reorder channels", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ManageChannels)]
-    [Description("Set the position of several channels, and optionally their category, in one call (up to 100). Use save_channel with an empty categoryId to take a channel out of its category")]
+    [Description("Set the position of several channels, and optionally their category, in one call (up to 100; Discord lets only one of them change category per call). Use save_channel with an empty categoryId to take a channel out of its category")]
     public async Task<string> ReorderChannels(
         [Description("The channels to place")] ChannelMove[] moves,
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,

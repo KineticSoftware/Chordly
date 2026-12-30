@@ -52,7 +52,7 @@ Like larger bots, the server can present its own name in your server. Use the `e
 | `CHORDLY_BOT_BIO` | The server profile bio, up to 190 characters. |
 | `CHORDLY_BOT_AVATAR_PATH`, `CHORDLY_BOT_BANNER_PATH` | Local PNG, JPEG or GIF files, up to 8 MB each. |
 
-The avatar and banner come only from these operator settings, never from tool arguments.
+These settings are the only place that takes a file path. The `edit_bot_identity` tool can also set the avatar and banner of one server, from image data or an https address.
 
 ## The /botname slash command
 

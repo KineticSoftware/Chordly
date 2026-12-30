@@ -37,7 +37,7 @@ internal static class BanText
                 sb.Append(failed[i]);
             }
 
-            sb.Append(" (already banned, or above the bot in the role hierarchy).");
+            sb.Append(" (Discord gives no reason; there may be no such user, or they are above the bot in the role hierarchy).");
         }
 
         return StringBuilders.ToStringAndReturn(sb);

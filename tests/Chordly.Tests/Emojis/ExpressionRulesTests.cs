@@ -23,6 +23,7 @@ public class ExpressionRulesTests
     [Theory]
     [InlineData("w", null, null, "name length")]
     [InlineData(null, null, " , ", "tags must hold at least one word")]
+    [InlineData(null, "x", null, "description must be empty or at least 2 characters")]
     public void Sticker_fields_are_checked(string? name, string? description, string? tags, string expected)
     {
         var error = Assert.Throws<McpException>(() => ExpressionRules.StickerFields(name, description, tags));

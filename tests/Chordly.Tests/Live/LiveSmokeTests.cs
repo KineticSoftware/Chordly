@@ -1,13 +1,14 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using NetCord.Rest;
 
 namespace Chordly.Tests.Live;
 
 /// <summary>
 /// The opt-in live run (R-103): every tool against a real server set aside for testing. It makes its own channels, roles and the
-/// rest under one name prefix, works only on those, and removes them again. Tools that act on people or on the server's own
-/// settings run in preview mode, where nothing is sent. It switches the test bot's own Server Members intent off for a few calls,
-/// and back on. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
+/// rest under one name prefix and removes them again, and it changes the server's own settings and puts them back. What cannot be
+/// undone runs in preview mode, where nothing is sent. It switches the test bot's own Server Members and Message Content intents
+/// off for a few calls, and back on. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
 /// </summary>
 public partial class LiveSmokeTests
 {
@@ -34,34 +35,49 @@ public partial class LiveSmokeTests
         await using var run = await LiveRun.StartAsync(guild);
         await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         using var intent = LiveIntent.ForTestBot();
-        await intent.SetAsync(on: true); // a run that was killed may have left it off
+        await intent.SetAsync(on: true); // a run that was killed may have left either off
+        await intent.SetContentAsync(on: true);
         await SweepAsync(run);
         try
         {
             var bot = await ReadEverythingAsync(run);
+            await CoverFixturesAsync(run, bot);
             await ChannelsAndRolesAsync(run, intent, bot);
+            await CoverChannelsAsync(run, bot);
+            await CoverMembersAsync(run, bot);
+            await CoverGuardsAsync(run, bot);
+            await CoverMessagesAsync(run, bot);
+            await CoverServerAsync(run, bot);
+            await CoverCommunityAsync(run, bot);
             await ExpressionsAsync(run);
             await EventsAsync(run);
             await ModerationRulesAndTemplatesAsync(run);
             await DangerousAsync(run, bot);
+            await run.CheckParametersAsync();
         }
         finally
         {
-            await SweepAsync(run);
-            var report = run.Report();
-            if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
+            try
             {
-                await File.WriteAllTextAsync(path, report, CancellationToken.None);
+                await LiveStop.PutBackAsync(() => SweepAsync(run));
             }
+            finally
+            {
+                var report = run.Report();
+                if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
+                {
+                    await File.WriteAllTextAsync(path, report, CancellationToken.None);
+                }
 
-            TestContext.Current.TestOutputHelper?.WriteLine(report);
+                TestContext.Current.TestOutputHelper?.WriteLine(report);
+            }
         }
 
         var tried = run.Steps.Select(step => step.Tool).ToHashSet(StringComparer.Ordinal);
         var missed = (await run.ToolNamesAsync()).Where(tool => !tried.Contains(tool));
         Assert.Equal(string.Empty, string.Join(", ", missed));
         Assert.Empty(await LeftAsync(run));
-        Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Failed);
+        Assert.DoesNotContain(run.Steps, LiveRun.Fails);
     }
 
     private static string? IdIn(string? text, Regex pattern)
@@ -176,11 +192,18 @@ public partial class LiveSmokeTests
             }
         }
 
-        var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none" ? old : string.Empty;
-        await run.TryAsync("edit_member", "the bot's own nickname", ("userId", bot), ("nickname", Prefix));
-        await run.TryAsync("edit_member", "put it back", ("userId", bot), ("nickname", nickname));
-        await run.TryAsync("edit_bot_identity", "nickname", ("nickname", Prefix + "-bot"));
-        await run.TryAsync("edit_bot_identity", "put it back", ("nickname", nickname));
+        var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none"
+            && !old.StartsWith(Prefix, StringComparison.Ordinal) ? old : string.Empty; // a run that was killed may have left one of its own
+        try
+        {
+            await run.TryAsync("edit_member", "the bot's own nickname", ("userId", bot), ("nickname", Prefix));
+            await run.TryAsync("edit_member", "put it back", ("userId", bot), ("nickname", nickname));
+            await run.TryAsync("edit_bot_identity", "nickname", ("nickname", Prefix + "-bot"));
+        }
+        finally
+        {
+            await LiveStop.PutBackAsync(() => run.TryAsync("edit_bot_identity", "put it back", ("nickname", nickname)));
+        }
 
         if (text is null)
         {
@@ -199,6 +222,7 @@ public partial class LiveSmokeTests
         }
 
         await MessagesAsync(run, text);
+        await ForwardedAsync(run, text, category);
         await ThreadsAsync(run, text, forum, bot);
         await MembersIntentAsync(run, intent, text, role, bot);
         await InvitesAndWebhooksAsync(run, text, bot);
@@ -241,6 +265,36 @@ public partial class LiveSmokeTests
         var edited = await run.CallAsync("edit_message", "own", ("channelId", channel), ("messageId", sent), ("content", EditedText)) is not null;
         await run.ExpectAsync("read_messages", "the edited one", edited ? [EditedText] : [], ("channelId", channel), ("messageId", sent));
         await run.RemoveAsync("delete_message", "own", ("channelId", channel), ("messageId", sent));
+    }
+
+    /// <summary>
+    /// A forward into a channel of its own, so that a search of that channel can only find the text in what was forwarded. Both reads
+    /// are made: a list is written from Discord's JSON, and one message from its objects.
+    /// </summary>
+    private static async Task ForwardedAsync(LiveRun run, string source, string? category)
+    {
+        var target = IdIn(await run.CallAsync("save_channel", "a channel to forward to", ("name", Prefix + "-forwards"), ("type", "text"), ("categoryId", category)));
+        if (target is null)
+        {
+            run.Skip("read_messages", "no channel to forward to, so no forwarded message was read");
+            return;
+        }
+
+        string forward;
+        try
+        {
+            forward = await LiveForward.PostAsync(source, target);
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
+            // Kept as one failed line, so that the rest of the run still happens. The sweep removes the channel.
+            run.Fail("read_messages", "post a message and forward it", e.Message);
+            return;
+        }
+        await run.ExpectAsync("read_messages", "a list with a forwarded message", LiveForward.Shown, ("channelId", target), ("count", 5));
+        await run.ExpectAsync("read_messages", "one forwarded message", LiveForward.Shown, ("channelId", target), ("messageId", forward));
+        await run.ExpectAsync("search_messages", "for forwarded text", ["Found 1 matching", LiveForward.Text], ("channelId", target), ("searchText", LiveForward.Text));
+        await run.RemoveAsync("delete_channel", "the channel forwarded to", ("channelId", target));
     }
 
     private static async Task ThreadsAsync(LiveRun run, string channel, string? forum, string bot)
@@ -315,7 +369,7 @@ public partial class LiveSmokeTests
                 return true;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(2), LiveStop.Token);
         }
 
         return false;

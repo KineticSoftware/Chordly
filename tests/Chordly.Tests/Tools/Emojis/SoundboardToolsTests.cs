@@ -121,7 +121,7 @@ public class SoundboardToolsTests
     [InlineData("shortName", "name length must be between 2 and 32")]
     [InlineData("volume", "volume must be between 0 and 1")]
     [InlineData("notAudio", "must be an MP3 or OGG file")]
-    [InlineData("noAudio", "Either audio (base64) or audioUrl")]
+    [InlineData("noAudio", "Either image (base64) or imageUrl")]
     [InlineData("tooBig", "larger than the 512 KB Discord allows for sounds")]
     [InlineData("editAudio", "cannot be changed after it is created")]
     [InlineData("editNothing", "Nothing to change")]

@@ -51,7 +51,7 @@ public sealed class PollTools(RestClient rest)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "end_poll", Title = "End poll", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, When = "Discord only lets the bot end polls it posted itself")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory, When = "Discord only lets the bot end polls it posted itself")]
     [Description("End a poll now so no more votes are counted. Only polls the bot posted can be ended")]
     public async Task<string> EndPoll(
         [Description("Discord channel ID")] string channelId,

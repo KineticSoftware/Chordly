@@ -16,7 +16,8 @@ namespace Chordly.Tools.Events;
 [ToolGroup("Events")]
 public sealed class EventTools(RestClient rest, GuildResolver guilds)
 {
-    private const string OwnEvents = "Create Events covers events the bot created itself; View Channels and Connect are needed when the event is in a voice or stage channel";
+    private const string OwnEvents = "Create Events covers events the bot created itself, Manage Events the others. An event in a voice channel also needs View Channels and Connect there; one in a stage channel needs Manage Channels, Mute Members and Move Members there";
+    private const Permissions EventExtras = Permissions.ManageEvents | Permissions.ViewChannel | Permissions.Connect | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers;
     private const int MaxUserList = 100;
 
     /// <summary>
@@ -40,7 +41,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "save_event", Title = "Create or edit scheduled event", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = Permissions.ManageEvents | Permissions.ViewChannel | Permissions.Connect, When = OwnEvents)]
+    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = EventExtras, When = OwnEvents)]
     [Description("Schedule a new event (leave eventId out; give name, scheduledStartTime and entityType voice, stage or external) or change one (give eventId and only what changes, including status to start, complete or cancel it). " +
         "Voice and stage events need channelId; external events need location and scheduledEndTime. Give repeats to make it repeat (daily, weekdays, weekly, every_other_week, monthly or yearly, " +
         "worked out from the start time in UTC), or none to stop it repeating. Not idempotent when it creates")]
@@ -152,7 +153,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_event", Title = "Delete scheduled event", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = Permissions.ManageEvents | Permissions.ViewChannel | Permissions.Connect, When = OwnEvents)]
+    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = EventExtras, When = OwnEvents)]
     [Description("Deletes a scheduled event for good")]
     public async Task<string> DeleteEvent(
         [Description("The scheduled event's ID")] string eventId,
@@ -276,7 +277,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "save_event_exception", Title = "Change one occurrence of a repeating event", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = Permissions.ManageEvents | Permissions.ViewChannel | Permissions.Connect, When = OwnEvents)]
+    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = EventExtras, When = OwnEvents)]
     [Description("Change one occurrence of a repeating event, or cancel it. Leave exceptionId out to create the change (give originalStartTime: when the occurrence would have started, " +
         "and any of scheduledStartTime, scheduledEndTime or canceled). Give exceptionId to edit an existing change; an empty time puts that occurrence back to the event's own time")]
     public async Task<string> SaveEventException(
@@ -306,7 +307,7 @@ public sealed class EventTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_event_exception", Title = "Undo a change to one occurrence", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = Permissions.ManageEvents | Permissions.ViewChannel | Permissions.Connect, When = OwnEvents)]
+    [RequiresDiscordPermissions(Permissions.CreateEvents, Optional = EventExtras, When = OwnEvents)]
     [Description("Removes the change made to one occurrence of a repeating event, so that occurrence follows the event's own schedule again")]
     public async Task<string> DeleteEventException(
         [Description("The repeating scheduled event's ID")] string eventId,

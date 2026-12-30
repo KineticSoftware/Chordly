@@ -89,7 +89,7 @@ internal sealed class ChannelSettings
     /// <summary>The slowmode new threads start with.</summary>
     public int? DefaultThreadSlowmode { get; init; }
 
-    /// <summary>A forum's tag filter word; empty clears it.</summary>
+    /// <summary>A forum's tag filter word; empty puts back Discord's default.</summary>
     public string? DefaultTagSetting { get; init; }
 
     /// <summary>Whether a forum post must have a tag.</summary>
@@ -167,7 +167,7 @@ internal sealed class ChannelSettings
         }
 
         var kind = ChannelTypes.Parse(Type);
-        ChannelFieldRules.RequireUserLimit(UserLimit, kind == ChannelType.StageGuildChannel);
+        ChannelFieldRules.RequireUserLimit(UserLimit, ChannelFieldRules.MaxVoiceUserLimit);
         var parent = ChannelId.Optional(CategoryId, "categoryId");
         if (kind == ChannelType.CategoryChannel && parent is not null)
         {

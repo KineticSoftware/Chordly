@@ -16,14 +16,14 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <summary>
     /// Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement
     /// channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or
-    /// private). The new thread's ID can be used as channelId in send_message and read_messages
+    /// private in a text channel). The new thread's ID can be used as channelId in send_message and read_messages
     /// </summary>
     /// <param name="channelId">Parent channel ID (text, announcement, forum or media)</param>
     /// <param name="name">Thread or post title (at most 100 characters)</param>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="content">Forum post: content of the first message</param>
     /// <param name="tagIds">Forum post: comma-separated tag IDs to apply</param>
-    /// <param name="messageId">Text channel: start the thread from this message</param>
+    /// <param name="messageId">Text or announcement channel: start the thread from this message (it is then always public)</param>
     /// <param name="visibility">Text channel, standalone thread: 'public' (default) or 'private'</param>
     /// <param name="autoArchiveMinutes">Minutes of inactivity before it archives: 60, 1440, 4320 or 10080</param>
     /// <param name="invitable">Private thread: whether members can add others</param>
@@ -34,7 +34,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     [McpServerTool(Name = "create_thread", Title = "Create thread or forum post", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.CreatePublicThreads | Permissions.CreatePrivateThreads | Permissions.SendMessages,
         When = "Create Public Threads for a thread in a text or announcement channel, Create Private Threads for a private one, Send Messages for a forum post (Create Public Threads is not needed there)")]
-    [Description("Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or private). " +
+    [Description("Start a thread. In a forum or media channel this creates a post and needs content (its first message). In a text or announcement channel give messageId to start the thread from that message, or leave it out for a standalone thread (public by default, or private in a text channel). " +
         "The new thread's ID can be used as channelId in send_message and read_messages")]
     public async Task<string> CreateThread(
         [Description("Parent channel ID (text, announcement, forum or media)")] string channelId,
@@ -42,7 +42,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Forum post: content of the first message")] string? content = null,
         [Description("Forum post: comma-separated tag IDs to apply")] string? tagIds = null,
-        [Description("Text channel: start the thread from this message")] string? messageId = null,
+        [Description("Text or announcement channel: start the thread from this message (it is then always public)")] string? messageId = null,
         [Description("Text channel, standalone thread: 'public' (default) or 'private'")] string? visibility = null,
         [Description("Minutes of inactivity before it archives: 60, 1440, 4320 or 10080")] int? autoArchiveMinutes = null,
         [Description("Private thread: whether members can add others")] bool? invitable = null,
@@ -170,7 +170,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "remove_thread_member", Title = "Remove thread member", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageThreads, When = "Removing another member needs Manage Threads (or having started the thread)")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageThreads, When = "Removing another member needs Manage Threads, or having started the thread if it is private")]
     [Description("Remove a member from a thread. Leave userId out to make the bot itself leave")]
     public async Task<string> RemoveThreadMember(
         [Description("Thread ID")] string threadId,

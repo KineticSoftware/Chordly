@@ -67,6 +67,34 @@ public class LiveReadingTests
     }
 
     [Fact]
+    public async Task What_the_run_looks_for_in_a_forward_is_what_a_read_writes()
+    {
+        var forwarded = $$$"""
+            ,"message_reference":{"type":1,"message_id":"60","channel_id":"{{{ChannelId}}}"},
+            "message_snapshots":[{"message":{"type":0,"flags":0,"content":"{{{LiveForward.Text}}}","timestamp":"2026-01-02T03:04:05.000000+00:00",
+            "mentions":[],"mention_roles":[],
+            "attachments":[{"id":"80","filename":"{{{LiveForward.FileName}}}","size":17,"url":"https://cdn.discordapp.com/x","proxy_url":"https://media.discordapp.net/x"}],
+            "embeds":[{"title":"{{{LiveForward.Title}}}","type":"rich"}]}}]
+            """;
+        var message = FakeDiscordHandler.MessageJson(70, ChannelId, string.Empty, extra: forwarded);
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}/messages", $"[{message}]")
+            .On(HttpMethod.Get, $"/channels/{ChannelId}/messages/70", message);
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+
+        var list = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()));
+        var one = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()), ("messageId", "70"));
+        var found = await CallAsync(server, "search_messages", ("channelId", ChannelId.ToString()), ("searchText", LiveForward.Text));
+
+        Assert.False(list.IsError, list.Text);
+        Assert.False(one.IsError, one.Text);
+        Assert.False(found.IsError, found.Text);
+        Assert.Null(LiveRun.Missing(list.Text, LiveForward.Shown));
+        Assert.Null(LiveRun.Missing(one.Text, LiveForward.Shown));
+        Assert.Null(LiveRun.Missing(found.Text, ["Found 1 matching", LiveForward.Text]));
+    }
+
+    [Fact]
     public void A_text_an_answer_lacks_is_named()
     {
         Assert.Equal("second", LiveRun.Missing("the first", ["first", "second"]));

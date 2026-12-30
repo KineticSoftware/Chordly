@@ -10,7 +10,8 @@ internal static class ChannelFieldRules
     /// <summary>The most members a stage channel can be limited to.</summary>
     public const int MaxStageUserLimit = 10_000;
 
-    private const int MaxVoiceUserLimit = 99;
+    /// <summary>The most members a voice channel can be limited to, and a stage channel when it is made (finding F-056).</summary>
+    public const int MaxVoiceUserLimit = 99;
 
     /// <summary>Refuses a field that does not exist on this kind of channel instead of letting Discord ignore it silently.</summary>
     /// <param name="current">The channel being edited.</param>
@@ -35,7 +36,7 @@ internal static class ChannelFieldRules
             throw new McpException($"Channel {current.Id} is a {ChannelDescriptions.TypeName(current)} channel; bitrate, userLimit and rtcRegion only apply to a voice or stage channel.");
         }
 
-        RequireUserLimit((int?)body["user_limit"], current is StageGuildChannel);
+        RequireUserLimit((int?)body["user_limit"], current is StageGuildChannel ? MaxStageUserLimit : MaxVoiceUserLimit);
 
         if (current is not ForumGuildChannel && (body.ContainsKey("default_sort_order") || body.ContainsKey("default_forum_layout")))
         {
@@ -69,14 +70,14 @@ internal static class ChannelFieldRules
         }
     }
 
-    /// <summary>Refuses a user limit only a stage channel can have on any other channel.</summary>
+    /// <summary>Refuses a user limit above what the channel can have.</summary>
     /// <param name="userLimit">The limit, or null.</param>
-    /// <param name="stage">Whether the channel is a stage channel.</param>
-    public static void RequireUserLimit(int? userLimit, bool stage)
+    /// <param name="most">The highest limit for this channel.</param>
+    public static void RequireUserLimit(int? userLimit, int most)
     {
-        if (!stage && userLimit > MaxVoiceUserLimit)
+        if (userLimit > most)
         {
-            throw new McpException($"userLimit must be between 0 and {MaxVoiceUserLimit} on a voice channel; only a stage channel takes up to {MaxStageUserLimit}.");
+            throw new McpException($"userLimit must be between 0 and {most} here; only a stage channel that is there already takes up to {MaxStageUserLimit}.");
         }
     }
 }
