@@ -238,6 +238,9 @@ public partial class LiveSmokeTests
             await NeedsAsync(
                 new("save_channel", "voice status, from outside the channel", channel, Status | Permissions.ManageChannels, Permissions.ManageChannels), ["Updated voice channel"],
                 ("channelId", channel), ("voiceStatus", "Live test"));
+            await NeedsAsync(
+                new("save_channel", "a voice channel, which takes Connect as well", channel, View | Permissions.Connect | Permissions.ManageChannels, Permissions.Connect), ["Updated voice channel"],
+                ("channelId", channel), ("userLimit", 5));
             await FreeAsync(channel, View | Permissions.Connect);
         }
 

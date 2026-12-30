@@ -170,7 +170,7 @@ public sealed class ThreadTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "remove_thread_member", Title = "Remove thread member", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageThreads, When = "Removing another member needs Manage Threads (or having started the thread)")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageThreads, When = "Removing another member needs Manage Threads, or having started the thread if it is private")]
     [Description("Remove a member from a thread. Leave userId out to make the bot itself leave")]
     public async Task<string> RemoveThreadMember(
         [Description("Thread ID")] string threadId,

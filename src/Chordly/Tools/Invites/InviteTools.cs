@@ -128,7 +128,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_invite_targets", Title = "Edit who an invite is for", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Optional = Permissions.CreateInstantInvite | Permissions.ManageGuild, When = "Not verified live: Discord does not say which permission it checks")]
+    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild, When = "An invite the bot made itself needs no permission; any other needs Manage Server")]
     [Description("Change who an invite is restricted to: add people (addUserIds), remove people (removeUserIds), or replace the whole list (replaceUserIds). " +
         "Bigger lists are processed in the background; get_invites with withTargetUsers shows how far it got")]
     public async Task<string> EditInviteTargets(

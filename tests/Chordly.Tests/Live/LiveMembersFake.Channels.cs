@@ -91,7 +91,9 @@ internal sealed partial class LiveMembersFake
             return Json(channel.DeepClone());
         }
 
-        if (!may.HasFlag(isThread ? Permissions.ManageThreads : Permissions.ManageChannels))
+        // Without Connect, Discord takes Manage Channels away on a voice or stage channel as well.
+        var needs = isThread ? Permissions.ManageThreads : (int)channel["type"]! is 2 or 13 ? Permissions.ManageChannels | Permissions.Connect : Permissions.ManageChannels;
+        if (!may.HasFlag(needs))
         {
             return Denied();
         }

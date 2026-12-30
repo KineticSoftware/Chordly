@@ -133,7 +133,7 @@ public sealed class ModerationTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_bans", Title = "Get bans", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.BanUsers)]
+    [RequiresDiscordPermissions(Permissions.BanUsers, When = "View Audit Log is enough in place of Ban Members")]
     [Description("List the banned users of the server with their ban reasons, or give userId to check whether one user is banned")]
     public async Task<string> GetBans(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,

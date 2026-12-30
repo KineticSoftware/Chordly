@@ -22,8 +22,8 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     /// <param name="channelId">Stage channel ID</param>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="topic">Stage topic (1-120 characters; required to start one)</param>
-    /// <param name="privacy">'guild_only' (default) or 'public'</param>
-    /// <param name="sendStartNotification">When starting, notify @everyone</param>
+    /// <param name="privacy">'guild_only' (default) or 'public' (deprecated by Discord)</param>
+    /// <param name="sendStartNotification">When starting, notify @everyone (the bot needs Mention Everyone)</param>
     /// <param name="eventId">When starting, link a scheduled event</param>
     /// <param name="reason">Reason for the audit log</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -35,8 +35,8 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
         [Description("Stage channel ID")] string channelId,
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Stage topic (1-120 characters; required to start one)")] string? topic = null,
-        [Description("'guild_only' (default) or 'public'")] string? privacy = null,
-        [Description("When starting, notify @everyone")] bool? sendStartNotification = null,
+        [Description("'guild_only' (default) or 'public' (deprecated by Discord)")] string? privacy = null,
+        [Description("When starting, notify @everyone (the bot needs Mention Everyone)")] bool? sendStartNotification = null,
         [Description("When starting, link a scheduled event")] string? eventId = null,
         [Description("Reason for the audit log")] string? reason = null,
         CancellationToken cancellationToken = default)

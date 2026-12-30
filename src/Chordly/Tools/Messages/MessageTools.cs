@@ -76,7 +76,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_message", Title = "Edit message", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, When = "Discord only lets the bot edit messages it sent itself. A webhook message is edited with the webhook's own token and needs no permission")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageMessages, When = "Discord only lets the bot edit messages it sent itself; on others it can only hide or show link previews, with Manage Messages. A webhook message is edited with the webhook's own token and needs no permission")]
     [Description("Edit a message the bot (or a webhook) sent. Give the parts to change: new text (content), a new embed (it replaces the embeds now on the message) or suppressEmbeds to hide or show link previews. Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
     public async Task<string> EditMessage(
         [Description("Discord message ID")] string messageId,

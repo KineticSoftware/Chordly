@@ -194,7 +194,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
     /// <param name="icon">The server's picture: base64, a data URI or an https address (PNG, JPEG or GIF, up to 8 MB). Empty removes it. A GIF needs the animated icon perk</param>
     /// <param name="splash">The invite splash image, for servers with the invite splash perk. Same kinds of value as icon</param>
     /// <param name="banner">The server banner image, for servers with the banner perk. Same kinds of value as icon</param>
-    /// <param name="discoverySplash">The discovery splash image, for Community servers. Same kinds of value as icon</param>
+    /// <param name="discoverySplash">The discovery splash image, for servers listed in Server Discovery. Same kinds of value as icon</param>
     /// <param name="homeHeader">The header image of the server home. Same kinds of value as icon</param>
     /// <param name="systemChannelFlags">The system channel messages to hide, comma-separated: join_messages, boost_messages, setup_tips, join_sticker_buttons, role_subscription_messages, role_subscription_sticker_buttons. This replaces the whole set; empty shows them all</param>
     /// <param name="widget">The server widget (enabled, and the channel its invite points at)</param>
@@ -228,7 +228,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordR
         [Description("The server's picture: base64, a data URI or an https address (PNG, JPEG or GIF, up to 8 MB). Empty removes it. A GIF needs the animated icon perk")] string? icon = null,
         [Description("The invite splash image, for servers with the invite splash perk. Same kinds of value as icon")] string? splash = null,
         [Description("The server banner image, for servers with the banner perk. Same kinds of value as icon")] string? banner = null,
-        [Description("The discovery splash image, for Community servers. Same kinds of value as icon")] string? discoverySplash = null,
+        [Description("The discovery splash image, for servers listed in Server Discovery. Same kinds of value as icon")] string? discoverySplash = null,
         [Description("The header image of the server home. Same kinds of value as icon")] string? homeHeader = null,
         [Description("The system channel messages to hide, comma-separated: join_messages, boost_messages, setup_tips, join_sticker_buttons, role_subscription_messages, role_subscription_sticker_buttons. This replaces the whole set; empty shows them all")] string? systemChannelFlags = null,
         [Description("The server widget (enabled, and the channel its invite points at)")] WidgetSettings? widget = null,

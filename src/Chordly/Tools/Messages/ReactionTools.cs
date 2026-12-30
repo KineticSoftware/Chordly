@@ -24,7 +24,7 @@ public sealed class ReactionTools(RestClient rest)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "add_reaction", Title = "Add reaction", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.AddReactions, Optional = Permissions.UseExternalEmojis, When = "Use External Emojis is needed for a custom emoji from another server")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.AddReactions, Optional = Permissions.UseExternalEmojis, When = "Add Reactions is needed only for an emoji that is not on the message yet; Use External Emojis for a custom emoji from another server")]
     [Description("Add a reaction (emoji) to a message. Use a Unicode emoji, or a custom server emoji as name:id")]
     public async Task<string> AddReaction(
         [Description("Discord channel ID")] string channelId,

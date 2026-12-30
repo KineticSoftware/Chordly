@@ -1,4 +1,4 @@
-because otherwise results look empty or `search_messages` finds nothing. Discord refuses the server-wide `search_messages` altogether (403, code 50001); the error says so |// Generates docs/PERMISSIONS.md. Integers are computed here from Discord's documented bit positions (checked against NetCord's
+// Generates docs/PERMISSIONS.md. Integers are computed here from Discord's documented bit positions (checked against NetCord's
 // Permissions enum). The C# test PermissionDocTests keeps the implemented tools in sync.
 //
 // The tool list is read from the app itself, so the code stays the source of truth:
@@ -147,7 +147,7 @@ The server never connects to the gateway, so intents only change what Discord's 
 | Intent | Needed | Effect |
 |---|---|---|
 | Server Members | To list all members, and a thread's members | **Verified:** with it off, listing members returns 403 (code 50001) while searching by name prefix still works. `get_members` with `query` uses search; with neither `userId` nor `query` (a page, or `roleId`) it lists. `get_channel` lists a thread's members, which is refused the same way. The live test checks each of these with the intent switched off |
-| Message Content | Needed to read other people's messages | **Verified:** with it off, REST returns empty `content` and no embeds or attachments for other people's messages (the bot's own messages stay readable). The message tools then append a notice saying so, because otherwise results look empty or `search_messages` finds nothing |
+| Message Content | Needed to read other people's messages | **Verified:** with it off, REST returns empty `content` and no embeds or attachments for other people's messages (the bot's own messages stay readable). The message tools then append a notice saying so, because otherwise results look empty or `search_messages` finds nothing. Discord refuses the server-wide `search_messages` altogether (403, code 50001); the error says so |
 | Presence | No | No tool uses presence |
 
 ## 6. What permission bits do not cover

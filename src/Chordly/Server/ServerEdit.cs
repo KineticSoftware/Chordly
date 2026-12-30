@@ -17,7 +17,7 @@ internal sealed class ServerEdit
     [
         ("splash", "invite splash", "the invite splash perk, boost level 1"),
         ("banner", "server banner", "the banner perk, boost level 2"),
-        ("discovery_splash", "discovery splash", "a Community server"),
+        ("discovery_splash", "discovery splash", "a server listed in Server Discovery"),
         ("home_header", "home header", "a server with the feature for it"),
     ];
 

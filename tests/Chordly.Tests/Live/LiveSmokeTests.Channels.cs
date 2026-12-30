@@ -59,7 +59,7 @@ public partial class LiveSmokeTests
             var role = await SaveAsync("save_role", "a role for the channel steps", ("name", Name + "role"), ("permissionNames", "VIEW_CHANNEL,SEND_MESSAGES"));
             if (role is not null)
             {
-                await OverwritesAsync(on.Text, role);
+                await OverwritesAsync(on.Text, on.Voice, role);
                 await HiddenAsync(on, role);
             }
 
@@ -268,7 +268,7 @@ public partial class LiveSmokeTests
         private sealed record ForumPosts(string One, string Two, string Three, string Alpha, string Gamma);
 
         /// <summary>What an overwrite does, for a role, for @everyone and for the bot itself.</summary>
-        private async Task OverwritesAsync(string channel, string role)
+        private async Task OverwritesAsync(string channel, string voice, string role)
         {
             (string, object?) here = ("channelId", channel), everyone = ("targetId", guild), itself = ("targetId", bot);
             await run.CallAsync(
@@ -295,6 +295,8 @@ public partial class LiveSmokeTests
 
             await run.SafeRefusalAsync(
                 "set_channel_permissions", "hide a channel from the bot", KeepsAccess, ["Refusing to deny the bot itself"], here, ("targetType", "member"), itself, ("denyPermissions", "VIEW_CHANNEL"));
+            await run.SafeRefusalAsync(
+                "set_channel_permissions", "keep the bot from joining a voice channel", KeepsAccess, ["Refusing to deny the bot itself", "Connect"], ("channelId", voice), ("targetType", "member"), itself, ("denyPermissions", "CONNECT"));
             await run.SafeRefusalAsync(
                 "set_channel_permissions", "hide a channel from everyone, the bot too", KeepsAccess, ["Refusing to deny View Channels (1024) to @everyone", "First allow those permissions for the bot itself"],
                 here, ("targetType", "role"), everyone, ("denyPermissions", "VIEW_CHANNEL"));
