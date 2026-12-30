@@ -25,9 +25,9 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
     /// <returns>Whether it ended in an error, and the text.</returns>
     public async Task<(bool IsError, string Text)> CallAsync(string tool, params (string Name, object? Value)[] arguments)
     {
-        await Task.Delay(pause / 4, TestContext.Current.CancellationToken);
+        await Task.Delay(pause / 4, LiveStop.Token);
         arguments = await run.WithServerAsync(tool, arguments);
-        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
         if (result.IsError != true)
         {
             run.Coverage.Used(tool, arguments);
@@ -75,7 +75,7 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
                 return Keep(tool, step, judged, text);
             }
 
-            await Task.Delay(pause * 2, TestContext.Current.CancellationToken);
+            await Task.Delay(pause * 2, LiveStop.Token);
         }
     }
 

@@ -28,7 +28,7 @@ internal sealed class LiveIntent : IDisposable
     /// <summary>The bot's username, which a member search can look for.</summary>
     /// <returns>The name.</returns>
     public async Task<string> BotNameAsync()
-        => (await _rest.GetCurrentUserAsync(cancellationToken: TestContext.Current.CancellationToken)).Username;
+        => (await _rest.GetCurrentUserAsync(cancellationToken: LiveStop.Token)).Username;
 
     /// <summary>The flags to send so that the Server Members intent is on or off and the other intents stay as they are.</summary>
     /// <param name="current">The application's flags now.</param>

@@ -35,7 +35,8 @@ public partial class LiveSmokeTests
         await using var run = await LiveRun.StartAsync(guild);
         await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         using var intent = LiveIntent.ForTestBot();
-        await intent.SetAsync(on: true); // a run that was killed may have left it off
+        await intent.SetAsync(on: true); // a run that was killed may have left either off
+        await intent.SetContentAsync(on: true);
         await SweepAsync(run);
         try
         {
@@ -56,14 +57,20 @@ public partial class LiveSmokeTests
         }
         finally
         {
-            await SweepAsync(run);
-            var report = run.Report();
-            if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
+            try
             {
-                await File.WriteAllTextAsync(path, report, CancellationToken.None);
+                await LiveStop.PutBackAsync(() => SweepAsync(run));
             }
+            finally
+            {
+                var report = run.Report();
+                if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
+                {
+                    await File.WriteAllTextAsync(path, report, CancellationToken.None);
+                }
 
-            TestContext.Current.TestOutputHelper?.WriteLine(report);
+                TestContext.Current.TestOutputHelper?.WriteLine(report);
+            }
         }
 
         var tried = run.Steps.Select(step => step.Tool).ToHashSet(StringComparer.Ordinal);
@@ -185,11 +192,18 @@ public partial class LiveSmokeTests
             }
         }
 
-        var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none" ? old : string.Empty;
-        await run.TryAsync("edit_member", "the bot's own nickname", ("userId", bot), ("nickname", Prefix));
-        await run.TryAsync("edit_member", "put it back", ("userId", bot), ("nickname", nickname));
-        await run.TryAsync("edit_bot_identity", "nickname", ("nickname", Prefix + "-bot"));
-        await run.TryAsync("edit_bot_identity", "put it back", ("nickname", nickname));
+        var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none"
+            && !old.StartsWith(Prefix, StringComparison.Ordinal) ? old : string.Empty; // a run that was killed may have left one of its own
+        try
+        {
+            await run.TryAsync("edit_member", "the bot's own nickname", ("userId", bot), ("nickname", Prefix));
+            await run.TryAsync("edit_member", "put it back", ("userId", bot), ("nickname", nickname));
+            await run.TryAsync("edit_bot_identity", "nickname", ("nickname", Prefix + "-bot"));
+        }
+        finally
+        {
+            await LiveStop.PutBackAsync(() => run.TryAsync("edit_bot_identity", "put it back", ("nickname", nickname)));
+        }
 
         if (text is null)
         {
@@ -271,7 +285,7 @@ public partial class LiveSmokeTests
         {
             forward = await LiveForward.PostAsync(source, target);
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             // Kept as one failed line, so that the rest of the run still happens. The sweep removes the channel.
             run.Fail("read_messages", "post a message and forward it", e.Message);
@@ -355,7 +369,7 @@ public partial class LiveSmokeTests
                 return true;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(2), LiveStop.Token);
         }
 
         return false;

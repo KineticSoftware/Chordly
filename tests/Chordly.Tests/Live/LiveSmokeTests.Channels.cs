@@ -15,7 +15,7 @@ public partial class LiveSmokeTests
         await run.OutsideRefusalAsync(
             "get_server", "a server that does not exist", "the test sends a made-up ID.", ["Discord error 10004", "No server with that ID exists"], ("guildId", NoSuchId));
         using var rest = LiveBot.CreateClient();
-        await new ChannelSteps(run, rest, new LiveVoice.Gateways(), LiveBot.Token(Environment.GetEnvironmentVariable), guild, bot).RunAsync();
+        await new ChannelSteps(run, rest, new LiveVoice.Gateways(LiveVoice.Intents), LiveBot.Token(Environment.GetEnvironmentVariable), guild, bot).RunAsync();
     }
 
     /// <summary>The steps on channels of their own: two categories, one channel of every kind, and a role.</summary>
@@ -351,11 +351,14 @@ public partial class LiveSmokeTests
             }
             finally
             {
-                await run.CallAsync("edit_member", "take that role back", ("userId", bot), ("removeRoleIds", role));
-                if (!await UntilAsync(() => ListsAsync(hidden)))
+                await LiveStop.PutBackAsync(async () =>
                 {
-                    await run.QuietAsync("delete_role", ("roleId", role)); // the other way back
-                }
+                    await run.CallAsync("edit_member", "take that role back", ("userId", bot), ("removeRoleIds", role));
+                    if (!await UntilAsync(() => ListsAsync(hidden)))
+                    {
+                        await run.QuietAsync("delete_role", ("roleId", role)); // the other way back
+                    }
+                });
             }
 
             await run.ExpectAsync("list_channels", "lists it again when the bot can view it", [Only("TEXT", Name + "hidden", hidden)], ("nameContains", Name + "hidden"));
@@ -492,12 +495,12 @@ public partial class LiveSmokeTests
                 finally
                 {
                     // Discord keeps a server mute after the member leaves, and lifts one only while they are in voice.
-                    await run.QuietAsync("edit_member", Me(("mute", false), ("deafen", false)));
+                    await LiveStop.PutBackAsync(() => run.QuietAsync("edit_member", Me(("mute", false), ("deafen", false))));
                 }
 
                 await OnStageAsync(voice, on.Stage);
             }
-            catch (Exception e) when (e is RestException or HttpRequestException or TimeoutException or InvalidOperationException or System.Net.WebSockets.WebSocketException)
+            catch (Exception e) when (LiveStop.IsFailedRequest(e) || e is TimeoutException or InvalidOperationException or System.Net.WebSockets.WebSocketException)
             {
                 run.Fail("edit_voice_state", "join a voice channel over the gateway", e.Message);
             }

@@ -164,7 +164,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_invite", Title = "Delete invite", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels, Optional = Permissions.ManageGuild, When = "Manage Channels is enough for invites of channels the bot can manage; Manage Server covers every invite")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels, Optional = Permissions.ManageGuild, When = "Manage Channels is enough for invites of channels the bot can manage, except one that only some people may use; Manage Server covers every invite")]
     [Description("Revokes an invite, so its link stops working")]
     public async Task<string> DeleteInvite(
         [Description("The invite's code, or its full discord.gg URL")] string inviteCode,

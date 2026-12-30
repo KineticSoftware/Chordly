@@ -48,11 +48,6 @@ public partial class LiveSmokeTests
 
     private static async Task CoverMessagesAsync(LiveRun run, string bot)
     {
-        await SectionAsync(run, "read_messages", "the Message Content intent is on", async () =>
-        {
-            using var intent = LiveIntent.ForTestBot();
-            await intent.SetContentAsync(on: true); // a run that was killed may have left it off
-        });
         var category = IdIn(await run.CallAsync("save_channel", "a category for the message checks", ("name", MessagesPrefix + "-category"), ("type", "category")));
         var main = await MessageChannelAsync(run, category, "main");
         var many = await MessageChannelAsync(run, category, "many");
@@ -111,7 +106,7 @@ public partial class LiveSmokeTests
         {
             await checks();
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             run.Fail(tool, what, "The checks stopped at a request made without a tool: " + e.Message);
         }
@@ -130,10 +125,10 @@ public partial class LiveSmokeTests
 
     /// <summary>A message as Discord has it.</summary>
     private static Task<RestMessage> MessageAsync(MessagePlace at, string channel, string message)
-        => at.Rest.GetMessageAsync(Number(channel), Number(message), cancellationToken: TestContext.Current.CancellationToken);
+        => at.Rest.GetMessageAsync(Number(channel), Number(message), cancellationToken: LiveStop.Token);
 
     private static async Task<string> PostAsync(MessagePlace at, string channel, MessageProperties message)
-        => (await at.Rest.SendMessageAsync(Number(channel), message, cancellationToken: TestContext.Current.CancellationToken)).Id.ToString(CultureInfo.InvariantCulture);
+        => (await at.Rest.SendMessageAsync(Number(channel), message, cancellationToken: LiveStop.Token)).Id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>What <c>send_message</c> can add to a message, and who it can ping.</summary>
     private static async Task SendingAsync(MessagePlace at)
@@ -611,7 +606,7 @@ public partial class LiveSmokeTests
 
         // Only this one mentions a role. The tools never do that, so it goes past them.
         var (hookId, token) = WebhookUrl.Parse(hook);
-        var pinging = await at.Rest.ExecuteWebhookAsync(hookId.Value, token, LiveMessages.Pinging($"{word} <@&{at.Role}>"), wait: true, cancellationToken: TestContext.Current.CancellationToken);
+        var pinging = await at.Rest.ExecuteWebhookAsync(hookId.Value, token, LiveMessages.Pinging($"{word} <@&{at.Role}>"), wait: true, cancellationToken: LiveStop.Token);
         ids.Add("webhook", pinging!.Id.ToString(CultureInfo.InvariantCulture));
         run.Check("search_messages", "a message that does mention a role", pinging.MentionedRoleIds.Contains(Number(at.Role)), "Discord did not take the mention, so the search for it has nothing to find.");
 
@@ -726,12 +721,12 @@ public partial class LiveSmokeTests
             for (var i = 1; i < ManyPins; i++)
             {
                 var message = await PostAsync(at, channel, new MessageProperties { Content = i == 1 ? "the first: " + at.Word + "first" : $"message {i}" });
-                await at.Rest.PinMessageAsync(Number(channel), Number(message), cancellationToken: TestContext.Current.CancellationToken);
+                await at.Rest.PinMessageAsync(Number(channel), Number(message), cancellationToken: LiveStop.Token);
             }
 
             return (await PostAsync(at, channel, new MessageProperties { Content = "the last" }), string.Empty);
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             return (null, e.Message);
         }

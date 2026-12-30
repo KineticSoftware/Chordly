@@ -78,7 +78,7 @@ public partial class LiveSmokeTests
         {
             return await ask();
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             run.Fail(tool, step + " (asked of Discord directly)", e.Message);
             return null;
@@ -134,7 +134,7 @@ public partial class LiveSmokeTests
     /// <summary>Emoji of the application and of the server in each format and from each kind of source, and then the sounds, one of which shows an emoji.</summary>
     private static async Task EmojiFormatsAsync(LiveRun run, RestClient rest, string? role, string bot, Func<string, string> reason)
     {
-        var me = await AskCommunityAsync(run, "save_expression", "the bot's own picture", () => rest.GetCurrentUserAsync(cancellationToken: TestContext.Current.CancellationToken));
+        var me = await AskCommunityAsync(run, "save_expression", "the bot's own picture", () => rest.GetCurrentUserAsync(cancellationToken: LiveStop.Token));
         var png = LiveFiles.Png(64);
         (string Label, string Argument, string? Value)[] sources =
         [
@@ -290,7 +290,7 @@ public partial class LiveSmokeTests
     private static ulong CommunityId(string id) => ulong.Parse(id, CultureInfo.InvariantCulture);
 
     private static Task<GuildScheduledEvent?> EventAsync(LiveRun run, RestClient rest, ulong guild, string id, string step)
-        => AskCommunityAsync(run, "save_event", step, () => rest.GetGuildScheduledEventAsync(guild, CommunityId(id), cancellationToken: TestContext.Current.CancellationToken));
+        => AskCommunityAsync(run, "save_event", step, () => rest.GetGuildScheduledEventAsync(guild, CommunityId(id), cancellationToken: LiveStop.Token));
 
     /// <summary>An event outside Discord: every field, its picture, who is interested, and its way from scheduled to completed.</summary>
     private static async Task OutsideEventAsync(LiveRun run, RestClient rest, ulong guild, DateTimeOffset start, string bot, Func<string, string> reason)
@@ -492,7 +492,7 @@ public partial class LiveSmokeTests
         }
 
         run.Check("create_invite", "the answer says what was made", LiveRun.Missing(made!, ["Max Age: Never expires", "Max Uses: Unlimited", "Temporary membership: True"]) is null, "It does not name each option.");
-        if (await AskCommunityAsync(run, "create_invite", "the invite's options", () => rest.GetGuildChannelInvitesAsync(CommunityId(voice), cancellationToken: TestContext.Current.CancellationToken)) is { } invites)
+        if (await AskCommunityAsync(run, "create_invite", "the invite's options", () => rest.GetGuildChannelInvitesAsync(CommunityId(voice), cancellationToken: LiveStop.Token)) is { } invites)
         {
             run.Check("create_invite", "the invite is for ever and temporary", invites.Any(invite => invite.Code == code && invite is { Temporary: true, MaxAge: 0, MaxUses: 0 }), "Discord has other options for it.");
         }
@@ -536,7 +536,7 @@ public partial class LiveSmokeTests
         }
 
         run.Check("create_invite", "the answer says who it is for", LiveRun.Missing(made!, ["Only usable by: " + bot, .. role is null ? (string[])[] : ["Gives roles: " + role]]) is null, "It does not name the person and the role.");
-        if (role is not null && await AskCommunityAsync(run, "create_invite", "the invite's role", () => rest.GetInviteAsync(code, cancellationToken: TestContext.Current.CancellationToken)) is { } invite)
+        if (role is not null && await AskCommunityAsync(run, "create_invite", "the invite's role", () => rest.GetInviteAsync(code, cancellationToken: LiveStop.Token)) is { } invite)
         {
             run.Check("create_invite", "the invite gives the role", invite.Roles?.Any(given => given.Id == CommunityId(role)) == true, "Discord names no such role for it.");
         }
@@ -545,7 +545,7 @@ public partial class LiveSmokeTests
         (string, object?)[] lookUp = [("inviteCode", code), ("withTargetUsers", true)];
         await run.ExpectHiddenAsync("get_invites", "who a new invite is for", new([("the bot alone", "\nOnly usable by: " + bot), ("the finished list", "\nLast change to the list: Completed (1 of 1 users)")]), lookUp);
 
-        var owner = (await AskCommunityAsync(run, "edit_invite_targets", "the server's owner", () => rest.GetGuildAsync(guild, cancellationToken: TestContext.Current.CancellationToken)))?.OwnerId.ToString(CultureInfo.InvariantCulture);
+        var owner = (await AskCommunityAsync(run, "edit_invite_targets", "the server's owner", () => rest.GetGuildAsync(guild, cancellationToken: LiveStop.Token)))?.OwnerId.ToString(CultureInfo.InvariantCulture);
         if (owner is not null && owner != bot)
         {
             var second = ("the second person", owner);
@@ -590,8 +590,8 @@ public partial class LiveSmokeTests
         const string Tool = "edit_bot_identity", Started = Prefix + "-started", Kept = Prefix + "-kept", Changed = Prefix + "-changed";
         var server = guild.ToString(CultureInfo.InvariantCulture);
         var user = CommunityId(bot);
-        Task<GuildUser?> MemberAsync(string step) => AskCommunityAsync(run, Tool, step, () => rest.GetGuildUserAsync(guild, user, cancellationToken: TestContext.Current.CancellationToken));
-        Task<CurrentUser?> AccountAsync() => AskCommunityAsync(run, Tool, "the bot's account", () => rest.GetCurrentUserAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Task<GuildUser?> MemberAsync(string step) => AskCommunityAsync(run, Tool, step, () => rest.GetGuildUserAsync(guild, user, cancellationToken: LiveStop.Token));
+        Task<CurrentUser?> AccountAsync() => AskCommunityAsync(run, Tool, "the bot's account", () => rest.GetCurrentUserAsync(cancellationToken: LiveStop.Token));
         Task ShowsAsync(string step, string nickname) => run.ExpectAsync("get_bot_identity", step, [$"Nickname in server {server}: {nickname}"]);
 
         if (await MemberAsync("the profile before") is not { } before || await AccountAsync() is not { } account)
@@ -609,8 +609,8 @@ public partial class LiveSmokeTests
         try
         {
             string avatar = Path.Combine(folder, "avatar.png"), banner = Path.Combine(folder, "banner.png");
-            await File.WriteAllBytesAsync(avatar, PictureBytes(128), TestContext.Current.CancellationToken);
-            await File.WriteAllBytesAsync(banner, PictureBytes(320), TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(avatar, PictureBytes(128), LiveStop.Token);
+            await File.WriteAllBytesAsync(banner, PictureBytes(320), LiveStop.Token);
 
             string? startedAvatar = null, startedBanner = null;
             await using (var first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner)))
@@ -704,7 +704,7 @@ public partial class LiveSmokeTests
                     cancellationToken: CancellationToken.None);
             }
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             run.Fail("edit_bot_identity", "put the bot's profile back", e.Message);
         }

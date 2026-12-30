@@ -43,7 +43,7 @@ internal sealed partial class LiveRun
                 return false;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
     }
 

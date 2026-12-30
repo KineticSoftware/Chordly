@@ -41,13 +41,21 @@ public class LiveVoiceTests
     }
 
     [Fact]
+    public async Task A_connection_that_fails_is_not_kept()
+    {
+        using var gateway = new FakeGateway(new FakeDiscordHandler()) { OpenFailure = new HttpRequestException("no way") };
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => LiveVoice.ConnectAsync(gateway, FakeDiscordHandler.Token, Guild));
+    }
+
+    [Fact]
     public void Statuses_and_voice_states_are_asked_for_and_nothing_privileged()
         => Assert.Equal(GatewayIntents.Guilds | GatewayIntents.GuildVoiceStates, LiveVoice.Intents);
 
     [Fact]
     public void The_run_makes_its_own_client()
     {
-        using var client = new LiveVoice.Gateways().Create(FakeDiscordHandler.Token, presence: null);
+        using var client = new LiveVoice.Gateways(LiveVoice.Intents).Create(FakeDiscordHandler.Token, presence: null);
 
         Assert.Equal(FakeDiscordHandler.BotId, client.Id);
     }

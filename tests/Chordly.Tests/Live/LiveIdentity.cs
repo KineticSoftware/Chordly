@@ -52,7 +52,7 @@ internal sealed class LiveIdentity : IAsyncDisposable
                 }
             },
         });
-        return new LiveIdentity(await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken), said);
+        return new LiveIdentity(await McpClient.CreateAsync(transport, cancellationToken: LiveStop.Token), said);
     }
 
     /// <summary>Changes the bot's nickname and bio through this process, which then remembers them.</summary>
@@ -62,7 +62,7 @@ internal sealed class LiveIdentity : IAsyncDisposable
     public async Task<(bool IsError, string Text)> RenameAsync(string nickname, string bio)
     {
         var result = await _client.CallToolAsync(
-            "edit_bot_identity", new Dictionary<string, object?> { ["nickname"] = nickname, ["bio"] = bio }, cancellationToken: TestContext.Current.CancellationToken);
+            "edit_bot_identity", new Dictionary<string, object?> { ["nickname"] = nickname, ["bio"] = bio }, cancellationToken: LiveStop.Token);
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
     }
 

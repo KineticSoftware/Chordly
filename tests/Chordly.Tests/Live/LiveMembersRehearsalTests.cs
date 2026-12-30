@@ -147,7 +147,7 @@ public class LiveMembersRehearsalTests
             MemberRest = memberRest,
             ByBot = run.TestBot(TimeSpan.Zero),
             ByMember = new LiveActor(run, byMember.Client, TimeSpan.Zero),
-            JoinVoiceAsync = () => ConnectAsync(voice, () => LiveMemberVoice.ConnectAsync(voice, FakeDiscordHandler.Token, GuildId.ToString())),
+            JoinVoiceAsync = () => ConnectAsync(voice, () => LiveVoice.ConnectAsync(voice, FakeDiscordHandler.Token, GuildId.ToString())),
             ListenAsync = () => ConnectAsync(presence, () => LivePresence.ConnectAsync(presence, FakeDiscordHandler.Token)),
             AppearAsync = (status, text) =>
             {

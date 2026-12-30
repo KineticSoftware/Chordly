@@ -84,7 +84,7 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `get_bot_identity` | - | - | implemented |  |
 | `leave_server` | - | - | implemented |  |
 | `create_invite` | Create Invite, View Channels | - | implemented |  |
-| `delete_invite` | Manage Channels, View Channels | Manage Server | implemented | Manage Channels is enough for invites of channels the bot can manage; Manage Server covers every invite |
+| `delete_invite` | Manage Channels, View Channels | Manage Server | implemented | Manage Channels is enough for invites of channels the bot can manage, except one that only some people may use; Manage Server covers every invite |
 | `edit_invite_targets` | - | Manage Server | implemented | An invite the bot made itself needs no permission; any other needs Manage Server |
 | `get_invites` | - | Manage Channels, Manage Server, View Audit Log, View Channels | implemented | Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite |
 | `ban_member` | Ban Members | Manage Server | implemented | Role hierarchy applies; banning several users at once also needs Manage Server |

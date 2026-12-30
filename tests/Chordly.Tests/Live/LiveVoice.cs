@@ -4,17 +4,18 @@ using System.Text.Json;
 using Chordly.Common;
 using NetCord;
 using NetCord.Gateway;
+using WebSocketException = System.Net.WebSockets.WebSocketException;
 
 namespace Chordly.Tests.Live;
 
 /// <summary>
-/// The test bot's own place in a voice or stage channel. A bot can only join one over the gateway, which no tool does, so the live
-/// run joins this way, sends no audio, and then lets the tools act on the bot. It also hears the status line of a voice channel,
+/// A bot's own place in a voice or stage channel. A bot can only join one over the gateway, which no tool does, so the live run joins
+/// this way, sends no audio, and then lets the tools act on the bot: the test bot itself, or the member bot from the outside. It also hears the status line of a voice channel,
 /// which Discord tells nobody over REST.
 /// </summary>
 internal sealed class LiveVoice : IAsyncDisposable
 {
-    /// <summary>What the connection asks for: voice channel statuses come with the first, voice states with the second.</summary>
+    /// <summary>What the connection asks for: voice channel statuses come with the first, voice states with the second. Neither is privileged.</summary>
     internal const GatewayIntents Intents = GatewayIntents.Guilds | GatewayIntents.GuildVoiceStates;
 
     private readonly GatewayClient _client;
@@ -29,29 +30,48 @@ internal sealed class LiveVoice : IAsyncDisposable
 
     /// <summary>Opens the connection and waits until Discord says it is ready.</summary>
     /// <param name="gateways">Makes the client.</param>
-    /// <param name="token">The test bot's token.</param>
+    /// <param name="token">The bot's token.</param>
     /// <param name="guild">ID of the test server.</param>
     /// <returns>The connection, in no voice channel yet.</returns>
     public static async Task<LiveVoice> ConnectAsync(GatewayFactory gateways, string token, string guild)
     {
         var client = gateways.Create(token, presence: null);
         var voice = new LiveVoice(client, Id(guild));
+        client.UnknownEvent += dispatch =>
+        {
+            voice.Hear(dispatch.Name, dispatch.Data);
+            return default;
+        };
+        await OpenAsync(client);
+        return voice;
+    }
+
+    /// <summary>Starts a gateway client and waits until Discord says it is ready. One that does not get there is closed.</summary>
+    /// <param name="client">The client.</param>
+    /// <returns>The same client, connected.</returns>
+    internal static async Task<GatewayClient> OpenAsync(GatewayClient client)
+    {
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         client.Ready += _ =>
         {
             ready.TrySetResult();
             return default;
         };
-        client.UnknownEvent += dispatch =>
+        client.Disconnect += end =>
         {
-            voice.Hear(dispatch.Name, dispatch.Data);
+            // Such as for an intent the bot does not have. Discord would not answer another try either.
+            if (!end.Reconnect)
+            {
+                ready.TrySetException(new WebSocketException($"Discord closed the connection with code {end.CloseStatus}."));
+            }
+
             return default;
         };
         try
         {
-            await client.StartAsync(cancellationToken: TestContext.Current.CancellationToken);
-            await ready.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-            return voice;
+            await client.StartAsync(cancellationToken: LiveStop.Token);
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(30), LiveStop.Token);
+            return client;
         }
         catch
         {
@@ -63,7 +83,7 @@ internal sealed class LiveVoice : IAsyncDisposable
     /// <summary>Joins a voice or stage channel. Discord answers later, so the caller looks for the voice state.</summary>
     /// <param name="channel">ID of the channel.</param>
     public ValueTask JoinAsync(string channel)
-        => _client.UpdateVoiceStateAsync(new VoiceStateProperties(_guild, Id(channel)) { SelfMute = true, SelfDeaf = false }, cancellationToken: TestContext.Current.CancellationToken);
+        => _client.UpdateVoiceStateAsync(new VoiceStateProperties(_guild, Id(channel)) { SelfMute = true, SelfDeaf = false }, cancellationToken: LiveStop.Token);
 
     /// <summary>Waits a while for Discord to report the status line of a voice channel.</summary>
     /// <param name="channel">ID of the channel.</param>
@@ -78,7 +98,7 @@ internal sealed class LiveVoice : IAsyncDisposable
                 return true;
             }
 
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            await Task.Delay(200, LiveStop.Token);
         }
 
         return false;
@@ -93,7 +113,7 @@ internal sealed class LiveVoice : IAsyncDisposable
         {
             await _client.UpdateVoiceStateAsync(new VoiceStateProperties(_guild, null), cancellationToken: limit.Token);
         }
-        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or System.Net.WebSockets.WebSocketException)
+        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or WebSocketException)
         {
             // The connection is gone, and Discord takes the bot out of voice with it.
         }
@@ -111,11 +131,12 @@ internal sealed class LiveVoice : IAsyncDisposable
 
     private static ulong Id(string id) => ulong.Parse(id, CultureInfo.InvariantCulture);
 
-    /// <summary>Makes a connection with the intents above; Chordly's own asks for none.</summary>
-    internal sealed class Gateways : GatewayFactory
+    /// <summary>Makes a connection with the given intents; Chordly's own asks for none.</summary>
+    /// <param name="intents">What the connection asks for.</param>
+    internal sealed class Gateways(GatewayIntents intents) : GatewayFactory
     {
         /// <inheritdoc />
         public override GatewayClient Create(string token, PresenceProperties? presence)
-            => new(new BotToken(token), new GatewayClientConfiguration { Intents = Intents, Presence = presence });
+            => new(new BotToken(token), new GatewayClientConfiguration { Intents = intents, Presence = presence });
     }
 }

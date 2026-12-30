@@ -48,7 +48,7 @@ internal static partial class LiveHttp
                 TransportMode = HttpTransportMode.StreamableHttp,
                 AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = "Bearer " + token },
             }),
-            cancellationToken: TestContext.Current.CancellationToken);
+            cancellationToken: LiveStop.Token);
 
     /// <summary>What the server answers to a call with this token, or with none.</summary>
     /// <param name="address">Where the server listens.</param>
@@ -62,7 +62,7 @@ internal static partial class LiveHttp
             Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
-        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
+        using var response = await http.SendAsync(request, LiveStop.Token);
         return response.StatusCode;
     }
 
@@ -78,18 +78,18 @@ internal static partial class LiveHttp
         {
             try
             {
-                using var response = await http.GetAsync(new Uri(address, "/healthz"), TestContext.Current.CancellationToken);
+                using var response = await http.GetAsync(new Uri(address, "/healthz"), LiveStop.Token);
                 if (response.IsSuccessStatusCode)
                 {
                     return true;
                 }
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !TestContext.Current.CancellationToken.IsCancellationRequested)
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !LiveStop.Token.IsCancellationRequested)
             {
                 // Not up yet.
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(500, LiveStop.Token);
         }
         while (watch.Elapsed < limit);
         return false;

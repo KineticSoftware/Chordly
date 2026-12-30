@@ -33,7 +33,7 @@ internal static class LiveForward
     {
         var source = ulong.Parse(from, System.Globalization.CultureInfo.InvariantCulture);
         var target = ulong.Parse(to, System.Globalization.CultureInfo.InvariantCulture);
-        var cancellationToken = TestContext.Current.CancellationToken;
+        var cancellationToken = LiveStop.Token;
         using var rest = LiveBot.CreateClient();
         using var file = new MemoryStream("chordly live test"u8.ToArray());
         var message = await rest.SendMessageAsync(source, Source(file), cancellationToken: cancellationToken);

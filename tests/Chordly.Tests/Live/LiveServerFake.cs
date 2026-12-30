@@ -89,6 +89,11 @@ internal sealed partial class LiveServerFake
 
     private static HttpResponseMessage Error(int code, HttpStatusCode status = HttpStatusCode.Forbidden) => Json(FakeDiscordHandler.Error(code, "Refused"), status);
 
+    /// <summary>What the server shows of a picture it was given. The same picture has the same hash.</summary>
+    /// <param name="picture">The picture as a data URI.</param>
+    /// <returns>The hash.</returns>
+    public static string HashOf(string picture) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(picture)))[..32];
+
     private static HttpResponseMessage List(IEnumerable<JsonObject> items) => Json(new JsonArray([.. items.Select(item => item.DeepClone())]));
 
     /// <summary>Copies the fields that were sent over the ones that are there. An ID sent as a number is kept as text, as Discord does.</summary>
@@ -187,12 +192,18 @@ internal sealed partial class LiveServerFake
                     sent["description"] = description.Trim();
                 }
 
+                // Discord tells a picture's hash and does not take one.
+                if (LiveJson.Text(sent, "icon") is { } icon && !icon.StartsWith("data:image/", StringComparison.Ordinal))
+                {
+                    return Error(50035, HttpStatusCode.BadRequest);
+                }
+
                 foreach (var picture in (string[])["icon", "splash", "banner", "discovery_splash", "home_header"])
                 {
                     if (sent.ContainsKey(picture))
                     {
                         // An icon needs no perk, and a discovery splash only a Community server; the others are left out without a word.
-                        sent[picture] = sent[picture] is null || picture is not ("icon" or "discovery_splash") ? null : "a-hash";
+                        sent[picture] = sent[picture] is null || picture is not ("icon" or "discovery_splash") ? null : HashOf(LiveJson.Text(sent, picture)!);
                     }
                 }
 

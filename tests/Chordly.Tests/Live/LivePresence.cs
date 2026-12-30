@@ -43,7 +43,7 @@ internal sealed class LivePresence : IAsyncDisposable
             shown[presence.User.Id] = (presence.Status, presence.Activities?.FirstOrDefault(activity => activity.Type == UserActivityType.Custom)?.State);
             return default;
         };
-        return new LivePresence(await LiveMemberVoice.OpenAsync(client), shown);
+        return new LivePresence(await LiveVoice.OpenAsync(client), shown);
     }
 
     /// <summary>Waits a while until a user is shown in some way.</summary>
@@ -62,7 +62,7 @@ internal sealed class LivePresence : IAsyncDisposable
                 return true;
             }
 
-            await Task.Delay(200, TestContext.Current.CancellationToken);
+            await Task.Delay(200, LiveStop.Token);
         }
 
         return false;

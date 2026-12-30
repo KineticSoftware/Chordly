@@ -42,7 +42,7 @@ internal sealed record LiveFixtures(string Channel, string Message, string Poll,
     {
         using var rest = LiveBot.CreateClient();
         List<(ulong Id, ulong Author, bool IsBot, string Content, string? Poll)> messages = [];
-        await foreach (var message in rest.GetMessagesAsync(ulong.Parse(channel, CultureInfo.InvariantCulture)).WithCancellation(TestContext.Current.CancellationToken))
+        await foreach (var message in rest.GetMessagesAsync(ulong.Parse(channel, CultureInfo.InvariantCulture)).WithCancellation(LiveStop.Token))
         {
             messages.Add((message.Id, message.Author.Id, message.Author.IsBot, message.Content, message.Poll?.Question.Text));
         }

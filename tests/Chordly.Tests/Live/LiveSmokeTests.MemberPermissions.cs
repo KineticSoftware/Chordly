@@ -97,7 +97,7 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("create_thread", "a forum post, without Create Public Threads", forum, View | Send, Send), [Name + "-post"], ("channelId", forum), ("name", Name + "-post"), ("content", "a post"));
 
             var theirs = await MakeThreadAsync(stage.BotRest, "theirs", isPrivate: false);
-            await RawRest.SendEmptyAsync(stage.BotRest, HttpMethod.Delete, $"/channels/{theirs}/thread-members/@me", null, TestContext.Current.CancellationToken);
+            await RawRest.SendEmptyAsync(stage.BotRest, HttpMethod.Delete, $"/channels/{theirs}/thread-members/@me", null, LiveStop.Token);
             await NeedsAsync(new("send_message", "in a thread, without Send Messages", _text, View | Speak, Speak), ["Message sent successfully"], ("channelId", theirs), ("content", "in the thread"));
             await NeedsAsync(new("add_thread_member", "somebody else", _text, View | Speak, Speak), [$"Added user {_bot}"], ("threadId", theirs), ("userId", _bot));
             await NeedsAsync(new("remove_thread_member", "somebody else", _text, View | Manage, Manage), [$"Removed user {_bot}"], ("threadId", theirs), ("userId", _bot));
@@ -111,13 +111,13 @@ public partial class LiveSmokeTests
             var closed = await MakeThreadAsync(stage.MemberRest, "own-closed", isPrivate: true);
             foreach (var thread in (string[])[open, closed])
             {
-                await RawRest.SendEmptyAsync(stage.MemberRest, HttpMethod.Put, $"/channels/{thread}/thread-members/{_bot}", null, TestContext.Current.CancellationToken);
+                await RawRest.SendEmptyAsync(stage.MemberRest, HttpMethod.Put, $"/channels/{thread}/thread-members/{_bot}", null, LiveStop.Token);
             }
 
             await WithoutAsync(new("remove_thread_member", "from a public thread it started", _text, View | Speak | Manage, Manage), ("threadId", open), ("userId", _bot));
             await OnlyAsync(new("remove_thread_member", "from a private thread it started, without Manage Threads", _text, View | Speak, 0), [$"Removed user {_bot}"], ("threadId", closed), ("userId", _bot));
 
-            await RawRest.SendAsync(stage.BotRest, HttpMethod.Patch, $"/channels/{theirs}", new JsonObject { ["archived"] = true }, null, TestContext.Current.CancellationToken);
+            await RawRest.SendAsync(stage.BotRest, HttpMethod.Patch, $"/channels/{theirs}", new JsonObject { ["archived"] = true }, null, LiveStop.Token);
             await NeedsAsync(new("list_threads", "archived", _text, View | History, History), [theirs], ("channelId", _text), ("status", "archived"));
             await NeedsAsync(new("list_threads", "private and archived", _text, View | History | Manage, Manage), ["private"], ("channelId", _text), ("status", "private"));
             await NeedsAsync(new("delete_channel", "somebody else's thread", _text, View | Manage, Manage), ["Deleted THREAD channel"], ("channelId", theirs));
@@ -135,14 +135,14 @@ public partial class LiveSmokeTests
                 await OnlyAsync(new("edit_invite_targets", "of its own invite, without Manage Server", _text, View, 0), ["added 1 and removed 0 users"], ("inviteCode", own), ("addUserIds", _bot));
             }
 
-            var theirs = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, TestContext.Current.CancellationToken))!["code"]!;
+            var theirs = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;
             await FreeAsync(_text, View);
             await NeedsAsync(new("edit_invite_targets", "of somebody else's invite", null, Permissions.ManageGuild, Permissions.ManageGuild), ["added 1 and removed 0 users"], ("inviteCode", theirs), ("addUserIds", _bot));
             await HoldAsync(0);
             await NeedsAsync(new("get_invites", "of a channel", _text, View | Manage, Manage), [theirs], ("channelId", _text));
             // One that is for some people only is the server's to manage.
             await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", theirs));
-            var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, TestContext.Current.CancellationToken))!["code"]!;
+            var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;
             await HoldAsync(0);
             await NeedsAsync(new("delete_invite", "somebody else's", _text, View | Manage, Manage), ["Successfully deleted invite"], ("inviteCode", open));
 
@@ -232,7 +232,7 @@ public partial class LiveSmokeTests
                 ["scheduled_start_time"] = start.ToString("O", CultureInfo.InvariantCulture),
                 ["scheduled_end_time"] = start.AddHours(1).ToString("O", CultureInfo.InvariantCulture),
             };
-            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/scheduled-events", body, null, TestContext.Current.CancellationToken))!["id"]!;
+            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/scheduled-events", body, null, LiveStop.Token))!["id"]!;
             try
             {
                 await NeedsAsync(
@@ -349,13 +349,13 @@ public partial class LiveSmokeTests
             if ((allow | deny) != 0)
             {
                 var body = new JsonObject { ["type"] = 1, ["allow"] = Number(allow), ["deny"] = Number(deny) };
-                await RawRest.SendAsync(stage.BotRest, HttpMethod.Put, $"/channels/{channel}/permissions/{_member}", body, null, TestContext.Current.CancellationToken);
+                await RawRest.SendAsync(stage.BotRest, HttpMethod.Put, $"/channels/{channel}/permissions/{_member}", body, null, LiveStop.Token);
                 return;
             }
 
             try
             {
-                await RawRest.SendEmptyAsync(stage.BotRest, HttpMethod.Delete, $"/channels/{channel}/permissions/{_member}", null, TestContext.Current.CancellationToken);
+                await RawRest.SendEmptyAsync(stage.BotRest, HttpMethod.Delete, $"/channels/{channel}/permissions/{_member}", null, LiveStop.Token);
             }
             catch (RestException e) when (e.StatusCode == HttpStatusCode.NotFound)
             {
@@ -393,7 +393,7 @@ public partial class LiveSmokeTests
         }
 
         private async Task<Permissions> InChannelAsync(string channel, string user)
-            => Read(await RawRest.GetAsync(stage.BotRest, $"/channels/{channel}/permissions/member/{user}", TestContext.Current.CancellationToken, "?implicit=false"));
+            => Read(await RawRest.GetAsync(stage.BotRest, $"/channels/{channel}/permissions/member/{user}", LiveStop.Token, "?implicit=false"));
 
         private static Permissions Read(JsonNode? answer) => (Permissions)ulong.Parse((string)answer!["permissions"]!, CultureInfo.InvariantCulture);
 

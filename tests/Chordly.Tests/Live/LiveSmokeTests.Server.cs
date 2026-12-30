@@ -123,7 +123,7 @@ public partial class LiveSmokeTests
         /// <summary>Asks Discord for something without a tool.</summary>
         /// <param name="route">The route.</param>
         /// <returns>The request, not yet made.</returns>
-        public Func<Task<JsonNode?>> Get(FormattableString route) => () => RawRest.GetAsync(Rest, route, TestContext.Current.CancellationToken);
+        public Func<Task<JsonNode?>> Get(FormattableString route) => () => RawRest.GetAsync(Rest, route, LiveStop.Token);
 
         /// <summary>One of the server's roles, as Discord has it. No tool shows whether a role is hoisted or mentionable later on.</summary>
         /// <param name="id">ID of the role.</param>
@@ -309,8 +309,11 @@ public partial class LiveSmokeTests
         }
         finally
         {
-            await run.CallAsync("edit_member", "the nickname as it was", ("userId", scene.Bot), ("nickname", nickname ?? string.Empty));
-            await run.LeftBehindAsync("edit_member", "the nickname as it was, read back", scene.Get($"/guilds/{scene.Guild}/members/{scene.Bot}"), ("nick", nickname));
+            await LiveStop.PutBackAsync(async () =>
+            {
+                await run.CallAsync("edit_member", "the nickname as it was", ("userId", scene.Bot), ("nickname", nickname ?? string.Empty));
+                await run.LeftBehindAsync("edit_member", "the nickname as it was, read back", scene.Get($"/guilds/{scene.Guild}/members/{scene.Bot}"), ("nick", nickname));
+            });
         }
     }
 
@@ -669,7 +672,7 @@ public partial class LiveSmokeTests
         }
         finally
         {
-            await run.RemoveAsync("delete_template", "the template of the server steps", ("code", code));
+            await LiveStop.PutBackAsync(() => run.RemoveAsync("delete_template", "the template of the server steps", ("code", code)));
         }
 
         await run.LacksAsync("get_server", "without the deleted template", [code], ("include", "templates"));
@@ -687,7 +690,7 @@ public partial class LiveSmokeTests
         {
             settings = await LiveServerSettings.ReadAsync(scene.Rest, scene.Guild);
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             run.Fail("edit_server", "read the settings", "Nothing was changed, because the settings could not be read first: " + e.Message);
             return;
@@ -789,7 +792,10 @@ public partial class LiveSmokeTests
 
         var bot = ulong.Parse(scene.Bot, CultureInfo.InvariantCulture);
         var place = ulong.Parse(rules, CultureInfo.InvariantCulture);
-        if ((LiveJson.At(await run.AskDiscordAsync("edit_server", "the rules channel", scene.Get($"/channels/{place}")), "permission_overwrites") as JsonArray)?.Any(each => LiveJson.Text(each, "id") == scene.Bot) != false)
+        var overwrites = LiveJson.At(await run.AskDiscordAsync("edit_server", "the rules channel", scene.Get($"/channels/{place}")), "permission_overwrites") as JsonArray;
+        var own = overwrites?.FirstOrDefault(each => LiveJson.Text(each, "id") == scene.Bot);
+        var isLeft = LiveJson.Text(own, "allow") == ((ulong)Permissions.SendMessages).ToString(CultureInfo.InvariantCulture) && LiveJson.Text(own, "deny") == "0"; // by a run that was killed
+        if (overwrites is null || (own is not null && !isLeft))
         {
             run.Skip("edit_server", "the rules channel could not be read, or has a permission overwrite for the bot already; take that away to have it checked");
             return;
@@ -797,7 +803,7 @@ public partial class LiveSmokeTests
 
         try
         {
-            await scene.Rest.ModifyGuildChannelPermissionsAsync(place, new PermissionOverwriteProperties(bot, PermissionOverwriteType.User) { Allowed = Permissions.SendMessages }, cancellationToken: TestContext.Current.CancellationToken);
+            await scene.Rest.ModifyGuildChannelPermissionsAsync(place, new PermissionOverwriteProperties(bot, PermissionOverwriteType.User) { Allowed = Permissions.SendMessages }, cancellationToken: LiveStop.Token);
             await run.ShowsAsync("edit_server", "rules channel", [": rules channel."], ("rulesChannelId", text));
             await run.LeftBehindAsync("edit_server", "the other rules channel", scene.Get($"/guilds/{scene.Guild}"), ("rules_channel_id", text));
             await run.CallAsync("edit_server", "the rules channel there was", ("rulesChannelId", rules));
@@ -820,7 +826,7 @@ public partial class LiveSmokeTests
             {
                 await request();
             }
-            catch (Exception e) when (e is RestException or HttpRequestException)
+            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
                 run.Fail("edit_server", "rules channel", failure + ": " + e.Message);
             }
@@ -828,7 +834,7 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>Gives the server another icon and then the one it had, which has the same hash as before.</summary>
-    private static async Task OtherIconAsync(ServerScene scene, string hash)
+    private static async Task OtherIconAsync(ServerScene scene, LiveServerSettings settings, string hash)
     {
         const string Tool = "edit_server";
         var run = scene.Run;
@@ -837,13 +843,15 @@ public partial class LiveSmokeTests
         try
         {
             using var http = new HttpClient();
-            original = "data:image/png;base64," + Convert.ToBase64String(await http.GetByteArrayAsync($"https://cdn.discordapp.com/icons/{scene.Server}/{hash}.png?size=4096", TestContext.Current.CancellationToken));
+            original = "data:image/png;base64," + Convert.ToBase64String(await http.GetByteArrayAsync($"https://cdn.discordapp.com/icons/{scene.Server}/{hash}.png?size=4096", LiveStop.Token));
         }
         catch (HttpRequestException e)
         {
             run.Fail(Tool, "the server's own icon", "The icon was not changed, because it could not be downloaded first: " + e.Message);
             return;
         }
+
+        settings.Icon = original;
 
         // The same picture first: when Discord would not keep it as it was, nothing else is tried.
         await run.CallAsync(Tool, "the icon it has", ("icon", original));
@@ -859,8 +867,11 @@ public partial class LiveSmokeTests
         }
         finally
         {
-            await run.CallAsync(Tool, "the icon it had", ("icon", original));
-            await IsAsync("the icon it had is back", now => now == hash);
+            await LiveStop.PutBackAsync(async () =>
+            {
+                await run.CallAsync(Tool, "the icon it had", ("icon", original));
+                await IsAsync("the icon it had is back", now => now == hash);
+            });
         }
 
         async Task<bool> IsAsync(string step, Func<string?, bool> right)
@@ -887,7 +898,7 @@ public partial class LiveSmokeTests
         }
         else
         {
-            await OtherIconAsync(scene, LiveJson.Text(settings.Before.Guild, "icon")!);
+            await OtherIconAsync(scene, settings, LiveJson.Text(settings.Before.Guild, "icon")!);
         }
 
         if (settings.Has("INVITE_SPLASH") || settings.Has("BANNER") || settings.Has("DISCOVERABLE"))

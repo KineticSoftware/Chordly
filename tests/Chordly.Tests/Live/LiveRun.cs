@@ -80,7 +80,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     }
 
     public async Task<IReadOnlyList<string>> ToolNamesAsync()
-        => [.. (await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(tool => tool.Name)];
+        => [.. (await _live.ListToolsAsync(cancellationToken: LiveStop.Token)).Select(tool => tool.Name)];
 
     /// <summary>Calls a tool that is expected to work, and returns its answer, or null when it did not.</summary>
     public async Task<string?> CallAsync(string tool, string step, params (string Name, object? Value)[] arguments)
@@ -170,7 +170,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
                 return;
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
 
         await ExpectAsync(tool, step, expected, arguments); // the line that says what is missing
@@ -352,7 +352,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// </summary>
     public async Task CheckParametersAsync()
     {
-        var tools = await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var tools = await _live.ListToolsAsync(cancellationToken: LiveStop.Token);
         foreach (var (path, problem) in Coverage.Problems(tools.Select(tool => (tool.Name, tool.JsonSchema)), LiveCoverage.Exceptions))
         {
             Fail(path.Split('.')[0], "parameters: " + path, problem);
@@ -398,7 +398,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
                 }
             },
         });
-        return await McpClient.CreateAsync(transport, options, cancellationToken: TestContext.Current.CancellationToken);
+        return await McpClient.CreateAsync(transport, options, cancellationToken: LiveStop.Token);
     }
     /// <summary>What a server process is started with, over what it takes from the developer's environment.</summary>
     /// <param name="guildId">The only server it may act in.</param>
@@ -452,9 +452,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
-        await Task.Delay(_betweenCalls, TestContext.Current.CancellationToken);
+        await Task.Delay(_betweenCalls, LiveStop.Token);
         arguments = await WithServerAsync(tool, arguments);
-        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
         // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.
         if (result.IsError != true && (client != _preview || _preview == _live))
         {
@@ -474,7 +474,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     internal async Task<(string Name, object? Value)[]> WithServerAsync(string tool, (string Name, object? Value)[] arguments)
     {
         const string Server = "guildId";
-        _takeServer ??= [.. (await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken))
+        _takeServer ??= [.. (await _live.ListToolsAsync(cancellationToken: LiveStop.Token))
             .Where(each => LiveCoverage.Parameters(each.Name, each.JsonSchema).Contains($"{each.Name}.{Server}"))
             .Select(each => each.Name)];
         return !_takeServer.Contains(tool) || Coverage.IsUsed($"{tool}.{Server}") || arguments.Any(argument => argument.Name == Server)

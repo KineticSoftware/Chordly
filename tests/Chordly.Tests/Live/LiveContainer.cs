@@ -91,7 +91,8 @@ internal sealed partial class LiveContainer : IAsyncDisposable
     internal static Uri? AddressIn(string answer)
         => LocalPort().Match(answer) is { Success: true } found ? new Uri(string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{found.Groups[1].Value}")) : null;
 
-    private static Task<LiveExit> RemoveAsync(string name) => DockerAsync("rm", "--force", "--volumes", name);
+    /// <summary>Removes the container, also when the run was cancelled: it holds the bot's token.</summary>
+    private static Task RemoveAsync(string name) => LiveStop.PutBackAsync(() => DockerAsync("rm", "--force", "--volumes", name));
 
     private static Task<LiveExit> DockerAsync(params string[] arguments) => LiveProcess.RunAsync("docker", arguments, new Dictionary<string, string?>());
 

@@ -67,7 +67,7 @@ public partial class LiveSmokeTests
         {
             await checks();
         }
-        catch (Exception e) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+        catch (Exception e) when (!LiveStop.Token.IsCancellationRequested)
         {
             run.Fail(what, step, LiveGuards.Note(e));
         }
@@ -165,7 +165,7 @@ public partial class LiveSmokeTests
     private static async Task PrintInviteAsync(LiveRun run, string bot)
     {
         using var rest = LiveBot.CreateClient();
-        var application = (await rest.GetCurrentApplicationAsync(cancellationToken: TestContext.Current.CancellationToken)).Id.ToString(CultureInfo.InvariantCulture);
+        var application = (await rest.GetCurrentApplicationAsync(cancellationToken: LiveStop.Token)).Id.ToString(CultureInfo.InvariantCulture);
         var problem = LiveGuards.ExitProblem(await run.CommandAsync(["--print-invite"]), 0, [$"client_id={application}&"]);
         run.Check("--print-invite", "names the bot's application", problem is null, problem ?? string.Empty);
         run.Check("--print-invite", "the application and the bot share one ID", application == bot, "The bot's user ID is not its application ID.");
@@ -191,7 +191,7 @@ public partial class LiveSmokeTests
         try
         {
             await intent.SetAsync(on: false);
-            await UntilAsync(async () => !((await rest.GetCurrentApplicationAsync(cancellationToken: TestContext.Current.CancellationToken)).Flags ?? 0).HasFlag(ApplicationFlags.GatewayGuildUsersLimited));
+            await UntilAsync(async () => !((await rest.GetCurrentApplicationAsync(cancellationToken: LiveStop.Token)).Flags ?? 0).HasFlag(ApplicationFlags.GatewayGuildUsersLimited));
             var without = LiveGuards.ExitProblem(await run.CommandAsync(["--doctor"]), 0, LiveGuards.WithoutIntent);
             run.Check("--doctor", "the Server Members intent off", without is null, without ?? string.Empty);
         }
@@ -258,7 +258,7 @@ public partial class LiveSmokeTests
     }
 
     private static async Task<int> OnlineAsync(RestClient rest, LiveRun run)
-        => (await rest.GetGuildAsync(ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture), withCounts: true, cancellationToken: TestContext.Current.CancellationToken)).ApproximatePresenceCount ?? 0;
+        => (await rest.GetGuildAsync(ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture), withCounts: true, cancellationToken: LiveStop.Token)).ApproximatePresenceCount ?? 0;
 
     /// <summary>
     /// The slash command as Discord keeps it, and what a server does about it at the start. The bot's own commands and its nickname are
@@ -267,9 +267,9 @@ public partial class LiveSmokeTests
     private static async Task BotNameAsync(LiveRun run, string bot)
     {
         using var rest = LiveBot.CreateClient();
-        var application = await rest.GetCurrentApplicationAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var application = await rest.GetCurrentApplicationAsync(cancellationToken: LiveStop.Token);
         var guild = ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture);
-        var nickname = (await rest.GetGuildUserAsync(guild, ulong.Parse(bot, CultureInfo.InvariantCulture), cancellationToken: TestContext.Current.CancellationToken)).Nickname;
+        var nickname = (await rest.GetGuildUserAsync(guild, ulong.Parse(bot, CultureInfo.InvariantCulture), cancellationToken: LiveStop.Token)).Nickname;
         if (nickname == StoredNickname)
         {
             nickname = null; // left by a run that was stopped
@@ -306,20 +306,20 @@ public partial class LiveSmokeTests
         finally
         {
             // Both are tried, whatever becomes of the other. A failure of either is a failed line.
-            await AttemptAsync(run, "/botname", "put the bot's commands back", async () =>
+            await LiveStop.PutBackAsync(() => AttemptAsync(run, "/botname", "put the bot's commands back", async () =>
             {
                 await commands.WriteAsync(before);
                 var after = LiveCommands.Names(await commands.ReadAsync());
                 run.Check("/botname", "the bot's commands are as they were", after == LiveCommands.Names(before), "They are not.");
-            });
-            await AttemptAsync(run, "/botname", "put the bot's nickname back", async () =>
+            }));
+            await LiveStop.PutBackAsync(() => AttemptAsync(run, "/botname", "put the bot's nickname back", async () =>
             {
                 var member = await rest.ModifyCurrentGuildUserAsync(guild, options => options.Nickname = nickname ?? string.Empty, cancellationToken: CancellationToken.None);
                 run.Check("/botname", "the bot's nickname is as it was", (member.Nickname ?? string.Empty) == (nickname ?? string.Empty), "It is not.");
-            });
+            }));
         }
     }
 
     /// <summary>Discord lets a bot identify to the gateway once in five seconds, so a server that connects waits for its turn.</summary>
-    private static Task GatewayTurnAsync() => Task.Delay(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+    private static Task GatewayTurnAsync() => Task.Delay(TimeSpan.FromSeconds(6), LiveStop.Token);
 }

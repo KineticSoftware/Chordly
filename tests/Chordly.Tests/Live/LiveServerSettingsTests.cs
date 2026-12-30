@@ -67,6 +67,27 @@ public class LiveServerSettingsTests
         Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_icon_that_was_there_is_put_back_only_when_it_was_kept_and_never_holds_up_the_rest(bool kept)
+    {
+        const string Original = "data:image/png;base64,AAAA";
+        var fake = new LiveServerFake();
+        fake.Guild["icon"] = LiveServerFake.HashOf(Original);
+        using var rest = fake.Discord.CreateClient();
+        var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
+        settings.Icon = kept ? Original : null;
+        fake.Guild["icon"] = "the-hash-of-another";
+        fake.Guild["name"] = "Changed";
+
+        var left = await settings.RestoreAsync(TimeSpan.Zero);
+
+        Assert.Equal(kept ? [] : ["icon"], left);
+        Assert.Equal(kept ? LiveServerFake.HashOf(Original) : "the-hash-of-another", LiveJson.Text(fake.Guild, "icon"));
+        Assert.Equal("Test Guild", LiveJson.Text(fake.Guild, "name"));
+    }
+
     [Fact]
     public async Task Nothing_is_sent_when_nothing_changed()
     {

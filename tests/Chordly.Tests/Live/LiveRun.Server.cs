@@ -65,7 +65,7 @@ internal sealed partial class LiveRun
             var refused = isError || RefusedPart(text) is not null;
             if ((refused || missing is not null) && --tries > 0)
             {
-                await Task.Delay(_beforeAnotherTry, TestContext.Current.CancellationToken);
+                await Task.Delay(_beforeAnotherTry, LiveStop.Token);
                 continue;
             }
 
@@ -116,7 +116,7 @@ internal sealed partial class LiveRun
         {
             return await read();
         }
-        catch (Exception e) when (e is RestException or HttpRequestException or JsonException)
+        catch (Exception e) when (e is JsonException || LiveStop.IsFailedRequest(e))
         {
             Fail(tool, step, "Discord did not answer the check: " + e.Message);
             return null;

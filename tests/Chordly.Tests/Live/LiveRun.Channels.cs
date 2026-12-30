@@ -50,10 +50,10 @@ internal sealed partial class LiveRun
     {
         try
         {
-            var difference = LiveJson.Difference(await RawRest.GetAsync(rest, route, TestContext.Current.CancellationToken), expected);
+            var difference = LiveJson.Difference(await RawRest.GetAsync(rest, route, LiveStop.Token), expected);
             Check(tool, step, difference is null, "Discord has something else: " + difference);
         }
-        catch (Exception e) when (e is RestException or HttpRequestException)
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
             Fail(tool, step, "Discord could not be asked: " + e.Message);
         }

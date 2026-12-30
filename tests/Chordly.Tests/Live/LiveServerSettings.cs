@@ -17,12 +17,18 @@ internal sealed class LiveServerSettings
     internal const string Mark = " chordly-live";
     private const string RulesChannel = "rules_channel_id";
 
-    /// <summary>The settings on the server itself. The pictures are here because a run only sets one the server does not have.</summary>
+    /// <summary>
+    /// The server's pictures. Discord tells only their hashes and takes only the pictures themselves, so one that was there can be put
+    /// back only when the run kept it.
+    /// </summary>
+    private static readonly string[] s_pictures = ["icon", "splash", "banner", "discovery_splash", "home_header"];
+
+    /// <summary>The settings on the server itself.</summary>
     private static readonly string[] s_guildFields =
     [
         "name", "description", "verification_level", "default_message_notifications", "explicit_content_filter", "afk_channel_id", "afk_timeout",
         "system_channel_id", "system_channel_flags", RulesChannel, "public_updates_channel_id", "safety_alerts_channel_id",
-        "preferred_locale", "premium_progress_bar_enabled", "icon", "splash", "banner", "discovery_splash", "home_header",
+        "preferred_locale", "premium_progress_bar_enabled", .. s_pictures,
     ];
 
     private readonly RestClient _rest;
@@ -37,6 +43,9 @@ internal sealed class LiveServerSettings
 
     /// <summary>What was there.</summary>
     public Snapshot Before { get; }
+
+    /// <summary>The icon that was there as a data URI, once the run is about to change it.</summary>
+    public string? Icon { get; set; }
 
     /// <summary>The settings at one moment.</summary>
     /// <param name="Guild">The server itself.</param>
@@ -103,7 +112,7 @@ internal sealed class LiveServerSettings
             {
                 left = await RestoreOnceAsync();
             }
-            catch (Exception e) when (e is RestException or HttpRequestException)
+            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
                 left = ["the settings could not be read: " + e.Message];
             }
@@ -163,8 +172,19 @@ internal sealed class LiveServerSettings
         var now = await SnapshotAsync(_rest, _guild);
 
         // The rules channel goes on its own: Discord refuses it when the bot cannot write in it, and would refuse the rest of the body with it.
-        await PutBackAsync("server", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, s_guildFields.Where(field => field != RulesChannel)));
+        await PutBackAsync("server", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, s_guildFields.Except([RulesChannel, .. s_pictures])));
         await PutBackAsync("rules channel", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, [RulesChannel]));
+        foreach (var picture in s_pictures)
+        {
+            var old = Changed(Before.Guild, now.Guild, [picture]);
+            if (old[picture] is not null)
+            {
+                old = picture == "icon" && Icon is not null ? new JsonObject { [picture] = Icon } : []; // one that was not kept stays on the list of what is left
+            }
+
+            await PutBackAsync(picture, HttpMethod.Patch, $"/guilds/{_guild}", old);
+        }
+
         await PutBackAsync("widget", HttpMethod.Patch, $"/guilds/{_guild}/widget", Changed(Before.Widget, now.Widget, Names(Before.Widget)));
         await PutBackAsync("welcome screen", HttpMethod.Patch, $"/guilds/{_guild}/welcome-screen", Changed(Before.Welcome, now.Welcome, Names(Before.Welcome)));
         await PutBackAsync("onboarding", HttpMethod.Put, $"/guilds/{_guild}/onboarding", Changed(Before.Onboarding, now.Onboarding, Names(Before.Onboarding)));
@@ -205,7 +225,7 @@ internal sealed class LiveServerSettings
             {
                 await RawRest.SendAsync(_rest, method, route, body, properties: null, CancellationToken.None);
             }
-            catch (Exception e) when (e is RestException or HttpRequestException)
+            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
                 refused.Add($"{part}: {e.Message}");
             }

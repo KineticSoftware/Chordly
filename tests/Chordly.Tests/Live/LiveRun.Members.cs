@@ -59,7 +59,7 @@ internal sealed partial class LiveRun
 
         using var process = Process.Start(start) ?? throw new InvalidOperationException("The doctor did not start.");
         process.StandardInput.Close();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(LiveStop.Token);
         limit.CancelAfter(TimeSpan.FromMinutes(1));
         try
         {

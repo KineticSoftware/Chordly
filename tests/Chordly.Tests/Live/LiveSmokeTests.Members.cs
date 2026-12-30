@@ -59,8 +59,8 @@ public partial class LiveSmokeTests
             MemberRest = asMember,
             ByBot = run.TestBot(pause),
             ByMember = new LiveActor(run, client, pause),
-            JoinVoiceAsync = () => LiveMemberVoice.ConnectAsync(new LiveMemberVoice.Gateways(LiveMemberVoice.Intents), token, run.ServerId),
-            ListenAsync = () => LivePresence.ConnectAsync(new LiveMemberVoice.Gateways(LivePresence.Intents), listener),
+            JoinVoiceAsync = () => LiveVoice.ConnectAsync(new LiveVoice.Gateways(LiveVoice.Intents), token, run.ServerId),
+            ListenAsync = () => LivePresence.ConnectAsync(new LiveVoice.Gateways(LivePresence.Intents), listener),
             AppearAsync = async (status, text) => await run.StartMemberAsync(
                 token, ("CHORDLY_PRESENCE_ENABLED", "true"), ("CHORDLY_PRESENCE_STATUS", status), ("CHORDLY_PRESENCE_ACTIVITY", text)),
             DoctorAsync = groups => run.DoctorAsync(token, ("CHORDLY_TOOL_GROUPS", groups)),
@@ -122,7 +122,7 @@ public partial class LiveSmokeTests
         public required LiveActor ByMember { get; init; }
 
         /// <summary>Connects the member bot, so that it can join a voice channel.</summary>
-        public required Func<Task<LiveMemberVoice>> JoinVoiceAsync { get; init; }
+        public required Func<Task<LiveVoice>> JoinVoiceAsync { get; init; }
 
         /// <summary>Lets the test bot hear how others are shown.</summary>
         public required Func<Task<LivePresence>> ListenAsync { get; init; }
@@ -148,7 +148,7 @@ public partial class LiveSmokeTests
         {
             await steps();
         }
-        catch (Exception e) when (e is RestException or HttpRequestException or JsonException or McpException or IOException or TimeoutException
+        catch (Exception e) when (LiveStop.IsFailedRequest(e) || e is JsonException or McpException or IOException or TimeoutException
             or InvalidOperationException or System.Net.WebSockets.WebSocketException)
         {
             run.Fail(tool, what, e is RestException { Error: { } error } ? $"{error.Message} (Discord error {error.Code})" : e.Message);
@@ -220,7 +220,7 @@ public partial class LiveSmokeTests
                 return $"{LiveAccounts.BanVariable} names a member of the test server. Nobody was banned.";
             }
 
-            var account = await RawRest.GetAsync(rest, $"/users/{user}", TestContext.Current.CancellationToken);
+            var account = await RawRest.GetAsync(rest, $"/users/{user}", LiveStop.Token);
             return (bool?)account?["bot"] == true ? null : $"{LiveAccounts.BanVariable} does not name a bot. Nobody was banned.";
         }
 
@@ -308,7 +308,7 @@ public partial class LiveSmokeTests
         {
             try
             {
-                await RawRest.GetAsync(rest, $"/users/{user}", TestContext.Current.CancellationToken);
+                await RawRest.GetAsync(rest, $"/users/{user}", LiveStop.Token);
                 return true;
             }
             catch (RestException e) when (e.StatusCode == HttpStatusCode.NotFound)
@@ -340,7 +340,7 @@ public partial class LiveSmokeTests
     {
         try
         {
-            await RawRest.GetAsync(rest, $"/guilds/{guild}/members/{user}", TestContext.Current.CancellationToken);
+            await RawRest.GetAsync(rest, $"/guilds/{guild}/members/{user}", LiveStop.Token);
             return true;
         }
         catch (RestException e) when (e.StatusCode == HttpStatusCode.NotFound)
@@ -451,7 +451,7 @@ public partial class LiveSmokeTests
             var grant = await MakeRoleAsync(GrantRole);
             _low = await MakeRoleAsync(LowRole);
             await HoldRoleAsync(grant, held: true);
-            var roles = (await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/roles", TestContext.Current.CancellationToken))!.AsArray();
+            var roles = (await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/roles", LiveStop.Token))!.AsArray();
             _everyone = (Permissions)ulong.Parse((string)roles.First(role => (string?)role!["id"] == _guild)!["permissions"]!, CultureInfo.InvariantCulture);
             _grant = grant;
         }
@@ -525,7 +525,7 @@ public partial class LiveSmokeTests
             await _byMember.ShowsAsync("save_role", "edit a role below its own", [LowRole], ("roleId", _low), ("mentionable", true));
             await _byMember.LacksPermissionAsync("save_role", "edit a role above its own", Why, "Manage Roles", ("roleId", _high), ("mentionable", true));
 
-            var nick = (string?)(await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/members/{_bot}", TestContext.Current.CancellationToken))?["nick"];
+            var nick = (string?)(await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/members/{_bot}", LiveStop.Token))?["nick"];
             if (!await _byMember.LacksPermissionAsync("edit_member", "the nickname of a member above it", Why, "Manage Nicknames", ("userId", _bot), ("nickname", Prefix)))
             {
                 await RawRest.SendAsync(stage.BotRest, HttpMethod.Patch, $"/guilds/{_guild}/members/@me", new JsonObject { ["nick"] = nick }, null, CancellationToken.None);
@@ -541,11 +541,11 @@ public partial class LiveSmokeTests
             await _byBot.ShowsAsync("set_channel_permissions", "hide a channel from a member", [$"Set the overwrite of member {_member}", "Deny: View Channels"], [.. who, ("denyPermissions", "VIEW_CHANNEL"), ("reason", MembersReason)]);
             await _byBot.ShowsAsync("get_channel", "with a member's overwrite", [$"- Member (ID: {_member})", "Deny: View Channels"], ("channelId", _text));
             await _byBot.ShowsSoonAsync("get_audit_log", "why the overwrite was made", [MembersReason], ("actionType", "ChannelOverwriteCreate"), ("targetId", _text), ("limit", 1));
-            var hidden = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{_text}", TestContext.Current.CancellationToken));
+            var hidden = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{_text}", LiveStop.Token));
             _run.Check("set_channel_permissions", "the member cannot see the channel", hidden == 50001, $"Discord should answer the member with error 50001, and answered {hidden?.ToString(CultureInfo.InvariantCulture) ?? "with the channel"}.");
 
             await _byBot.ShowsAsync("set_channel_permissions", "show the channel to the member", [$"Set the overwrite of member {_member}", "Allow: View Channels"], [.. who, ("allowPermissions", "VIEW_CHANNEL")]);
-            var seen = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{_text}", TestContext.Current.CancellationToken));
+            var seen = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{_text}", LiveStop.Token));
             _run.Check("set_channel_permissions", "the member sees the channel", seen is null, $"Discord answered the member with error {seen}.");
             await _byBot.ShowsAsync("get_permissions", "of a member in a channel", [$"Effective permissions of member {_member}", "View Channels"], ("memberId", _member), ("channelId", _text));
 
@@ -561,13 +561,13 @@ public partial class LiveSmokeTests
             await _byBot.ShowsSoonAsync("get_channel", "a thread with two members", ["Thread members (2): ", _member, _bot], ("channelId", open));
             await _byBot.ShowsAsync("remove_thread_member", "somebody else", [$"Removed user {_member} from thread"], ("threadId", open), ("userId", _member));
             await _byBot.SoonAsync("get_channel", "a thread somebody was removed from", ["Thread members (1): ", _bot], [_member], ("channelId", open));
-            await RawRest.SendEmptyAsync(stage.MemberRest, HttpMethod.Put, $"/channels/{open}/thread-members/@me", null, TestContext.Current.CancellationToken);
+            await RawRest.SendEmptyAsync(stage.MemberRest, HttpMethod.Put, $"/channels/{open}/thread-members/@me", null, LiveStop.Token);
             await _byBot.ShowsSoonAsync("get_channel", "a thread somebody joined", ["Thread members (2): ", _member, _bot], ("channelId", open));
 
             var closed = await MakeThreadAsync(stage.BotRest, "closed", isPrivate: true);
-            var before = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{closed}", TestContext.Current.CancellationToken));
+            var before = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{closed}", LiveStop.Token));
             await _byBot.ShowsAsync("add_thread_member", "somebody else, to a private thread", [$"Added user {_member} to thread"], ("threadId", closed), ("userId", _member));
-            var after = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{closed}", TestContext.Current.CancellationToken));
+            var after = await ErrorAsync(() => RawRest.GetAsync(stage.MemberRest, $"/channels/{closed}", LiveStop.Token));
             _run.Check(
                 "add_thread_member", "a private thread is open to who was added", before is not null && after is null,
                 before is null ? "The member could read the thread before it was added." : $"Discord answered the member with error {after} after it was added.");
@@ -741,7 +741,7 @@ public partial class LiveSmokeTests
                     }
                     catch (Exception e) when (tries < 3 && e is TimeoutException or System.Net.WebSockets.WebSocketException)
                     {
-                        await Task.Delay(stage.Pause * 10, TestContext.Current.CancellationToken);
+                        await Task.Delay(stage.Pause * 10, LiveStop.Token);
                     }
                 }
             }
@@ -788,7 +788,7 @@ public partial class LiveSmokeTests
                     return true;
                 }
 
-                await Task.Delay(stage.Pause * 5, TestContext.Current.CancellationToken);
+                await Task.Delay(stage.Pause * 5, LiveStop.Token);
             }
 
             return false;
@@ -805,7 +805,7 @@ public partial class LiveSmokeTests
         /// <summary>The server's roles, lowest first. Of two in one position the older is the higher.</summary>
         private async Task<List<string>> RoleOrderAsync()
         {
-            var roles = (await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/roles", TestContext.Current.CancellationToken))!.AsArray();
+            var roles = (await RawRest.GetAsync(stage.BotRest, $"/guilds/{_guild}/roles", LiveStop.Token))!.AsArray();
             return [.. roles.OrderBy(role => (int)role!["position"]!).ThenByDescending(role => ulong.Parse((string)role!["id"]!, CultureInfo.InvariantCulture)).Select(role => (string)role!["id"]!)];
         }
 
@@ -817,7 +817,7 @@ public partial class LiveSmokeTests
                 body["parent_id"] = _category;
             }
 
-            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/channels", body, null, TestContext.Current.CancellationToken))!["id"]!;
+            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/channels", body, null, LiveStop.Token))!["id"]!;
             _channels.Add(id);
             return id;
         }
@@ -825,7 +825,7 @@ public partial class LiveSmokeTests
         private async Task<string> MakeRoleAsync(string name)
         {
             var body = new JsonObject { ["name"] = name, ["permissions"] = "0" };
-            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/roles", body, null, TestContext.Current.CancellationToken))!["id"]!;
+            var id = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/guilds/{_guild}/roles", body, null, LiveStop.Token))!["id"]!;
             _roles.Add(id);
             return id;
         }
@@ -834,11 +834,11 @@ public partial class LiveSmokeTests
         private async Task<string> MakeThreadAsync(RestClient by, string name, bool isPrivate)
         {
             var body = new JsonObject { ["name"] = $"{Name}-{name}", ["type"] = isPrivate ? 12 : 11, ["auto_archive_duration"] = 60 };
-            return (string)(await RawRest.SendAsync(by, HttpMethod.Post, $"/channels/{_text}/threads", body, null, TestContext.Current.CancellationToken))!["id"]!;
+            return (string)(await RawRest.SendAsync(by, HttpMethod.Post, $"/channels/{_text}/threads", body, null, LiveStop.Token))!["id"]!;
         }
 
         private static async Task<string> PostAsync(RestClient by, string channel, string content)
-            => (string)(await RawRest.SendAsync(by, HttpMethod.Post, $"/channels/{channel}/messages", new JsonObject { ["content"] = content }, null, TestContext.Current.CancellationToken))!["id"]!;
+            => (string)(await RawRest.SendAsync(by, HttpMethod.Post, $"/channels/{channel}/messages", new JsonObject { ["content"] = content }, null, LiveStop.Token))!["id"]!;
 
         /// <summary>Posts as the member bot, or gets the error Discord refuses it with.</summary>
         private async Task<(string? Message, int? Error)> PostAsMemberAsync(string channel, string content)
@@ -863,7 +863,7 @@ public partial class LiveSmokeTests
         }
 
         private Task ReactAsync(RestClient by, string message, string emoji)
-            => by.AddMessageReactionAsync(ulong.Parse(_text, CultureInfo.InvariantCulture), ulong.Parse(message, CultureInfo.InvariantCulture), new ReactionEmojiProperties(emoji), cancellationToken: TestContext.Current.CancellationToken);
+            => by.AddMessageReactionAsync(ulong.Parse(_text, CultureInfo.InvariantCulture), ulong.Parse(message, CultureInfo.InvariantCulture), new ReactionEmojiProperties(emoji), cancellationToken: LiveStop.Token);
 
         private Task HoldRoleAsync(string role, bool held)
             => RawRest.SendEmptyAsync(stage.BotRest, held ? HttpMethod.Put : HttpMethod.Delete, $"/guilds/{_guild}/members/{_member}/roles/{role}", null, CancellationToken.None);

@@ -49,7 +49,7 @@ internal sealed class LiveLog
                 return null;
             }
 
-            await Task.Delay(100, TestContext.Current.CancellationToken);
+            await Task.Delay(100, LiveStop.Token);
         }
     }
 }
