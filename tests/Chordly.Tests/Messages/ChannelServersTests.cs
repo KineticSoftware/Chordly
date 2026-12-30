@@ -59,4 +59,14 @@ public class ChannelServersTests
         string[] expected = ["/channels/1", "/channels/2", "/channels/3", "/channels/1"];
         Assert.Equal(expected, discord.Requests.Select(r => r.PathAndQuery));
     }
+
+    [Fact]
+    public async Task A_channel_of_a_type_that_cannot_be_read_still_has_its_server()
+    {
+        // Read as a direct message, a message sent there would get a link that opens nothing.
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/channels/4", FakeDiscordHandler.ChannelJson(4, 99, GuildId, "new-kind"));
+        var servers = new ChannelServers(discord.CreateClient());
+
+        Assert.Equal(GuildId, (await servers.FindAsync(new(4), CancellationToken.None))?.Value);
+    }
 }
