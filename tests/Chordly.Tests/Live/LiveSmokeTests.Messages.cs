@@ -201,10 +201,12 @@ public partial class LiveSmokeTests
             await run.CallAsync("edit_message", "another embed", [.. one, ("embed", new { title = "In its place" })]);
             await run.ExpectAsync("read_messages", "the embed that took its place", ["Embed: `In its place`"], one);
             await run.LacksAsync("read_messages", "the embed that was replaced", ["Added later"], one);
+            await run.CallAsync("edit_message", "an embed with every part", [.. one, ("embed", LiveMessages.FullEmbed)]);
+            await run.ExpectAsync("read_messages", "an edited embed with every part", LiveMessages.FullEmbedShown, one);
             await run.CallAsync("edit_message", "hide the embed", [.. one, ("suppressEmbeds", true)]);
             await run.LacksAsync("read_messages", "a hidden embed", ["Embed:"], one);
             await run.CallAsync("edit_message", "show the embed again", [.. one, ("suppressEmbeds", false)]);
-            await run.ExpectAsync("read_messages", "an embed shown again", ["Embed: `In its place`"], one);
+            await run.ExpectAsync("read_messages", "an embed shown again", ["Embed: `Every part`"], one);
         }
 
         if (await HookAsync(run, "a message that is not the bot's", at.Hook, ("message", "from a webhook")) is { } theirs)

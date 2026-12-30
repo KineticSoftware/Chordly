@@ -177,7 +177,7 @@ internal sealed partial class LiveServerFake
             case ("GET", []):
                 return Json(Guild);
             case ("PATCH", []):
-                if (sent.ContainsKey("public_updates_channel_id"))
+                if (sent.ContainsKey("public_updates_channel_id") && LiveJson.Text(sent, "public_updates_channel_id") != LiveJson.Text(Guild, "public_updates_channel_id"))
                 {
                     return Error(50013);
                 }
@@ -570,7 +570,7 @@ internal sealed partial class LiveServerFake
         {
             message["poll"] = poll.DeepClone();
             message["poll"]!["expiry"] = "2027-01-01T00:00:00+00:00";
-            message["poll"]!["allow_multiselect"] = false;
+            message["poll"]!["allow_multiselect"] ??= false;
             message["poll"]!["layout_type"] = 1;
             var answers = message["poll"]!["answers"]!.AsArray();
             for (var i = 0; i < answers.Count; i++)

@@ -102,8 +102,9 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("add_thread_member", "somebody else", _text, View | Speak, Speak), [$"Added user {_bot}"], ("threadId", theirs), ("userId", _bot));
             await NeedsAsync(new("remove_thread_member", "somebody else", _text, View | Manage, Manage), [$"Removed user {_bot}"], ("threadId", theirs), ("userId", _bot));
             // Discord also wants one of three permissions to read or write there, whichever it is.
-            await WithoutAsync(new("save_channel", "somebody else's thread, and cannot read or write in it", _text, View | Manage | History, History), ("channelId", theirs), ("name", Name + "-renamed"));
-            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage | History, Manage), [Name + "-renamed"], ("channelId", theirs), ("name", Name + "-renamed"));
+            // Not the name: Discord takes only two new names in ten minutes.
+            await WithoutAsync(new("save_channel", "somebody else's thread, and cannot read or write in it", _text, View | Manage | History, History), ("channelId", theirs), ("slowmode", 5));
+            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage | History, Manage), [theirs], ("channelId", theirs), ("slowmode", 5));
 
             // Who started a thread may remove others from it only when it is private.
             await OnlyInAsync(_text, View | Speak | Permissions.CreatePublicThreads | Permissions.CreatePrivateThreads);

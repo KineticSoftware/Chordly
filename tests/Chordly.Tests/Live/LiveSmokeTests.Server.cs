@@ -581,11 +581,16 @@ public partial class LiveSmokeTests
             "with an embed, a name and a picture", [("author.username", Courier), ("content", "from a courier"), ("embeds.0.title", SentTitle), ("embeds.0.description", SentDescription), ("embeds.0.color", "5793266")],
             ("message", "from a courier"), ("username", Courier), ("avatarUrl", PictureUrl), ("embed", new { title = SentTitle, description = SentDescription, color = 0x5865F2 }));
 
+        await PostedAsync(
+            "with every part of an embed",
+            [("embeds.0.url", "https://example.com/chordly"), ("embeds.0.footer.text", "The footer"), ("embeds.0.image.url", LiveMessages.PictureUrl), ("embeds.0.fields.0.name", "First"), ("embeds.0.fields.0.inline", "true"), ("embeds.0.fields.1.value", "two")],
+            ("embed", LiveMessages.FullEmbed));
+
         // 4 hides link previews and 4096 is a silent message.
         await PostedAsync("without previews and silent", [("flags", "4100")], ("message", "https://example.com"), ("suppressEmbeds", true), ("silent", true));
         await PostedAsync(
-            "with a poll", [("poll.question.text", "Does the webhook work?"), ("poll.answers.0.poll_media.text", "Yes"), ("poll.answers.1.poll_media.text", "No")],
-            ("poll", new { question = "Does the webhook work?", answers = new[] { "Yes", "No" } }));
+            "with a poll", [("poll.question.text", "Does the webhook work?"), ("poll.answers.0.poll_media.text", "Yes"), ("poll.answers.1.poll_media.text", "No"), ("poll.allow_multiselect", "true")],
+            ("poll", new { question = "Does the webhook work?", answers = new[] { "Yes", "No" }, durationHours = 2, allowMultiselect = true }));
 
         async Task PostedAsync(string step, (string, string?)[] fields, params (string Name, object? Value)[] arguments)
         {
@@ -784,6 +789,11 @@ public partial class LiveSmokeTests
         var run = scene.Run;
         await run.RefusalAsync(
             "edit_server", "updates channel", "Discord refuses it to a bot that has Manage Server but not Administrator.", ["Discord error 50013"], ("publicUpdatesChannelId", other));
+        if (LiveJson.Text(settings.Before.Guild, "public_updates_channel_id") is { } updates)
+        {
+            await run.CallAsync("edit_server", "the updates channel it has", ("publicUpdatesChannelId", updates));
+        }
+
         if (LiveJson.Text(settings.Before.Guild, "rules_channel_id") is not { } rules)
         {
             run.Skip("edit_server", "the server has no rules channel to go back to; choose one to have it checked");
