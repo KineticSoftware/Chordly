@@ -110,7 +110,7 @@ internal static class ChannelDetails
     {
         if (members is null)
         {
-            sb.Append("\n(Thread members could not be listed.)");
+            sb.Append("\n(Thread members could not be listed. Listing them needs the Server Members intent.)");
             return;
         }
 
