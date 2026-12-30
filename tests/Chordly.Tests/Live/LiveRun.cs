@@ -432,10 +432,10 @@ internal sealed partial class LiveRun : IAsyncDisposable
         return environment;
     }
 
-    private static async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
+    private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
-        await Task.Delay(400, TestContext.Current.CancellationToken);
+        await Task.Delay(_betweenCalls, TestContext.Current.CancellationToken);
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
     }

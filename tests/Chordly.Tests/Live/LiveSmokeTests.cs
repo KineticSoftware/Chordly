@@ -44,6 +44,7 @@ public partial class LiveSmokeTests
             await ChannelsAndRolesAsync(run, intent, bot);
             await CoverGuardsAsync(run, bot);
             await CoverMessagesAsync(run, bot);
+            await CoverServerAsync(run, bot);
             await ExpressionsAsync(run);
             await EventsAsync(run);
             await ModerationRulesAndTemplatesAsync(run);
