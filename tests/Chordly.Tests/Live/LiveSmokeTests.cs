@@ -75,8 +75,20 @@ public partial class LiveSmokeTests
         var servers = await run.EveryServerAsync();
         Assert.True(
             OnlyInServer(servers, guild),
-            "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + servers);
+            "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + ServersToShow(servers, Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"));
     }
+
+    /// <summary>
+    /// What the refusal says about the bot's servers. A run in GitHub Actions has a public log, so there only the line with their
+    /// number is kept, and none of their names or IDs.
+    /// </summary>
+    /// <param name="identity">The answer of get_bot_identity with the servers included.</param>
+    /// <param name="publicLog">Whether anyone can read the run's log.</param>
+    /// <returns>The whole answer, or the line that counts the servers.</returns>
+    internal static string ServersToShow(string identity, bool publicLog)
+        => !publicLog ? identity
+            : ServerCount().Match(identity) is { Success: true } count ? count.Value + " (names and IDs are left out of a public log)"
+            : "no server list (the answer is left out of a public log)";
 
     /// <summary>Whether the bot's server list holds the one server and nothing else.</summary>
     /// <param name="identity">The answer of get_bot_identity with the servers included, from a process with no server allow-list.</param>
@@ -471,6 +483,9 @@ public partial class LiveSmokeTests
     /// <summary>A kind of thing the run makes: how to list it and how to delete one.</summary>
     private sealed record Swept(string List, (string, object?)[] Query, string Delete, string IdName, (string, object?)[] Also, Regex Id);
 
+
+    [GeneratedRegex(@"^Servers \(\d+\)", RegexOptions.Multiline)]
+    private static partial Regex ServerCount();
 
     [GeneratedRegex("chordly[-_]live")]
     private static partial Regex Ours();

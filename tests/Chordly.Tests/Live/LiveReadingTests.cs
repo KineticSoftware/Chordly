@@ -94,6 +94,28 @@ public class LiveReadingTests
         Assert.Equal(passes, LiveSmokeTests.OnlyInServer(text, testServer));
     }
 
+    [Theory]
+    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", false, "Somewhere", true)]
+    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", true, "Somewhere", false)]
+    [InlineData("Discord error: no such thing as 100000000000000008", true, "100000000000000008", false)]
+    public void A_public_log_is_not_told_which_servers_the_bot_is_in(string identity, bool publicLog, string detail, bool shown)
+    {
+        var text = LiveSmokeTests.ServersToShow(identity, publicLog);
+
+        Assert.Equal(shown, text.Contains(detail, StringComparison.Ordinal));
+        if (identity.Contains("Servers (2)", StringComparison.Ordinal))
+        {
+            Assert.Contains("Servers (2)", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("see /channels/100000000000000007/5", "100000000000000007", "see /channels/(test server)/5")]
+    [InlineData("nothing to hide", "100000000000000007", "nothing to hide")]
+    [InlineData("no server yet", "", "no server yet")]
+    public void A_note_does_not_hold_the_test_servers_id(string note, string guildId, string shown)
+        => Assert.Equal(shown, LiveRun.WithoutServerId(note, guildId));
+
     [Fact]
     public void The_bots_servers_are_asked_for_without_an_allow_list_and_read_only()
     {

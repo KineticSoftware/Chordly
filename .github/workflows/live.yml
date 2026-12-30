@@ -1,0 +1,150 @@
+# Runs every tool against a real Discord server kept for testing (LiveSmokeTests, see CONTRIBUTING.md). It runs for pull
+# requests, after a merge to main, and by hand (Actions, Live test, Run workflow). It is not a required check, so Discord being
+# slow or down does not block a merge, and releases do not wait for it.
+#
+# One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
+# that `--print-invite --include-optional` lists, and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
+# shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
+name: Live test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  live:
+    name: Live Discord test
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # All runs share one server, and each one removes what it finds under the test's name, so they take turns. A run that is
+    # under way is left to finish and tidy up, and the ones behind it wait in line instead of replacing each other.
+    concurrency:
+      group: live-discord-test
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # Without its settings the test is skipped and the run would still pass, so their absence fails the job here.
+      - name: The test bot's secrets are set
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          GUILD: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$GUILD" ]; then
+            echo "::error::Set the DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID repository secrets."
+            exit 1
+          fi
+      - name: Build
+        run: dotnet build tests/Chordly.Tests --configuration Release
+      # A skipped test counts as not run, so asking for at least one makes a skip fail.
+      # The calls that did not pass are printed last, so whoever reads the log of a failed run (a person, or an agent asked to
+      # fix it) finds them there. The runner reads "##[" anywhere in a line as a command, so what Discord answered has it broken up.
+      - name: Run every tool against the test server
+        id: test
+        shell: bash
+        env:
+          CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+          CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
+        run: |
+          status=0
+          dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 || status=$?
+          if [ -f "$CHORDLY_LIVE_REPORT" ]; then
+            echo "Calls that did not pass:"
+            awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
+          fi
+          exit "$status"
+      - name: Show the report on the run page
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/live.md" ]; then
+            cat "$RUNNER_TEMP/live.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # GitHub hides secrets in logs, but not in a comment posted through its API, so the server ID is taken out here.
+      - name: Write the pull request comment
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        shell: bash
+        env:
+          RESULT: ${{ steps.test.outcome }}
+          GUILD: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/report-part"
+          {
+            if [ ! -f "$RUNNER_TEMP/live.md" ]; then
+              echo "**The live test did not report** (test step: $RESULT). See the run."
+            else
+              echo "**Test step: $RESULT.** Calls by outcome:"
+              echo
+              awk -F'|' 'NR > 2 { count[substr($4, 2, length($4) - 2)]++ } END { for (outcome in count) print "- " outcome ": " count[outcome] }' "$RUNNER_TEMP/live.md" | sort
+              rows="$(awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$RUNNER_TEMP/live.md")"
+              if [ -n "$rows" ]; then
+                # A code block, so that nothing Discord answered is read as a mention or as Markdown.
+                printf '\nNot a pass (tool, step, outcome, answer):\n\n```\n%s\n```\n' "${rows//"$GUILD"/(test server)}"
+              fi
+              # A run can fail with no call marked Failed, and the rows above are then not the reason.
+              if [ "$RESULT" != success ] && [ -z "$(awk -F'|' '$4 == " Failed "' "$RUNNER_TEMP/live.md")" ]; then
+                printf '\nNo single call failed: a tool was not tried, or something was left on the server. See the log.\n'
+              fi
+            fi
+          } > "$RUNNER_TEMP/report-part/live.md"
+      - name: Keep the comment for the report job
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-report-part
+          path: ${{ runner.temp }}/report-part
+          overwrite: true
+
+  # One comment on the pull request, updated on each push, as ci.yml does for its figures. This is the only job here with a
+  # token that can write, and it checks out no code and holds no Discord secret.
+  report:
+    name: Live test report
+    needs: live
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.live.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: live-report-part
+          path: parts
+          merge-multiple: true
+      - name: Post or update the comment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- chordly-live-report -->'
+          {
+            echo "$marker"
+            echo '## Live Discord test'
+            echo
+            if [ -f parts/live.md ]; then cat parts/live.md; else echo "**No findings were kept.** See the run."; fi
+            echo
+            echo "For commit $COMMIT. [The run]($RUN_URL)."
+          } > comment.md
+          id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)"
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@comment.md > /dev/null
+          fi

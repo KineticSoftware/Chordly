@@ -31,7 +31,9 @@ The MCP tools are in `src/Chordly/Tools/`, one folder per tool group (`Channels`
 
 ## Testing against a real server
 
-The tests above use a fake Discord. One opt-in test runs the real server against a real one, and calls every tool. Without the setting below it is skipped, so it never runs by accident or in CI.
+The tests above use a fake Discord. One opt-in test runs the real server against a real one, and calls every tool. Without the setting below it is skipped, so it never runs by accident. GitHub Actions runs it too, in the `Live test` workflow (`.github/workflows/live.yml`): for pull requests from branches of this repository, after a merge to `main`, and by hand. Pull requests from forks and from Dependabot get no secrets, so it is skipped for them. It is not a required check. On a pull request it keeps one comment with the count of each outcome and every call marked `Failed`, `NoPermission` or `Refused`, and the log of its test step ends with those calls.
+
+The workflow takes the test bot and its server from the repository secrets `DISCORD_TEST_BOT_TOKEN` and `DISCORD_TEST_GUILD_ID`. Its runs take turns, but a run on your own machine does not wait for them, and each run removes what it finds under the test's name. So do not run it against that server while the workflow is running.
 
 Use a server you keep for testing, with a bot you keep for testing, which is in that server and no other. Before it changes anything, the run asks Discord which servers the bot is in, and stops unless it is that server alone: application emoji and the like belong to the bot wherever it is. The bot also needs the Server Members intent. With `CHORDLY_DISCORD_TOKEN_FILE` set, a `CHORDLY_DISCORD_TOKEN` in your environment is not passed on. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. `leave_server` is not called.
 

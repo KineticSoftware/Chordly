@@ -114,6 +114,13 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
+    /// <summary>A note without the test server's ID, which GitHub Actions keeps secret.</summary>
+    /// <param name="note">A note of the report.</param>
+    /// <param name="guildId">The test server's ID, empty when the run has none.</param>
+    /// <returns>The note to show.</returns>
+    internal static string WithoutServerId(string note, string guildId)
+        => guildId.Length > 0 ? note.Replace(guildId, "(test server)", StringComparison.Ordinal) : note;
+
     /// <summary>The first of some texts that an answer does not hold, or null.</summary>
     /// <param name="answer">The text of an answer.</param>
     /// <param name="expected">The texts it must hold.</param>
@@ -292,7 +299,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
             note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
         }
 
-        var shown = WebhookUrl().Replace(note, "(webhook URL)").ReplaceLineEndings(" ").Replace('|', '/');
+        // Taken out before the note is cut short: part of an ID would get past what hides the whole of it.
+        var shown = WebhookUrl().Replace(WithoutServerId(note, _guildId), "(webhook URL)").ReplaceLineEndings(" ").Replace('|', '/');
         Steps.Add(new LiveStep(tool, step, outcome, shown.Length > 220 ? shown[..220] : shown));
     }
 
