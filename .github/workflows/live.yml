@@ -2,11 +2,12 @@
 # requests, after a merge to main, and by hand (Actions, Live test, Run workflow). It is not a required check, so Discord being
 # slow or down does not block a merge, and releases do not wait for it.
 #
-# One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
-# that `--print-invite --include-optional` lists and Attach Files (the run sends a file), able to view every channel of that
-# server (Discord refuses to list, create or sync templates otherwise). The run switches that intent off for a few calls and
-# back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
-# shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
+# One-time setup by the owner: a bot that is in the test server and no other, with the Server Members and Message Content
+# intents and every permission that `--print-invite --include-optional` lists and Attach Files (the run sends files), able to
+# view every channel of that server (Discord refuses to list, create or sync templates otherwise). The run switches each intent
+# off for a few calls and back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets
+# so that neither shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is
+# skipped for them.
 name: Live test
 
 on:
@@ -75,10 +76,10 @@ jobs:
             awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
           fi
           exit "$status"
-      # The test switches the bot's Server Members intent off for a few calls and puts it back itself. This is for a run that
-      # could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the limited intents, the only
-      # flags Discord lets a bot edit, and 15 is Server Members.
-      - name: The Server Members intent is back on
+      # The test switches the bot's Server Members and Message Content intents off for a few calls each and puts them back itself.
+      # This is for a run that could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the
+      # limited intents, the only flags Discord lets a bot edit; 15 is Server Members and 19 is Message Content.
+      - name: The bot's intents are back on
         if: ${{ always() && steps.test.outcome != 'skipped' }}
         shell: bash
         env:
@@ -89,10 +90,11 @@ jobs:
               --header "Authorization: Bot $TOKEN" "$@" https://discord.com/api/v10/applications/@me
           }
           flags="$(discord | jq .flags)"
-          if (( (flags & 1 << 15) == 0 )); then
+          intents=$(( 1 << 15 | 1 << 19 ))
+          if (( (flags & intents) != intents )); then
             discord --request PATCH --header 'Content-Type: application/json' \
-              --data "{\"flags\":$(( (flags & (1 << 13 | 1 << 19)) | 1 << 15 ))}" > /dev/null
-            echo "::warning::The test left the bot's Server Members intent off. It is on again."
+              --data "{\"flags\":$(( (flags & 1 << 13) | intents ))}" > /dev/null
+            echo "::warning::The test left the bot's Server Members or Message Content intent off. Both are on again."
           fi
       - name: Show the report on the run page
         if: ${{ !cancelled() }}

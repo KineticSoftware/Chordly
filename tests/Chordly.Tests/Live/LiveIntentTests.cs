@@ -16,4 +16,15 @@ public class LiveIntentTests
         Assert.Equal(expected, LiveIntent.With(Now, on));
         Assert.Equal(expected, LiveIntent.With(Now | ApplicationFlags.GatewayGuildUsersLimited, on));
     }
+
+    [Theory]
+    [InlineData(true, ApplicationFlags.GatewayGuildUsersLimited | ApplicationFlags.GatewayMessageContentLimited)]
+    [InlineData(false, ApplicationFlags.GatewayGuildUsersLimited)]
+    public void Switching_the_content_intent_keeps_the_other_intents(bool on, ApplicationFlags expected)
+    {
+        const ApplicationFlags Now = ApplicationFlags.GatewayGuildUsersLimited | ApplicationFlags.ApplicationCommandBadge;
+
+        Assert.Equal(expected, LiveIntent.WithContent(Now, on));
+        Assert.Equal(expected, LiveIntent.WithContent(Now | ApplicationFlags.GatewayMessageContentLimited, on));
+    }
 }

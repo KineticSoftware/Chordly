@@ -97,8 +97,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     }
 
     /// <summary>
-    /// Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord ignores messages older than 14 days in
-    /// bulk). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook)
+    /// Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord refuses the whole call if any of them is
+    /// older than 14 days). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook)
     /// </summary>
     /// <param name="messageId">ID of the one message to delete</param>
     /// <param name="messageIds">IDs of 2 to 100 messages to delete in one call</param>
@@ -111,7 +111,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_message", Title = "Delete messages", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to delete messages written by other people and for bulk delete. A webhook message is deleted with the webhook's own token and needs no permission")]
-    [Description("Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord ignores messages older than 14 days in bulk). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
+    [Description("Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord refuses the whole call if any of them is older than 14 days). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
     public async Task<string> DeleteMessage(
         [Description("ID of the one message to delete")] string? messageId = null,
         [Description("IDs of 2 to 100 messages to delete in one call")] IReadOnlyList<string>? messageIds = null,
@@ -332,7 +332,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     }
 
     /// <summary>
-    /// Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 50 pins
+    /// Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 250 pins
     /// </summary>
     /// <param name="channelId">Discord channel ID</param>
     /// <param name="messageId">Discord message ID</param>
@@ -342,7 +342,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "pin_message", Title = "Pin or unpin message", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.PinMessages)]
-    [Description("Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 50 pins")]
+    [Description("Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 250 pins")]
     public async Task<string> PinMessage(
         [Description("Discord channel ID")] string channelId,
         [Description("Discord message ID")] string messageId,
