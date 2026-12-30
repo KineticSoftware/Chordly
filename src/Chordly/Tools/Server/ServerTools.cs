@@ -33,7 +33,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     [McpServerTool(Name = "get_server", Title = "Get server", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ManageRoles | Permissions.KickUsers,
         When = "Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, " +
-        "prune_estimate needs Kick Members, welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown")]
+        "prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown")]
     [Description("Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. " +
         "Add extras with include (comma-separated): preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate. " +
         "Channels, roles and emojis have their own tools (list_channels, list_roles, get_expressions)")]
@@ -354,7 +354,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "prune_members", Title = "Prune inactive members", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.KickUsers, Optional = Permissions.ManageGuild)]
+    [RequiresDiscordPermissions(Permissions.KickUsers | Permissions.ManageGuild, When = "A server with the PRUNE_REQUIRES_ADMIN feature asks for Administrator instead")]
     [Description("Remove members who have been inactive for a number of days and have no roles (or only the roles in includeRoleIds). " +
         "dryRun defaults to true, which only counts who would be removed; set dryRun to false to remove them. Removed members can rejoin with an invite")]
     public async Task<string> PruneMembers(

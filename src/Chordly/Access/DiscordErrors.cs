@@ -14,6 +14,9 @@ internal static class DiscordErrors
     /// </summary>
     internal const string TemplateAccessNote = " Listing, creating and syncing templates also need the bot to view every channel of the server, private ones included.";
 
+    /// <summary>What a 50001 from listing a server's members also means: the bot's Server Members intent is off (finding F-041).</summary>
+    internal const string MembersIntentNote = " Listing members also needs the Server Members intent switched on for the bot in the Developer Portal.";
+
     /// <summary>Runs a Discord call and turns a failed one into an <see cref="McpException"/> that says what went wrong and, for a permission error, which permissions the tool needs.</summary>
     /// <param name="call">The Discord call.</param>
     /// <param name="method">The calling tool method (filled in automatically); used to name the missing permission on a 403.</param>

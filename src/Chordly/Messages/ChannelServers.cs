@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using NetCord;
+using NetCord.JsonModels;
 using NetCord.Rest;
 
 namespace Chordly.Messages;
@@ -21,7 +22,7 @@ public sealed class ChannelServers(RestClient rest)
     /// <summary>The server a channel is in. A look-up that fails is not remembered, so the next call asks again.</summary>
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server, or null for a direct message or a type of channel NetCord does not know.</returns>
+    /// <returns>The server, or null for a direct message.</returns>
     /// <exception cref="RestException">Discord did not say.</exception>
     public ValueTask<GuildId?> FindAsync(ChannelId channel, CancellationToken cancellationToken)
         => _servers.TryGetValue(channel, out var server) ? new(server) : new(LookUpAsync(channel, cancellationToken));
@@ -29,11 +30,12 @@ public sealed class ChannelServers(RestClient rest)
     /// <summary>Asks Discord for a channel's server and remembers it.</summary>
     /// <param name="channel">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server, or null for a direct message or a type of channel NetCord does not know.</returns>
+    /// <returns>The server, or null for a direct message.</returns>
     private async Task<GuildId?> LookUpAsync(ChannelId channel, CancellationToken cancellationToken)
     {
         var found = await rest.GetChannelAsync(channel.Value, cancellationToken: cancellationToken);
-        GuildId? server = found is IGuildChannel inServer ? new GuildId(inServer.GuildId) : null;
+        // From Discord's own JSON: a type NetCord does not know arrives as a plain channel, which looks like a direct message.
+        GuildId? server = ((IJsonModel<JsonChannel>)found).JsonModel.GuildId is { } id ? new GuildId(id) : null;
         if (_servers.Count >= MaxRemembered)
         {
             _servers.Clear();
