@@ -2,12 +2,13 @@ using System.Buffers;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Chordly.Hosting;
 using NetCord.Rest;
 
 namespace Chordly.Benchmarks.Harness;
 
 /// <summary>
-/// The server on the stream transport, in this process, driven by raw JSON-RPC lines. There is no MCP client, so apart from a few
+/// The server on its stdio transport, over pipes in this process, driven by raw JSON-RPC lines. There is no MCP client, so apart from a few
 /// pooled reads everything allocated during a call is the server's.
 /// </summary>
 internal sealed class StdioServer : IAsyncDisposable
@@ -23,7 +24,7 @@ internal sealed class StdioServer : IAsyncDisposable
 
         var builder = Host.CreateApplicationBuilder();
         ServerSetup.Add(builder.Services, builder.Logging, builder.Configuration, discord)
-            .WithStreamServerTransport(_toServer.Reader.AsStream(), _fromServer.Writer.AsStream());
+            .WithChordlyStdio(() => _toServer.Reader.AsStream(), () => _fromServer.Writer.AsStream());
         _host = builder.Build();
     }
 

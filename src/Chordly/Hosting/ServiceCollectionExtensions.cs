@@ -4,11 +4,14 @@ using Chordly.Configuration;
 using Chordly.Hosting.Filters;
 using Chordly.Hosting.Logging;
 using Chordly.Hosting.Settings;
+using Chordly.Hosting.Stdio;
 using Chordly.Identity;
 using Chordly.Messages;
 using Chordly.Presence;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using NetCord.Gateway;
 using NetCord.Hosting.Rest;
 using NetCord.Rest;
@@ -106,6 +109,31 @@ internal static class ServiceCollectionExtensions
         return services
             .AddMcpServer(options => options.ServerInstructions = instructions)
             .WithDiscordTools();
+    }
+
+    /// <summary>Adds the stdio transport over the process's own input and output.</summary>
+    /// <param name="builder">The MCP server builder.</param>
+    /// <returns>The same builder.</returns>
+    internal static IMcpServerBuilder WithChordlyStdio(this IMcpServerBuilder builder)
+        => builder.WithChordlyStdio(
+            () => new CancellableStdinStream(Console.OpenStandardInput()),
+            () => new BufferedStream(Console.OpenStandardOutput()));
+
+    /// <summary>Adds the stdio transport over two streams. Tests and benchmarks use this too, so they run the server's own transport.</summary>
+    /// <param name="builder">The MCP server builder.</param>
+    /// <param name="input">Opens the stream the client's messages come from.</param>
+    /// <param name="output">Opens the stream messages to the client go to.</param>
+    /// <returns>The same builder.</returns>
+    internal static IMcpServerBuilder WithChordlyStdio(this IMcpServerBuilder builder, Func<Stream> input, Func<Stream> output)
+    {
+        // This adds what runs a session over a transport. It adds the library's own transport too, which is replaced before it is made.
+        builder.WithStdioServerTransport();
+        builder.Services.Replace(ServiceDescriptor.Singleton<ITransport>(services => new PooledStdioTransport(
+            input(),
+            output(),
+            services.GetRequiredService<IOptions<McpServerOptions>>().Value.ServerInfo?.Name,
+            services.GetService<ILoggerFactory>())));
+        return builder;
     }
 
     /// <summary>Adds every tool, with the operator's tool filter and the per-call time limit. Tests use this too, so they run the real wiring.</summary>
