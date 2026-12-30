@@ -47,6 +47,57 @@ public class LiveReadingTests
     }
 
     [Fact]
+    public async Task What_the_run_looks_for_in_a_read_is_what_a_read_writes()
+    {
+        var embeds = $$"""[{"title":"{{LiveSmokeTests.SentTitle}}","description":"{{LiveSmokeTests.SentDescription}}","type":"rich"}]""";
+        var reactions = ""","reactions":[{"emoji":{"id":null,"name":"👍"},"count":1,"me":true}]""";
+        var message = FakeDiscordHandler.MessageJson(70, ChannelId, LiveSmokeTests.SentText, extra: reactions, embeds: embeds);
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}/messages", $"[{message}]");
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()));
+
+        Assert.False(isError, text);
+        Assert.Null(LiveRun.Missing(text, [LiveSmokeTests.SentText, LiveSmokeTests.SentReaction, LiveSmokeTests.SentEmbed, LiveSmokeTests.SentDescription]));
+    }
+
+    [Fact]
+    public void A_text_an_answer_lacks_is_named()
+    {
+        Assert.Equal("second", LiveRun.Missing("the first", ["first", "second"]));
+        Assert.Null(LiveRun.Missing("the first", ["first"]));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    [InlineData(12, false)]
+    [InlineData(null, false)]
+    public async Task Only_a_bot_in_one_server_passes_for_a_test_bot(int? servers, bool passes)
+    {
+        var count = servers is null ? string.Empty : $$""","approximate_guild_count":{{servers}}""";
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/users/@me", """{"id":"222222222222222222","username":"test-bot","discriminator":"0","avatar":null}""")
+            .On(HttpMethod.Get, "/oauth2/applications/@me", $$"""{"id":"222222222222222222","name":"test","description":"","bot_public":false,"verify_key":"0"{{count}}}""");
+        await using var server = await TestMcpServer.StartAsync(discord);
+
+        var (isError, text) = await CallAsync(server, "get_bot_identity", ("include", "application"));
+
+        Assert.False(isError, text);
+        Assert.Equal(passes, LiveSmokeTests.OnlyOneServer(text));
+    }
+
+    [Theory]
+    [InlineData("test-bot.token", true)]
+    [InlineData(null, false)]
+    public void A_token_in_the_environment_gives_way_to_a_token_file(string? tokenFile, bool takenAway)
+    {
+        var environment = LiveRun.EnvironmentFor("1", "data", preview: false, tokenFile);
+
+        Assert.Equal(takenAway, environment.TryGetValue("CHORDLY_DISCORD_TOKEN", out var token) && token is null);
+    }
+
+    [Fact]
     public void The_ID_of_a_changed_occurrence_is_read_from_the_answer_that_made_it()
     {
         var answer = EventText.Occurrence(created: true, JsonNode.Parse("""{"event_exception_id":"100000000000000002","event_id":"100000000000000001","is_canceled":true}"""));

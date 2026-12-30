@@ -73,6 +73,38 @@ internal sealed partial class LiveRun : IAsyncDisposable
         return null;
     }
 
+    /// <summary>
+    /// Calls a tool that is expected to work and whose answer must hold some texts, such as what an earlier call sent. An answer that
+    /// lacks one is a failure, though the call itself succeeded.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="expected">The texts the answer must hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task ExpectAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        if (isError)
+        {
+            Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
+        }
+        else if (Missing(text, expected) is { } missing)
+        {
+            Record(tool, step, Outcome.Failed, $"The answer does not hold \"{missing}\": {text}");
+        }
+        else
+        {
+            RecordAnswer(tool, step, text);
+        }
+    }
+
+    /// <summary>The first of some texts that an answer does not hold, or null.</summary>
+    /// <param name="answer">The text of an answer.</param>
+    /// <param name="expected">The texts it must hold.</param>
+    /// <returns>The first one missing, or null.</returns>
+    internal static string? Missing(string answer, string[] expected)
+        => Array.Find(expected, text => !answer.Contains(text, StringComparison.Ordinal));
+
     /// <summary>Calls a tool that the server may refuse for a reason that is not a fault, such as a feature the server lacks.</summary>
     public async Task<string?> TryAsync(string tool, string step, params (string Name, object? Value)[] arguments)
     {
@@ -162,6 +194,31 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     private static async Task<McpClient> ConnectAsync(string guildId, string dataDirectory, bool preview)
     {
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = preview ? "chordly-preview" : "chordly-live",
+            Command = "dotnet",
+            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
+            EnvironmentVariables = EnvironmentFor(guildId, dataDirectory, preview, Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE")),
+            StandardErrorLines = line =>
+            {
+                if (line.Contains(" FAILED ", StringComparison.Ordinal))
+                {
+                    s_failures.Enqueue(line);
+                }
+            },
+        });
+        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>What a server process is started with, over what it takes from the developer's environment.</summary>
+    /// <param name="guildId">The only server it may act in.</param>
+    /// <param name="dataDirectory">Where it keeps its own data.</param>
+    /// <param name="preview">Whether it runs in preview mode.</param>
+    /// <param name="tokenFile">The developer's CHORDLY_DISCORD_TOKEN_FILE, if set.</param>
+    /// <returns>The variables; one with no value is taken away from the process.</returns>
+    internal static Dictionary<string, string?> EnvironmentFor(string guildId, string dataDirectory, bool preview, string? tokenFile)
+    {
         var environment = new Dictionary<string, string?>
         {
             ["CHORDLY_DISCORD_GUILD_ID"] = guildId,
@@ -179,21 +236,14 @@ internal sealed partial class LiveRun : IAsyncDisposable
             ["CHORDLY_COMMANDS_ENABLED"] = "false",
             ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "false",
         };
-        var transport = new StdioClientTransport(new StdioClientTransportOptions
+
+        // With a token file for the test bot, a token also in the environment is another bot's, and the server refuses to have both.
+        if (!string.IsNullOrWhiteSpace(tokenFile))
         {
-            Name = preview ? "chordly-preview" : "chordly-live",
-            Command = "dotnet",
-            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
-            EnvironmentVariables = environment,
-            StandardErrorLines = line =>
-            {
-                if (line.Contains(" FAILED ", StringComparison.Ordinal))
-                {
-                    s_failures.Enqueue(line);
-                }
-            },
-        });
-        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+            environment["CHORDLY_DISCORD_TOKEN"] = null;
+        }
+
+        return environment;
     }
 
     private static async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
