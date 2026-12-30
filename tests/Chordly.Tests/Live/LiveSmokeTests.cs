@@ -6,7 +6,8 @@ namespace Chordly.Tests.Live;
 /// <summary>
 /// The opt-in live run (R-103): every tool against a real server set aside for testing. It makes its own channels, roles and the
 /// rest under one name prefix, works only on those, and removes them again. Tools that act on people or on the server's own
-/// settings run in preview mode, where nothing is sent. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
+/// settings run in preview mode, where nothing is sent. It switches the test bot's own Server Members intent off for a few calls,
+/// and back on. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
 /// </summary>
 public partial class LiveSmokeTests
 {
@@ -32,11 +33,13 @@ public partial class LiveSmokeTests
 
         await using var run = await LiveRun.StartAsync(guild);
         await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
+        using var intent = LiveIntent.ForTestBot();
+        await intent.SetAsync(on: true); // a run that was killed may have left it off
         await SweepAsync(run);
         try
         {
             var bot = await ReadEverythingAsync(run);
-            await ChannelsAndRolesAsync(run, bot);
+            await ChannelsAndRolesAsync(run, intent, bot);
             await ExpressionsAsync(run);
             await EventsAsync(run);
             await ModerationRulesAndTemplatesAsync(run);
@@ -135,7 +138,7 @@ public partial class LiveSmokeTests
         return bot;
     }
 
-    private static async Task ChannelsAndRolesAsync(LiveRun run, string bot)
+    private static async Task ChannelsAndRolesAsync(LiveRun run, LiveIntent intent, string bot)
     {
         var category = IdIn(await run.CallAsync("save_channel", "new category", ("name", Prefix + "-category"), ("type", "category")));
         var text = IdIn(await run.CallAsync("save_channel", "new text channel", ("name", Prefix + "-text"), ("type", "text"), ("categoryId", category)));
@@ -197,6 +200,7 @@ public partial class LiveSmokeTests
 
         await MessagesAsync(run, text);
         await ThreadsAsync(run, text, forum, bot);
+        await MembersIntentAsync(run, intent, text, role, bot);
         await InvitesAndWebhooksAsync(run, text, bot);
         await StageAndNewsAsync(run, text, stage, announcements);
 
@@ -257,6 +261,64 @@ public partial class LiveSmokeTests
             await run.CallAsync("create_thread", "forum post", ("channelId", forum), ("name", Prefix + "-post"), ("content", "a post"));
             await run.TryAsync("list_threads", "search the forum", ("channelId", forum), ("search", "post"));
         }
+    }
+
+    /// <summary>What Chordly says it can and cannot read about members with and without the Server Members intent.</summary>
+    private static async Task MembersIntentAsync(LiveRun run, LiveIntent intent, string channel, string? role, string bot)
+    {
+        var thread = IdIn(await run.CallAsync("create_thread", "for the intent checks", ("channelId", channel), ("name", Prefix + "-intent")));
+        if (thread is null)
+        {
+            return; // the failed call is in the report
+        }
+
+        await run.CallAsync("add_thread_member", "the bot, for the intent checks", ("threadId", thread), ("userId", bot));
+        await run.ExpectAsync("get_channel", "a thread's members, intent on", [$"Thread members (1): {bot}"], ("channelId", thread));
+        var name = await intent.BotNameAsync();
+
+        var listsAgain = false;
+
+        const string Off = "with the Server Members intent off, Discord refuses this and the tool says which intent it needs.";
+        string[] refused = ["Discord error 50001", "Server Members intent"];
+        try
+        {
+            await intent.SetAsync(on: false);
+            await UntilAsync(async () => (await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
+            await run.RefusalAsync("get_members", "a page, intent off", Off, refused, ("limit", 5));
+            if (role is not null)
+            {
+                // With after, the role's members are looked for in the list even when its count says nobody has it.
+                await run.RefusalAsync("get_members", "of a role, intent off", Off, refused, ("roleId", role), ("after", NoSuchId));
+            }
+
+            await run.ExpectAsync("get_members", "search by name, intent off", [$"(ID: {bot})"], ("query", name[..^1])); // a prefix, not the whole name
+            await run.ExpectAsync("get_channel", "a thread's members, intent off", ["Listing them needs the Server Members intent."], ("channelId", thread));
+        }
+        finally
+        {
+            await intent.SetAsync(on: true);
+            listsAgain = await UntilAsync(async () => !(await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
+        }
+
+        Assert.True(listsAgain, "Members still cannot be listed: check that the test bot's Server Members intent is on again.");
+        await run.RemoveAsync("delete_channel", "the intent thread", ("channelId", thread));
+    }
+
+    /// <summary>Waits a while for a change to take effect.</summary>
+    /// <returns>Whether it did.</returns>
+    private static async Task<bool> UntilAsync(Func<Task<bool>> done)
+    {
+        for (var tries = 0; tries < 15; tries++)
+        {
+            if (await done())
+            {
+                return true;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+        }
+
+        return false;
     }
 
     private static async Task InvitesAndWebhooksAsync(LiveRun run, string channel, string bot)

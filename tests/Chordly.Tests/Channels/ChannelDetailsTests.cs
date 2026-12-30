@@ -41,6 +41,18 @@ public class ChannelDetailsTests
     }
 
     [Fact]
+    public async Task A_failure_that_is_not_a_refusal_does_not_mention_the_intent()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
+            .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", FakeDiscordHandler.Error(0, "Internal Server Error"), HttpStatusCode.InternalServerError);
+
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
+
+        Assert.EndsWith("(Thread members could not be listed.)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Members_that_cannot_be_listed_do_not_fail_the_call()
     {
         var discord = new FakeDiscordHandler()
@@ -49,7 +61,7 @@ public class ChannelDetailsTests
 
         var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
-        Assert.EndsWith("(Thread members could not be listed.)", text, StringComparison.Ordinal);
+        Assert.EndsWith("(Thread members could not be listed. Listing them needs the Server Members intent.)", text, StringComparison.Ordinal);
     }
 
     [Fact]

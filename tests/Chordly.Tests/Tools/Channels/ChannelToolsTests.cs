@@ -331,7 +331,7 @@ public class ChannelToolsTests
         var (isError, text) = await CallAsync(server, "get_channel", ("channelId", thread.ToString()));
 
         Assert.False(isError, text);
-        Assert.Contains("(Thread members could not be listed.)", text, StringComparison.Ordinal);
+        Assert.Contains("(Thread members could not be listed. Listing them needs the Server Members intent.)", text, StringComparison.Ordinal);
     }
 
     [Theory]

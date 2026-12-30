@@ -751,4 +751,36 @@ public class MemberToolsTests
         Assert.False(isError, text);
         Assert.Equal(ChannelId.ToString(), Body(discord, "PATCH").GetProperty("channel_id").ToString());
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_member_list_mentions_the_server_members_intent(bool ofARole)
+    {
+        // Real Discord answers a member list with 50001 when the intent is off (finding F-041).
+        var discord = Roles().On(HttpMethod.Get, $"/guilds/{GuildId}/members", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = ofARole
+            ? await CallAsync(server, "get_members", ("roleId", RoleA.ToString()), ("after", "1"))
+            : await CallAsync(server, "get_members");
+
+        Assert.True(isError);
+        Assert.Contains("50001", text, StringComparison.Ordinal);
+        Assert.Contains("Server Members intent", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refused_member_search_does_not_mention_the_intent_which_it_does_not_need()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/members/search", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_members", ("query", "da"));
+
+        Assert.True(isError);
+        Assert.Contains("50001", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("intent", text, StringComparison.Ordinal);
+    }
 }
