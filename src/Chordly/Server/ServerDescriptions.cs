@@ -10,20 +10,46 @@ namespace Chordly.Server;
 /// <summary>The text of <c>get_server</c> (the overview and each extra section) and of <c>prune_members</c>.</summary>
 internal static class ServerDescriptions
 {
+    /// <summary>Reads the server, its channel counts and its owner, and adds the first part of <c>get_server</c>.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="reads">Reads Discord.</param>
+    /// <param name="id">ID of the server.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The builder.</returns>
+    public static async Task<StringBuilder> ReadOverviewAsync(StringBuilder sb, IDiscordReads reads, GuildId id, CancellationToken cancellationToken)
+    {
+        var guild = await ReadGuildAsync(reads, id, cancellationToken);
+        var channels = await ChannelCounts.GetAsync(reads, id, cancellationToken);
+        var owner = await reads.UsernameAsync(new(guild.OwnerId), cancellationToken);
+        AppendOverview(sb, guild, channels, owner);
+        return sb;
+    }
+
+    /// <summary>Reads the server itself. Its answer is gone again when this returns.</summary>
+    /// <param name="reads">Reads Discord.</param>
+    /// <param name="id">ID of the server.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>What is shown of it.</returns>
+    private static async Task<GuildOverview> ReadGuildAsync(IDiscordReads reads, GuildId id, CancellationToken cancellationToken)
+    {
+        using var guild = await reads.ServerAsync(id, cancellationToken);
+        return GuildOverview.Read(guild.Root);
+    }
+
     /// <summary>The first part of <c>get_server</c>: name, owner, member and channel counts, boosts and settings.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="guild">The server, fetched with its counts.</param>
+    /// <param name="guild">The server.</param>
     /// <param name="channels">How many channels the server has.</param>
-    /// <param name="owner">The server's owner.</param>
-    public static void AppendOverview(StringBuilder sb, RestGuild guild, ChannelCounts channels, User owner)
+    /// <param name="owner">The username of the server's owner.</param>
+    public static void AppendOverview(StringBuilder sb, GuildOverview guild, ChannelCounts channels, string owner)
     {
         sb.Append(CultureInfo.InvariantCulture,
             $"""
             Server Name: {guild.Name}
             Server ID: {guild.Id}
-            Owner: {owner.Username}
-            Created On: {guild.CreatedAt:yyyy-MM-dd}
-            Members: {guild.ApproximateUserCount}
+            Owner: {owner}
+            Created On: {NetCord.Snowflake.Timestamp(guild.Id):yyyy-MM-dd}
+            Members: {guild.Members}
             Channels:
              - Text: {channels.Text}
              - Announcement: {channels.Announcement}
@@ -33,13 +59,13 @@ internal static class ServerDescriptions
              - Stage: {channels.Stage}
              - Categories: {channels.Categories}
             Boosts:
-             - Count: {guild.PremiumSubscriptionCount}
-             - Tier: {guild.PremiumTier}
+             - Count: {guild.Boosts}
+             - Tier: {guild.Tier}
             Settings:
-             - Verification level: {guild.VerificationLevel}
-             - Default notifications: {guild.DefaultMessageNotificationLevel}
+             - Verification level: {guild.Verification}
+             - Default notifications: {guild.Notifications}
              - Content filter: {guild.ContentFilter}
-             - Locale: {guild.PreferredLocale}
+             - Locale: {guild.Locale}
             """);
         if (!string.IsNullOrEmpty(guild.Description))
         {

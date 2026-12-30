@@ -1,5 +1,7 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using NetCord;
 using NetCord.Gateway;
@@ -16,6 +18,29 @@ internal static class MemberText
     /// <returns>The text.</returns>
     public static string List(string header, IReadOnlyList<GuildUser> members)
         => ListText.Build(header, members.Count, members, static (sb, member) => Summarize(sb, member));
+
+    /// <summary>Lists a page of members, one line each, from Discord's JSON: no objects and no strings are made of the members.</summary>
+    /// <param name="header">What the lines are, for the first line.</param>
+    /// <param name="members">The page as Discord sent it.</param>
+    /// <returns>The text.</returns>
+    public static string List(string header, JsonElement members)
+    {
+        var sb = StringBuilders.Rent();
+        sb.Append("Retrieved ").Append(members.GetArrayLength()).Append(' ').Append(header).Append(":\n");
+        var first = true;
+        foreach (var member in members.EnumerateArray())
+        {
+            if (!first)
+            {
+                sb.Append('\n');
+            }
+
+            first = false;
+            Summarize(sb, member);
+        }
+
+        return StringBuilders.ToStringAndReturn(sb);
+    }
 
     /// <summary>Adds a list of members, one line each, to a builder.</summary>
     /// <param name="sb">The builder the text is added to.</param>
@@ -111,6 +136,53 @@ internal static class MemberText
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="member">What to show of the member.</param>
     private static void Summarize(StringBuilder sb, MemberSummary member)
-        => sb.Append("- ").Append(member.Username).Append(" (ID: ").Append(member.Id.Value).Append(") global name: ").Append(member.GlobalName ?? "none")
-            .Append(", nickname: ").Append(member.Nickname ?? "none").Append(member.IsBot ? ", bot" : string.Empty);
+        => AppendLine(sb, member.Id.Value, member.Username, member.GlobalName ?? "none", member.Nickname ?? "none", member.IsBot);
+
+    /// <summary>Adds one list line for a member as Discord sent it.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="member">The member.</param>
+    private static void Summarize(StringBuilder sb, JsonElement member)
+    {
+        var user = member.GetProperty("user"u8);
+        var username = user.GetProperty("username"u8);
+        var globalName = user.Field("global_name"u8);
+        var nickname = member.Field("nick"u8);
+
+        // One rented buffer holds all three names at once, each after the one before.
+        var usernameRoom = username.MaxTextLength();
+        var globalRoom = globalName.HasValue() ? globalName.MaxTextLength() : 0;
+        var buffer = ArrayPool<char>.Shared.Rent(usernameRoom + globalRoom + (nickname.HasValue() ? nickname.MaxTextLength() : 0));
+        try
+        {
+            AppendLine(
+                sb,
+                user.GetProperty("id"u8).GetId(),
+                TextIn(username, buffer),
+                TextIn(globalName, buffer.AsSpan(usernameRoom)),
+                TextIn(nickname, buffer.AsSpan(usernameRoom + globalRoom)),
+                user.Field("bot"u8).ValueKind == JsonValueKind.True);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
+    /// <summary>A name's text, written into a buffer.</summary>
+    /// <param name="name">The name, or a missing field or <c>null</c>.</param>
+    /// <param name="buffer">Room for the name.</param>
+    /// <returns>The text, or "none" when there is no name.</returns>
+    private static ReadOnlySpan<char> TextIn(JsonElement name, Span<char> buffer)
+        => name.TryGetText(buffer, out var text) ? text : "none";
+
+    /// <summary>The one format of a member's list line.</summary>
+    /// <param name="sb">The builder the text is added to.</param>
+    /// <param name="id">ID of the member.</param>
+    /// <param name="username">The account's username.</param>
+    /// <param name="globalName">The account's display name, or "none".</param>
+    /// <param name="nickname">The name in this server, or "none".</param>
+    /// <param name="bot">Whether the account is a bot.</param>
+    private static void AppendLine(StringBuilder sb, ulong id, ReadOnlySpan<char> username, ReadOnlySpan<char> globalName, ReadOnlySpan<char> nickname, bool bot)
+        => sb.Append("- ").Append(username).Append(" (ID: ").Append(id).Append(") global name: ").Append(globalName)
+            .Append(", nickname: ").Append(nickname).Append(bot ? ", bot" : string.Empty);
 }
