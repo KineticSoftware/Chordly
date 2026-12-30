@@ -21,13 +21,7 @@ public class ServerDescriptionsTests
                 """)
             .On(HttpMethod.Get, $"/guilds/{GuildId}/channels", $"[{channels}]")
             .On(HttpMethod.Get, "/users/5", """{"id":"5","username":"owner","discriminator":"0","avatar":null}""");
-        var rest = discord.CreateClient();
-        var cancellation = TestContext.Current.CancellationToken;
-        var guild = await rest.GetGuildAsync(GuildId, cancellationToken: cancellation);
-        var sb = new StringBuilder();
-
-        ServerDescriptions.AppendOverview(
-            sb, guild, await ChannelCounts.GetAsync(rest, new(GuildId), cancellation), await rest.GetUserAsync(5, cancellationToken: cancellation));
+        var sb = await ServerDescriptions.ReadOverviewAsync(new StringBuilder(), discord.CreateClient(), new(GuildId), TestContext.Current.CancellationToken);
 
         var text = sb.ToString().ReplaceLineEndings("\n");
         Assert.Contains("Owner: owner", text, StringComparison.Ordinal);

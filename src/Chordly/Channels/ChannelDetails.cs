@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Chordly.Common;
 using NetCord;
 using NetCord.Rest;
@@ -21,20 +22,20 @@ internal static class ChannelDetails
     {
         // Everything is fetched before the text is built: the shared builder must not be held across an await.
         var channel = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
-        var roles = HasRoleOverwrite(channel) ? await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken) : [];
+        using var roles = HasRoleOverwrite(channel) ? await RawRest.GetGuildListAsync(rest, $"/guilds/{guildId}/roles", guildId, cancellationToken) : null;
         var stage = channel is StageGuildChannel ? await ChannelOps.FindStageAsync(rest, channelId, cancellationToken) : null;
         var (members, refused) = channel is GuildThread ? await FindThreadMembersAsync(rest, channelId, cancellationToken) : default;
-        return Text(channel, roles, stage, members, refused);
+        return Text(channel, roles?.Root ?? default, stage, members, refused);
     }
 
     /// <summary>Builds the text from what was fetched.</summary>
     /// <param name="channel">The channel.</param>
-    /// <param name="roles">The server's roles, or none when no role has an overwrite.</param>
+    /// <param name="roles">Discord's list of the server's roles, or nothing when no role has an overwrite.</param>
     /// <param name="stage">The live stage of a stage channel, or null when none is live.</param>
     /// <param name="members">The first members of a thread, or null when they could not be listed.</param>
     /// <param name="membersRefused">Whether Discord refused to list them.</param>
     /// <returns>The text.</returns>
-    internal static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members, bool membersRefused = false)
+    internal static string Text(IGuildChannel channel, JsonElement roles, StageInstance? stage, List<ThreadUser>? members, bool membersRefused = false)
     {
         var sb = StringBuilders.Rent();
         ChannelDescriptions.AppendInfo(sb, channel);
