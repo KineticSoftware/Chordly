@@ -22,7 +22,7 @@ public sealed class PermissionTools(RestClient rest, GuildResolver guilds)
     /// <param name="memberId">ID of the member to check (give this or roleId)</param>
     /// <param name="roleId">ID of the role to check (give this or memberId)</param>
     /// <param name="channelId">Channel (or thread) ID: include its permission overwrites. Leave out for the server-wide permissions</param>
-    /// <param name="includeImplicit">With channelId: also count permissions that are implied by others, as Discord's implicit flag does</param>
+    /// <param name="includeImplicit">With channelId: leave out permissions that have no effect there because View Channel or, for voice, Connect is missing (default true; not applied to bots)</param>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
@@ -34,7 +34,7 @@ public sealed class PermissionTools(RestClient rest, GuildResolver guilds)
         [Description("ID of the member to check (give this or roleId)")] string? memberId = null,
         [Description("ID of the role to check (give this or memberId)")] string? roleId = null,
         [Description("Channel (or thread) ID: include its permission overwrites. Leave out for the server-wide permissions")] string? channelId = null,
-        [Description("With channelId: also count permissions that are implied by others, as Discord's implicit flag does")] bool? includeImplicit = null,
+        [Description("With channelId: leave out permissions that have no effect there because View Channel or, for voice, Connect is missing (default true; not applied to bots)")] bool? includeImplicit = null,
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         CancellationToken cancellationToken = default)
     {

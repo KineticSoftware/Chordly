@@ -18,7 +18,8 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <summary>
     /// List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no
     /// category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part
-    /// of the name (case-insensitive). To find a channel by name, pass nameContains
+    /// of the name (case-insensitive). To find a channel by name, pass nameContains. Channels the bot cannot view are missing, because
+    /// Discord does not list them
     /// </summary>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="type">Only this type: text, announcement, voice, stage, forum, media or category</param>
@@ -28,7 +29,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "list_channels", Title = "List channels", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions]
-    [Description("List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains")]
+    [Description("List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no category, then each category followed by its channels, voice and stage last. Filter by type, by category (parentId) or by part of the name (case-insensitive). To find a channel by name, pass nameContains. Channels the bot cannot view are missing, because Discord does not list them")]
     public async Task<string> ListChannels(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Only this type: text, announcement, voice, stage, forum, media or category")] string? type = null,
@@ -244,7 +245,8 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     }
 
     /// <summary>
-    /// Set the position of several channels, and optionally their category, in one call (up to 100). Use save_channel with an empty
+    /// Set the position of several channels, and optionally their category, in one call (up to 100; Discord lets only one of them change
+    /// category per call). Use save_channel with an empty
     /// categoryId to take a channel out of its category
     /// </summary>
     /// <param name="moves">The channels to place</param>
@@ -254,7 +256,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "reorder_channels", Title = "Reorder channels", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
     [RequiresDiscordPermissions(Permissions.ManageChannels)]
-    [Description("Set the position of several channels, and optionally their category, in one call (up to 100). Use save_channel with an empty categoryId to take a channel out of its category")]
+    [Description("Set the position of several channels, and optionally their category, in one call (up to 100; Discord lets only one of them change category per call). Use save_channel with an empty categoryId to take a channel out of its category")]
     public async Task<string> ReorderChannels(
         [Description("The channels to place")] ChannelMove[] moves,
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
