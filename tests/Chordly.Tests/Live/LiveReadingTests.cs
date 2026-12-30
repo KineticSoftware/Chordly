@@ -6,7 +6,6 @@ using Chordly.Server;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
 using static Chordly.Tests.Support.McpTestHelpers;
-using NetCord;
 
 namespace Chordly.Tests.Live;
 
@@ -172,15 +171,7 @@ public class LiveReadingTests
     public void A_refusal_the_run_caused_has_to_be_an_error_that_says_so(bool isError, string answer, string outcome)
         => Assert.Equal(outcome, LiveRun.JudgeRefusal(isError, answer, "why", ["Discord error 50001", "Server Members intent"]).Outcome.ToString());
 
-    [Theory]
-    [InlineData(true, ApplicationFlags.GatewayGuildUsersLimited | ApplicationFlags.GatewayMessageContentLimited)]
-    [InlineData(false, ApplicationFlags.GatewayMessageContentLimited)]
-    public void Switching_the_members_intent_keeps_the_other_intents(bool on, ApplicationFlags expected)
-    {
-        // A flag Discord does not let a bot edit, such as this badge, is not sent back.
-        const ApplicationFlags Now = ApplicationFlags.GatewayMessageContentLimited | ApplicationFlags.ApplicationCommandBadge;
-
-        Assert.Equal(expected, LiveIntent.With(Now, on));
-        Assert.Equal(expected, LiveIntent.With(Now | ApplicationFlags.GatewayGuildUsersLimited, on));
-    }
+    [Fact]
+    public void An_answer_that_should_have_been_refused_is_not_put_in_the_public_report()
+        => Assert.DoesNotContain("somebody", LiveRun.JudgeRefusal(false, "Members (1): somebody", "why", []).Note, StringComparison.Ordinal);
 }

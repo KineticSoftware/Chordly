@@ -139,8 +139,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="why">Why the refusal is meant to happen.</param>
     /// <param name="expected">The texts the error must hold.</param>
     /// <returns>The outcome and the note.</returns>
+    /// <remarks>An answer that got through is left out of the note: it can name the server's members, and the report is public.</remarks>
     internal static (Outcome Outcome, string Note) JudgeRefusal(bool isError, string text, string why, string[] expected)
-        => !isError ? (Outcome.Failed, "Discord did not refuse this: " + text)
+        => !isError ? (Outcome.Failed, "Discord did not refuse this.")
             : Missing(text, expected) is { } missing ? (Outcome.Failed, $"The refusal does not hold \"{missing}\": {text}")
             : (Outcome.Expected, "This is meant to happen: " + why);
 

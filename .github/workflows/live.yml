@@ -70,6 +70,25 @@ jobs:
             awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
           fi
           exit "$status"
+      # The test switches the bot's Server Members intent off for a few calls and puts it back itself. This is for a run that
+      # could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the limited intents, the only
+      # flags Discord lets a bot edit, and 15 is Server Members.
+      - name: The Server Members intent is back on
+        if: ${{ always() && steps.test.outcome != 'skipped' }}
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+        run: |
+          discord() {
+            curl --silent --show-error --fail --retry 3 --user-agent 'DiscordBot (https://github.com/KineticSoftware/Chordly, 1.0)' \
+              --header "Authorization: Bot $TOKEN" "$@" https://discord.com/api/v10/applications/@me
+          }
+          flags="$(discord | jq .flags)"
+          if (( (flags & 1 << 15) == 0 )); then
+            discord --request PATCH --header 'Content-Type: application/json' \
+              --data "{\"flags\":$(( (flags & (1 << 13 | 1 << 19)) | 1 << 15 ))}" > /dev/null
+            echo "::warning::The test left the bot's Server Members intent off. It is on again."
+          fi
       - name: Show the report on the run page
         if: ${{ !cancelled() }}
         shell: bash

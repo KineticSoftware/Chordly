@@ -273,8 +273,10 @@ public partial class LiveSmokeTests
         }
 
         await run.CallAsync("add_thread_member", "the bot, for the intent checks", ("threadId", thread), ("userId", bot));
-        await run.ExpectAsync("get_channel", "a thread's members, intent on", ["Thread members (", bot], ("channelId", thread));
+        await run.ExpectAsync("get_channel", "a thread's members, intent on", [$"Thread members (1): {bot}"], ("channelId", thread));
         var name = await intent.BotNameAsync();
+
+        var listsAgain = false;
 
         const string Off = "with the Server Members intent off, Discord refuses this and the tool says which intent it needs.";
         string[] refused = ["Discord error 50001", "Server Members intent"];
@@ -289,25 +291,34 @@ public partial class LiveSmokeTests
                 await run.RefusalAsync("get_members", "of a role, intent off", Off, refused, ("roleId", role), ("after", NoSuchId));
             }
 
-            await run.ExpectAsync("get_members", "search by name, intent off", [$"(ID: {bot})"], ("query", name));
+            await run.ExpectAsync("get_members", "search by name, intent off", [$"(ID: {bot})"], ("query", name[..^1])); // a prefix, not the whole name
             await run.ExpectAsync("get_channel", "a thread's members, intent off", ["Listing them needs the Server Members intent."], ("channelId", thread));
         }
         finally
         {
             await intent.SetAsync(on: true);
-            await UntilAsync(async () => !(await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
+            listsAgain = await UntilAsync(async () => !(await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
         }
 
+        Assert.True(listsAgain, "Members still cannot be listed: check that the test bot's Server Members intent is on again.");
         await run.RemoveAsync("delete_channel", "the intent thread", ("channelId", thread));
     }
 
-    /// <summary>Waits a while for a change to take effect. The calls that follow are what judge it.</summary>
-    private static async Task UntilAsync(Func<Task<bool>> done)
+    /// <summary>Waits a while for a change to take effect.</summary>
+    /// <returns>Whether it did.</returns>
+    private static async Task<bool> UntilAsync(Func<Task<bool>> done)
     {
-        for (var tries = 0; tries < 15 && !await done(); tries++)
+        for (var tries = 0; tries < 15; tries++)
         {
+            if (await done())
+            {
+                return true;
+            }
+
             await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         }
+
+        return false;
     }
 
     private static async Task InvitesAndWebhooksAsync(LiveRun run, string channel, string bot)
