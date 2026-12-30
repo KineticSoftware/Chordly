@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Chordly.Common;
 using Chordly.Server;
 using Chordly.Tests.Support;
 using NetCord.Rest;
@@ -25,7 +26,7 @@ public class ChannelCountsTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, Route, string.Empty);
 
-        await Assert.ThrowsAsync<JsonException>(() => ChannelCounts.GetAsync(discord.CreateClient(), new(GuildId), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<JsonException>(() => ChannelCounts.GetAsync(new NetCordReads(discord.CreateClient()), new(GuildId), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -36,7 +37,7 @@ public class ChannelCountsTests
         using var rest = discord.CreateClient();
         await rest.GetGuildChannelsAsync(GuildId, cancellationToken: cancel.Token);
 
-        var count = ChannelCounts.GetAsync(rest, new(GuildId), cancel.Token);
+        var count = ChannelCounts.GetAsync(new NetCordReads(rest), new(GuildId), cancel.Token);
 
         // The fake answers at once, so a count that is not held back has already sent its request, and the limit lasts an hour.
         Assert.False(count.IsCompleted);

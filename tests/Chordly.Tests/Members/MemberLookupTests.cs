@@ -1,4 +1,5 @@
 using System.Net;
+using Chordly.Common;
 using Chordly.Members;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;
@@ -41,7 +42,7 @@ public class MemberLookupTests
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/members", "[]");
 
-        var text = await MemberLookup.PageAsync(discord.CreateClient(), new(GuildId), 7, after: new(5), TestContext.Current.CancellationToken);
+        var text = await MemberLookup.PageAsync(new NetCordReads(discord.CreateClient()), new(GuildId), 7, after: new(5), TestContext.Current.CancellationToken);
 
         Assert.Equal("No members found.", text);
         Assert.Contains("limit=7", discord.Requests[0].PathAndQuery, StringComparison.Ordinal);

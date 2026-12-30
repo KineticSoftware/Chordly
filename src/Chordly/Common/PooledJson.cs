@@ -8,7 +8,7 @@ namespace Chordly.Common;
 /// memory, so they can be used only until this is disposed. <see cref="JsonDocument"/> pools the memory of a stream too, but it fails
 /// on an empty one, which Discord sends with a 204.
 /// </summary>
-internal sealed class PooledJson : IDisposable
+public sealed class PooledJson : IDisposable
 {
     private readonly JsonDocument _document;
     private byte[]? _buffer;

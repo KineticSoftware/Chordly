@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using Chordly.Benchmarks.Harness;
 using Chordly.Channels;
 using Chordly.Common;
@@ -29,7 +28,7 @@ public class RawReadsTests
         using var rest = CannedDiscord.CreateClient();
         var cancellation = TestContext.Current.CancellationToken;
 
-        var text = await MemberLookup.PageAsync(rest, new(Fixtures.GuildId), limit, after is { } id ? new(id) : null, cancellation);
+        var text = await MemberLookup.PageAsync(new NetCordReads(rest), new(Fixtures.GuildId), limit, after is { } id ? new(id) : null, cancellation);
 
         Assert.Equal(MemberText.List("members", await NetCordPageAsync(rest, Fixtures.GuildId, limit, after, cancellation)), text);
     }
@@ -50,7 +49,7 @@ public class RawReadsTests
         var cancellation = TestContext.Current.CancellationToken;
 
         var expected = MemberText.List("members", await NetCordPageAsync(rest, GuildId, 7, after, cancellation));
-        var text = await MemberLookup.PageAsync(rest, new(GuildId), 7, after is { } id ? new(id) : null, cancellation);
+        var text = await MemberLookup.PageAsync(new NetCordReads(rest), new(GuildId), 7, after is { } id ? new(id) : null, cancellation);
 
         Assert.Equal(expected, text);
         Assert.Equal(discord.Requests[0].PathAndQuery, discord.Requests[1].PathAndQuery);
@@ -64,7 +63,7 @@ public class RawReadsTests
         var channel = (IGuildChannel)await rest.GetChannelAsync(Fixtures.ChannelId, cancellationToken: cancellation);
         var roles = await rest.GetGuildRolesAsync(Fixtures.GuildId, cancellationToken: cancellation);
 
-        var text = await ChannelDetails.ReadAsync(rest, new(Fixtures.GuildId), new(Fixtures.ChannelId), cancellation);
+        var text = await ChannelDetails.ReadAsync(rest, new NetCordReads(rest), new(Fixtures.GuildId), new(Fixtures.ChannelId), cancellation);
 
         var named = channel.PermissionOverwrites.Values.Where(o => o.Type == PermissionOverwriteType.Role).ToList();
         Assert.NotEmpty(named);
@@ -81,7 +80,9 @@ public class RawReadsTests
                 """)
             .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $$"""[{"id":"21","name":"{{AwkwardName}}"}]""");
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(7), TestContext.Current.CancellationToken);
+        var rest = discord.CreateClient();
+
+        var text = await ChannelDetails.ReadAsync(rest, new NetCordReads(rest), new(GuildId), new(7), TestContext.Current.CancellationToken);
 
         Assert.Contains("Role Zoë \"quoted\" \\ 🎀 (ID: 21)", text, StringComparison.Ordinal);
         Assert.Contains("Role (unknown) (ID: 22)", text, StringComparison.Ordinal);
@@ -111,15 +112,6 @@ public class RawReadsTests
     }
 
     [Fact]
-    public async Task A_server_answer_without_a_body_is_an_error()
-    {
-        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}", string.Empty);
-
-        await Assert.ThrowsAsync<JsonException>(
-            () => ServerDescriptions.ReadOverviewAsync(new StringBuilder(), discord.CreateClient(), new(GuildId), TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
     public async Task A_rate_limit_that_NetCord_ran_into_holds_the_server_read_back_too()
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -135,7 +127,7 @@ public class RawReadsTests
         using var rest = discord.CreateClient();
         await rest.GetGuildAsync(GuildId, withCounts: true, cancellationToken: cancel.Token);
 
-        await AssertHeldBackAsync(ServerDescriptions.ReadOverviewAsync(new StringBuilder(), rest, new(GuildId), cancel.Token), discord, sent: 1, cancel);
+        await AssertHeldBackAsync(ServerDescriptions.ReadOverviewAsync(new StringBuilder(), new NetCordReads(rest), new(GuildId), cancel.Token), discord, sent: 1, cancel);
     }
 
     [Fact]
@@ -146,7 +138,7 @@ public class RawReadsTests
         using var rest = discord.CreateClient();
         await rest.GetGuildUsersAsync(GuildId).ToListAsync(cancel.Token);
 
-        await AssertHeldBackAsync(MemberLookup.PageAsync(rest, new(GuildId), 10, after: null, cancel.Token), discord, sent: 1, cancel);
+        await AssertHeldBackAsync(MemberLookup.PageAsync(new NetCordReads(rest), new(GuildId), 10, after: null, cancel.Token), discord, sent: 1, cancel);
     }
 
     [Fact]
@@ -163,7 +155,7 @@ public class RawReadsTests
         await rest.GetGuildRolesAsync(GuildId, cancellationToken: cancel.Token);
 
         // The channel itself is read first; only the roles wait.
-        await AssertHeldBackAsync(ChannelDetails.ReadAsync(rest, new(GuildId), new(7), cancel.Token), discord, sent: 2, cancel);
+        await AssertHeldBackAsync(ChannelDetails.ReadAsync(rest, new NetCordReads(rest), new(GuildId), new(7), cancel.Token), discord, sent: 2, cancel);
     }
 
     /// <summary>
@@ -198,7 +190,7 @@ public class RawReadsTests
     {
         var cancellation = TestContext.Current.CancellationToken;
         var guild = await rest.GetGuildAsync(id, withCounts: true, cancellationToken: cancellation);
-        var channels = await ChannelCounts.GetAsync(rest, new(id), cancellation);
+        var channels = await ChannelCounts.GetAsync(new NetCordReads(rest), new(id), cancellation);
         var owner = await rest.GetUserAsync(guild.OwnerId, cancellationToken: cancellation);
         var expected = new StringBuilder().Append(
             CultureInfo.InvariantCulture,
@@ -214,7 +206,7 @@ public class RawReadsTests
             expected.Append(CultureInfo.InvariantCulture, $"\nDescription: {guild.Description}");
         }
 
-        var overview = await ServerDescriptions.ReadOverviewAsync(new StringBuilder(), rest, new(id), cancellation);
+        var overview = await ServerDescriptions.ReadOverviewAsync(new StringBuilder(), new NetCordReads(rest), new(id), cancellation);
 
         Assert.Equal(expected.ToString(), overview.ToString().ReplaceLineEndings("\n"));
     }

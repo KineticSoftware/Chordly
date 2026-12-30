@@ -13,7 +13,7 @@ namespace Chordly.Tools.Channels;
 /// <summary>Channels of every kind, categories, forums and threads as channels: list, get, save (create or edit), delete, reorder.</summary>
 [McpServerToolType]
 [ToolGroup("Channels")]
-public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
+public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscordReads reads)
 {
     /// <summary>
     /// List the channels of a server with type, name and ID. Unfiltered, they are in the order of Discord's sidebar: those in no
@@ -63,7 +63,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds)
         var guild = guilds.Resolve(guildId);
         var id = ChannelId.Require(channelId, nameof(channelId));
 
-        return await DiscordErrors.RunAsync(() => ChannelDetails.ReadAsync(rest, guild, id, cancellationToken));
+        return await DiscordErrors.RunAsync(() => ChannelDetails.ReadAsync(rest, reads, guild, id, cancellationToken));
     }
 
     /// <summary>

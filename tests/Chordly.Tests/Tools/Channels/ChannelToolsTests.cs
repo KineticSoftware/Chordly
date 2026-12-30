@@ -245,7 +245,7 @@ public class ChannelToolsTests
             cancel.Cancel();
             return null;
         };
-        var tools = new ChannelTools(discord.CreateClient(), new GuildResolver(Options.Create(new ChordlyOptions())));
+        var tools = new ChannelTools(discord.CreateClient(), new GuildResolver(Options.Create(new ChordlyOptions())), new NetCordReads(discord.CreateClient()));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.ListChannels(DefaultGuild, cancellationToken: cancel.Token));
     }

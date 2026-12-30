@@ -1,3 +1,4 @@
+using Chordly.Common;
 using Chordly.Benchmarks.Harness;
 using Chordly.Members;
 using Chordly.Tests.Support;
@@ -11,13 +12,14 @@ public class MemberLookupAllocationTests
     public void Listing_a_thousand_members_costs_the_request_and_the_text()
     {
         using var rest = CannedDiscord.CreateClient();
+        var reads = new NetCordReads(rest);
         var length = 0;
 
         var bytes = AllocationMeter.PerCall(
             () =>
             {
                 // The made-up server answers at once, so the whole call runs on this thread, where it is measured.
-                var page = MemberLookup.PageAsync(rest, new(Fixtures.GuildId), 1000, after: null, CancellationToken.None);
+                var page = MemberLookup.PageAsync(reads, new(Fixtures.GuildId), 1000, after: null, CancellationToken.None);
                 Assert.True(page.IsCompletedSuccessfully);
                 length = page.Result.Length;
             },

@@ -73,18 +73,16 @@ internal static class MemberLookup
     }
 
     /// <summary>Lists one page of members in order of ID.</summary>
-    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="reads">Reads Discord.</param>
     /// <param name="guild">ID of the server.</param>
     /// <param name="limit">How many members to return at most.</param>
     /// <param name="after">Only members with an ID after this one, or null.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The members, or a line saying that there are none.</returns>
-    public static async Task<string> PageAsync(RestClient rest, GuildId guild, int limit, UserId? after, CancellationToken cancellationToken)
+    public static async Task<string> PageAsync(IDiscordReads reads, GuildId guild, int limit, UserId? after, CancellationToken cancellationToken)
     {
         // One page is all that is asked for: the limit is never more than Discord gives at once.
-        var count = Math.Min(limit, MaxMembers);
-        using var page = await RawRest.GetGuildListAsync(
-            rest, $"/guilds/{guild}/members", guild, cancellationToken, after is { } id ? $"?limit={count}&after={id}" : $"?limit={count}");
+        using var page = await reads.MembersAsync(guild, Math.Min(limit, MaxMembers), after, cancellationToken);
         return page.Root.GetArrayLength() == 0 ? "No members found." : MemberText.List("members", page.Root);
     }
 

@@ -14,15 +14,16 @@ internal static class ChannelDetails
 
     /// <summary>Reads one channel with its forum tags, permission overwrites, live stage and thread members.</summary>
     /// <param name="rest">The Discord REST client.</param>
+    /// <param name="reads">Reads Discord.</param>
     /// <param name="guildId">The server the channel must belong to.</param>
     /// <param name="channelId">ID of the channel.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The text.</returns>
-    public static async Task<string> ReadAsync(RestClient rest, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
+    public static async Task<string> ReadAsync(RestClient rest, IDiscordReads reads, GuildId guildId, ChannelId channelId, CancellationToken cancellationToken)
     {
         // Everything is fetched before the text is built: the shared builder must not be held across an await.
         var channel = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
-        using var roles = HasRoleOverwrite(channel) ? await RawRest.GetGuildListAsync(rest, $"/guilds/{guildId}/roles", guildId, cancellationToken) : null;
+        using var roles = HasRoleOverwrite(channel) ? await reads.RolesAsync(guildId, cancellationToken) : null;
         var stage = channel is StageGuildChannel ? await ChannelOps.FindStageAsync(rest, channelId, cancellationToken) : null;
         var members = channel is GuildThread ? await FindThreadMembersAsync(rest, channelId, cancellationToken) : null;
         return Text(channel, roles?.Root ?? default, stage, members);

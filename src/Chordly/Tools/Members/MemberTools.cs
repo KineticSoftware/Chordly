@@ -14,7 +14,7 @@ namespace Chordly.Tools.Members;
 /// <summary>Members of a server: look them up and change them (nickname, roles, timeout, voice state).</summary>
 [McpServerToolType]
 [ToolGroup("Members")]
-public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser bot)
+public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser bot, IDiscordReads reads)
 {
     /// <summary>
     /// Look up server members. Give userId for one member (a user who has left is described from their account), or query to find members
@@ -84,7 +84,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
 
         return text is not null
             ? await DiscordErrors.RunAsync(() => MemberLookup.SearchAsync(rest, guild, text, limit, cancellationToken))
-            : await DiscordErrors.RunAsync(() => MemberLookup.PageAsync(rest, guild, limit, after_, cancellationToken));
+            : await DiscordErrors.RunAsync(() => MemberLookup.PageAsync(reads, guild, limit, after_, cancellationToken));
     }
 
     /// <summary>
