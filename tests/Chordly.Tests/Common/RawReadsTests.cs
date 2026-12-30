@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Chordly.Benchmarks.Harness;
 using Chordly.Channels;
 using Chordly.Common;
@@ -107,6 +108,76 @@ public class RawReadsTests
         var asked = discord.Requests.Where(r => r.PathAndQuery.StartsWith($"/guilds/{GuildId}?", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, asked.Count);
         Assert.Equal(asked[0].PathAndQuery, asked[1].PathAndQuery);
+    }
+
+    [Fact]
+    public async Task A_server_answer_without_a_body_is_an_error()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}", string.Empty);
+
+        await Assert.ThrowsAsync<JsonException>(
+            () => ServerDescriptions.ReadOverviewAsync(new StringBuilder(), discord.CreateClient(), new(GuildId), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_rate_limit_that_NetCord_ran_into_holds_the_server_read_back_too()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = new FakeDiscordHandler
+        {
+            Override = _ =>
+            {
+                var answer = FakeDiscordHandler.LimitUsedUp();
+                answer.Content = new StringContent($$"""{"id":"{{GuildId}}","name":"Den","owner_id":"5","roles":[],"emojis":[],"stickers":[],"features":[]}""");
+                return answer;
+            },
+        };
+        using var rest = discord.CreateClient();
+        await rest.GetGuildAsync(GuildId, withCounts: true, cancellationToken: cancel.Token);
+
+        await AssertHeldBackAsync(ServerDescriptions.ReadOverviewAsync(new StringBuilder(), rest, new(GuildId), cancel.Token), discord, sent: 1, cancel);
+    }
+
+    [Fact]
+    public async Task A_rate_limit_that_NetCord_ran_into_holds_the_member_page_back_too()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = new FakeDiscordHandler { Override = _ => FakeDiscordHandler.LimitUsedUp() };
+        using var rest = discord.CreateClient();
+        await rest.GetGuildUsersAsync(GuildId).ToListAsync(cancel.Token);
+
+        await AssertHeldBackAsync(MemberLookup.PageAsync(rest, new(GuildId), 10, after: null, cancel.Token), discord, sent: 1, cancel);
+    }
+
+    [Fact]
+    public async Task A_rate_limit_that_NetCord_ran_into_holds_the_role_names_back_too()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var discord = new FakeDiscordHandler
+        {
+            Override = r => r.PathAndQuery.EndsWith("/roles", StringComparison.Ordinal) ? FakeDiscordHandler.LimitUsedUp() : null,
+        }.On(HttpMethod.Get, "/channels/7", $$"""
+            {"id":"7","type":0,"guild_id":"{{GuildId}}","name":"den","position":0,"permission_overwrites":[{"id":"21","type":0,"allow":"0","deny":"0"}]}
+            """);
+        using var rest = discord.CreateClient();
+        await rest.GetGuildRolesAsync(GuildId, cancellationToken: cancel.Token);
+
+        // The channel itself is read first; only the roles wait.
+        await AssertHeldBackAsync(ChannelDetails.ReadAsync(rest, new(GuildId), new(7), cancel.Token), discord, sent: 2, cancel);
+    }
+
+    /// <summary>
+    /// A read that shares NetCord's bucket is not sent, and gives up when it is cancelled. The fake answers at once and the limit
+    /// lasts an hour, so a read that is not held back has already finished.
+    /// </summary>
+    private static async Task AssertHeldBackAsync(Task read, FakeDiscordHandler discord, int sent, CancellationTokenSource cancel)
+    {
+        Assert.False(read.IsCompleted);
+        Assert.Equal(sent, discord.Requests.Count);
+        await cancel.CancelAsync();
+
+        // Bounded, so a request that does not listen to the token fails here instead of waiting out the hour.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
     }
 
     private static FakeDiscordHandler OverviewServer(string start, out FakeDiscordHandler discord)

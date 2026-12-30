@@ -25,4 +25,21 @@ public class ChannelDetailsAllocationTests
         // Was about 23,300 bytes: a new builder for each call, and lists and joined strings for each permission set.
         Assert.True(bytes <= (text.Length * 2) + 1_000, $"Describing the channel allocated {bytes} bytes for {text.Length * 2} bytes of text");
     }
+
+    [Fact]
+    public void Reading_a_channel_costs_its_requests_and_not_the_servers_roles()
+    {
+        using var rest = CannedDiscord.CreateClient();
+
+        var bytes = AllocationMeter.PerCall(
+            () =>
+            {
+                var read = ChannelDetails.ReadAsync(rest, new(Fixtures.GuildId), new(Fixtures.ChannelId), CancellationToken.None);
+                Assert.True(read.IsCompletedSuccessfully);
+            },
+            calls: 20);
+
+        // Was about 55,000 bytes, most of it NetCord's objects for 150 roles.
+        Assert.True(bytes <= 16_000, $"Reading a channel allocated {bytes} bytes");
+    }
 }

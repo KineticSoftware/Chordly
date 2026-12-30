@@ -73,7 +73,8 @@ internal static class OverwriteText
     /// <param name="roles">The server's roles. No list at all, when no overwrite needed one.</param>
     private static void AppendName(StringBuilder sb, ulong id, JsonElement roles)
     {
-        if (roles.ValueKind == JsonValueKind.Array)
+        // Anything else than a list, or nothing at all, fails in EnumerateArray rather than reading as "no such role".
+        if (roles.ValueKind != JsonValueKind.Undefined)
         {
             foreach (var role in roles.EnumerateArray())
             {

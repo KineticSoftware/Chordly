@@ -15,7 +15,7 @@ namespace Chordly.Benchmarks;
 
 /// <summary>
 /// The two halves of the read tools apart: "Fetch" is NetCord (request, then JSON to objects), "Format" is Chordly (objects to
-/// text). What is left of a whole call in <see cref="ToolCallBenchmarks"/> is the MCP library, the filters and logging.
+/// text). A member page is read as JSON, so its "Fetch" is the request and the parsing. What is left of a whole call in <see cref="ToolCallBenchmarks"/> is the MCP library, the filters and logging.
 /// </summary>
 [MemoryDiagnoser]
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
@@ -24,14 +24,17 @@ public class LayerBenchmarks
 {
     private readonly RestClient _rest = CannedDiscord.CreateClient();
     private IReadOnlyList<NetCord.Role> _roles = null!;
-    private List<NetCord.GuildUser> _members = null!;
+    private PooledJson _members = null!;
 
     [GlobalSetup]
     public async Task Setup()
     {
         _roles = await FetchRoles();
-        _members = await FetchMembers();
+        _members = await ReadMembersAsync();
     }
+
+    [GlobalCleanup]
+    public void Cleanup() => _members.Dispose();
 
     [Benchmark]
     [BenchmarkCategory("roles_150")]
@@ -43,12 +46,18 @@ public class LayerBenchmarks
 
     [Benchmark]
     [BenchmarkCategory("members_100")]
-    public async Task<List<NetCord.GuildUser>> FetchMembers()
-        => await _rest.GetGuildUsersAsync(Fixtures.GuildId, new PaginationProperties<ulong> { BatchSize = 100 }).Take(100).ToListAsync();
+    public async Task<int> FetchMembers()
+    {
+        using var page = await ReadMembersAsync();
+        return page.Root.GetArrayLength();
+    }
 
     [Benchmark]
     [BenchmarkCategory("members_100")]
-    public string FormatMembers() => MemberText.List("members", _members);
+    public string FormatMembers() => MemberText.List("members", _members.Root);
+
+    private Task<PooledJson> ReadMembersAsync()
+        => RawRest.GetGuildListAsync(_rest, $"/guilds/{Fixtures.GuildId}/members", new(Fixtures.GuildId), default, "?limit=100");
 }
 
 /// <summary>Chordly's own work on every tool call, and the reads that take Discord's JSON as it is.</summary>
