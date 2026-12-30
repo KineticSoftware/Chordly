@@ -37,6 +37,15 @@ The workflow takes the test bot and its server from the repository secrets `DISC
 
 Use a server you keep for testing, with a bot you keep for testing, which is in that server and no other. Before it changes anything, the run asks Discord which servers the bot is in, and stops unless it is that server alone: application emoji and the like belong to the bot wherever it is. The bot also needs the Server Members intent, Attach Files (the run sends a file, which `--print-invite` does not ask for), and to view every channel of the server, private ones included: Discord refuses to list, create or sync templates for a bot that cannot. With `CHORDLY_DISCORD_TOKEN_FILE` set, a `CHORDLY_DISCORD_TOKEN` in your environment is not passed on. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. The run also switches the bot's Server Members intent off for a few calls, to check what the tools say without it, and then back on; if a run is killed in between, the workflow switches it back on, and so does the start of the next run. `leave_server` is not called.
 
+Some things only a person can do, so a person does them once and the run only reads them. In a channel named `live-fixtures`:
+
+1. Have a bot post a poll with the question `Chordly fixture poll: which one did a person choose?` and two answers, and vote for the first.
+2. Post `Chordly fixture message, written by a person.` followed by a mention of the test bot and the link `https://example.com/chordly-fixture`, with a text file named `chordly-fixture.txt`.
+3. React to that message with 🎉.
+4. Make an event named `Chordly fixture event`, a few years ahead, and mark yourself as interested.
+
+Nobody else should vote, react or be interested. Without these the steps are skipped, except in the workflow, where they fail.
+
 ```powershell
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
 $env:CHORDLY_DISCORD_TOKEN_FILE = "<file holding the test bot's token>"

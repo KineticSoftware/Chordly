@@ -40,6 +40,7 @@ public partial class LiveSmokeTests
         try
         {
             var bot = await ReadEverythingAsync(run);
+            await CoverFixturesAsync(run, bot);
             await ChannelsAndRolesAsync(run, intent, bot);
             await ExpressionsAsync(run);
             await EventsAsync(run);
