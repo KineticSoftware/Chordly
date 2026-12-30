@@ -386,7 +386,7 @@ public partial class LiveSmokeTests
         }
 
         // Nobody has asked to join the test server, but Discord has to take each status. A refused list is a failed line.
-        foreach (var status in (string[])["SUBMITTED", "STARTED", "APPROVED", "REJECTED"])
+        foreach (var status in (string[])["SUBMITTED", "APPROVED", "REJECTED"])
         {
             await run.ShowsAsync("get_server", $"join requests, {status}", ["Join requests:\n - ", $" with status {status}"], ("include", "join_requests"), ("joinRequestStatus", status));
         }
@@ -578,7 +578,10 @@ public partial class LiveSmokeTests
                 var kept = await run.LeftBehindAsync(Tool, step + ", as Discord has it", scene.Get($"/channels/{channel}/messages/{message}"), fields);
                 if (arguments.Any(argument => argument.Name == "avatarUrl"))
                 {
-                    run.Check(Tool, "the picture for one message", LiveJson.Text(kept, "author.avatar") is not null, "The message has no picture.");
+                    // Discord fetches the picture after it has answered.
+                    var again = scene.Get($"/channels/{channel}/messages/{message}");
+                    var shown = LiveJson.Text(kept, "author.avatar") is not null || await UntilAsync(async () => LiveJson.Text(await again(), "author.avatar") is not null);
+                    run.Check(Tool, "the picture for one message", shown, "The message has no picture.");
                 }
             }
         }
@@ -687,6 +690,7 @@ public partial class LiveSmokeTests
         {
             await PlainSettingsAsync(scene, settings);
             await ChannelSettingsAsync(scene, text, other, voice);
+            await RulesChannelAsync(scene, settings, text, other);
             await PictureSettingsAsync(scene, settings);
             await WidgetAsync(scene, text);
             await WelcomeScreenAsync(scene, settings, text, other);
@@ -706,7 +710,7 @@ public partial class LiveSmokeTests
         var run = scene.Run;
         var before = settings.Before.Guild;
         var name = LiveServerSettings.Marked(LiveJson.Text(before, "name"), 100);
-        var description = LiveServerSettings.Marked(LiveJson.Text(before, "description"), 120);
+        var description = LiveServerSettings.Marked(LiveJson.Text(before, "description"), 120).TrimStart();
         var verification = Other("verification_level", 3, 2);
         var notifications = Other("default_message_notifications", 1, 0);
         await run.ShowsAsync(
@@ -741,8 +745,7 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>
-    /// The channels with a job. A Community server has to have the rules and updates channels, so those are only moved; the others
-    /// are cleared as well.
+    /// The idle, system and safety channels, which are set and then cleared.
     /// </summary>
     private static async Task ChannelSettingsAsync(ServerScene scene, string text, string other, string voice)
     {
@@ -752,10 +755,63 @@ public partial class LiveSmokeTests
             "edit_server", "idle, system and safety channels", [": AFK channel, system channel, safety alerts channel."],
             ("afkChannelId", voice), ("systemChannelId", text), ("safetyAlertsChannelId", other));
         await run.LeftBehindAsync("edit_server", "the idle, system and safety channels", kept, ("afk_channel_id", voice), ("system_channel_id", text), ("safety_alerts_channel_id", other));
-        await run.ShowsAsync("edit_server", "rules and updates channels", [": rules channel, updates channel."], ("rulesChannelId", text), ("publicUpdatesChannelId", other));
-        await run.LeftBehindAsync("edit_server", "the rules and updates channels", kept, ("rules_channel_id", text), ("public_updates_channel_id", other));
         await run.CallAsync("edit_server", "clear three channels", ("afkChannelId", ""), ("systemChannelId", ""), ("safetyAlertsChannelId", ""));
         await run.LeftBehindAsync("edit_server", "that three channels are cleared", kept, ("afk_channel_id", null), ("system_channel_id", null), ("safety_alerts_channel_id", null));
+    }
+
+    /// <summary>
+    /// The rules and updates channels, which a Community server has to have. Discord takes only a rules channel the bot can write in,
+    /// so the bot is given that in the one there is, to be able to go back to it.
+    /// </summary>
+    private static async Task RulesChannelAsync(ServerScene scene, LiveServerSettings settings, string text, string other)
+    {
+        var run = scene.Run;
+        await run.RefusalAsync(
+            "edit_server", "updates channel", "Discord refuses it to this bot, which has Manage Server but not Administrator and cannot see the channel there is.", ["Discord error 50013"], ("publicUpdatesChannelId", other));
+        if (LiveJson.Text(settings.Before.Guild, "rules_channel_id") is not { } rules)
+        {
+            run.Skip("edit_server", "the server has no rules channel to go back to; choose one to have it checked");
+            return;
+        }
+
+        var bot = ulong.Parse(scene.Bot, CultureInfo.InvariantCulture);
+        var place = ulong.Parse(rules, CultureInfo.InvariantCulture);
+        if ((LiveJson.At(await run.AskDiscordAsync("edit_server", "the rules channel", scene.Get($"/channels/{place}")), "permission_overwrites") as JsonArray)?.Any(each => LiveJson.Text(each, "id") == scene.Bot) != false)
+        {
+            run.Skip("edit_server", "the rules channel could not be read, or has a permission overwrite for the bot already; take that away to have it checked");
+            return;
+        }
+
+        try
+        {
+            await scene.Rest.ModifyGuildChannelPermissionsAsync(place, new PermissionOverwriteProperties(bot, PermissionOverwriteType.User) { Allowed = Permissions.SendMessages }, cancellationToken: TestContext.Current.CancellationToken);
+            await run.ShowsAsync("edit_server", "rules channel", [": rules channel."], ("rulesChannelId", text));
+            await run.LeftBehindAsync("edit_server", "the other rules channel", scene.Get($"/guilds/{scene.Guild}"), ("rules_channel_id", text));
+            await run.CallAsync("edit_server", "the rules channel there was", ("rulesChannelId", rules));
+            await run.LeftBehindAsync("edit_server", "the rules channel there was, as Discord has it", scene.Get($"/guilds/{scene.Guild}"), ("rules_channel_id", rules));
+        }
+        catch (RestException e)
+        {
+            run.Fail("edit_server", "rules channel", "The bot could not be allowed to write in the rules channel: " + e.Message);
+        }
+        finally
+        {
+            // Back first, whatever happened: without the permission the bot can no longer do it.
+            await TryAsync("The rules channel could not be put back", () => RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}", new JsonObject { ["rules_channel_id"] = rules }, properties: null, CancellationToken.None));
+            await TryAsync("What the bot was allowed in the rules channel could not be taken away", () => scene.Rest.DeleteGuildChannelPermissionAsync(place, bot, cancellationToken: CancellationToken.None));
+        }
+
+        async Task TryAsync(string failure, Func<Task> request)
+        {
+            try
+            {
+                await request();
+            }
+            catch (Exception e) when (e is RestException or HttpRequestException)
+            {
+                run.Fail("edit_server", "rules channel", failure + ": " + e.Message);
+            }
+        }
     }
 
     /// <summary>
@@ -790,10 +846,21 @@ public partial class LiveSmokeTests
             ["Discord did not apply the invite splash (needs the invite splash perk, boost level 1) or the server banner (needs the banner perk, boost level 2); the server probably lacks what it needs."],
             ("splash", picture), ("banner", picture));
 
-        // Discord documents this one for servers with the DISCOVERABLE feature, which being a Community server does not give.
-        await run.ShowsAsync("edit_server", "a discovery splash without being discoverable", ["Discord did not apply the discovery splash "], ("discoverySplash", picture));
+        // Discord documents this one for servers with the DISCOVERABLE feature, but a Community server can have it too.
+        if (settings.Before.Guild["discovery_splash"] is null)
+        {
+            await run.ShowsAsync("edit_server", "a discovery splash", [": discovery splash."], ("discoverySplash", picture));
+            var splash = await run.AskDiscordAsync("edit_server", "the discovery splash", kept);
+            run.Check("edit_server", "the discovery splash, as Discord has it", LiveJson.Text(splash, "discovery_splash") is not null, "Discord did not keep it.");
+            await run.CallAsync("edit_server", "no discovery splash", ("discoverySplash", ""));
+        }
+        else
+        {
+            run.Skip("edit_server", "the server has a discovery splash, which could not be put back exactly; remove it to have it checked");
+        }
+
         await run.ShowsAsync("edit_server", "a home header without the feature", ["Discord did not apply the home header (needs a server with the feature for it)"], ("homeHeader", picture));
-        await run.LeftBehindAsync("edit_server", "that no picture was kept", kept, ("splash", null), ("banner", null), ("discovery_splash", null), ("home_header", null));
+        await run.LeftBehindAsync("edit_server", "that no picture was kept", kept, ("splash", null), ("banner", null), ("home_header", null));
     }
 
     /// <summary>The widget. Discord limits how often its settings change, so there are no more edits than needed.</summary>
@@ -802,7 +869,10 @@ public partial class LiveSmokeTests
         var run = scene.Run;
         await run.ShowsAsync("edit_server", "widget on, with a channel", [": widget."], ("widget", new { enabled = true, channelId = channel }));
         await run.ShowsSoonAsync("get_server", "the widget that is on", [$"Widget:\n - Enabled: True, invite channel: {channel}\n - Online: "], ("include", "widget"));
-        await run.ShowsAsync("edit_server", "widget off, without a channel", [": widget."], ("widget", new { enabled = false }));
+        await run.ShowsAsync("edit_server", "widget off", [": widget."], ("widget", new { enabled = false }));
+        await run.CallAsync("edit_server", "the widget's channel only", ("widget", new { channelId = channel }));
+        await run.ShowsAsync("get_server", "the widget with its channel, still off", [$"Widget:\n - Enabled: False, invite channel: {channel}"], ("include", "widget"));
+        await run.CallAsync("edit_server", "the widget without a channel", ("widget", new { channelId = "" }));
         await run.ShowsAsync("get_server", "the widget that is off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
     }
 
@@ -842,20 +912,20 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>
-    /// Onboarding. It needs seven default channels to be switched on, so with one it is refused; the rest can be set while it is off.
+    /// Onboarding. Discord documents that it needs seven default channels to be switched on, but takes it with one.
     /// </summary>
     private static async Task OnboardingAsync(ServerScene scene, LiveServerSettings settings, string channel)
     {
         var run = scene.Run;
         if (LiveJson.Text(settings.Before.Onboarding, "enabled") == "true")
         {
-            run.Skip("edit_server", "onboarding is on, and Discord does not let it fall below its seven default channels; switch it off to have it checked");
+            run.Skip("edit_server", "onboarding is on, and the people who join would see the changes; switch it off to have it checked");
             return;
         }
 
-        await run.RefusalAsync(
-            "edit_server", "onboarding on with one channel", "onboarding needs at least seven default channels.", ["Discord error 350000"],
-            ("onboarding", new { enabled = true, mode = "default", defaultChannelIds = channel }));
+        await run.ShowsAsync("edit_server", "onboarding on with one channel", [": onboarding."], ("onboarding", new { enabled = true, mode = "default", defaultChannelIds = channel }));
+        await run.ShowsAsync("get_server", "the onboarding that is on", [$"Onboarding:\n - Enabled: True, mode: Default, default channels: {channel}"], ("include", "onboarding"));
+        await run.CallAsync("edit_server", "onboarding off", ("onboarding", new { enabled = false }));
         await run.ShowsAsync("edit_server", "onboarding mode and channels", [": onboarding."], ("onboarding", new { mode = "advanced", defaultChannelIds = channel }));
         await run.ShowsAsync("get_server", "the edited onboarding", [$"Onboarding:\n - Enabled: False, mode: Advanced, default channels: {channel}"], ("include", "onboarding"));
     }

@@ -52,6 +52,9 @@ internal sealed partial class LiveServerFake
          "features":["COMMUNITY","NEWS","WELCOME_SCREEN_ENABLED"],"roles":[],"emojis":[]}
         """);
 
+    /// <summary>Whether the bot can write in the rules channel. Discord takes no other for it.</summary>
+    public bool MayWriteInRules { get; set; }
+
     /// <summary>The widget's settings.</summary>
     public JsonObject Widget { get; } = Parse("""{"enabled":false,"channel_id":null}""");
 
@@ -150,6 +153,7 @@ internal sealed partial class LiveServerFake
             ["users", _] => Json("""{"id":"222222222222222222","username":"owner","discriminator":"0","avatar":null}"""),
             ["applications", _, "entitlements"] => Json("[]"),
             ["channels", var channel] => OfChannel(method, channel),
+            ["channels", _, "permissions", _] => OnRules(method),
             ["channels", var channel, "webhooks"] when method == "POST" => NewWebhook(channel, sent),
             ["channels", var channel, "webhooks"] => List(_webhooks.Values.Where(hook => LiveJson.Text(hook, "channel_id") == channel)),
             ["channels", var channel, "messages"] => List(_messages.Values.Where(message => LiveJson.Text(message, "channel_id") == channel).Reverse()),
@@ -167,12 +171,27 @@ internal sealed partial class LiveServerFake
             case ("GET", []):
                 return Json(Guild);
             case ("PATCH", []):
+                if (sent.ContainsKey("public_updates_channel_id"))
+                {
+                    return Error(50013);
+                }
+
+                if (LiveJson.Text(sent, "rules_channel_id") is { } rules && !_channels.ContainsKey(rules) && !MayWriteInRules)
+                {
+                    return Error(50035, HttpStatusCode.BadRequest);
+                }
+
+                if (LiveJson.Text(sent, "description") is { } description)
+                {
+                    sent["description"] = description.Trim();
+                }
+
                 foreach (var picture in (string[])["icon", "splash", "banner", "discovery_splash", "home_header"])
                 {
                     if (sent.ContainsKey(picture))
                     {
-                        // Only an icon needs no perk; the others are left out without a word.
-                        sent[picture] = sent[picture] is null || picture != "icon" ? null : "a-hash";
+                        // An icon needs no perk, and a discovery splash only a Community server; the others are left out without a word.
+                        sent[picture] = sent[picture] is null || picture is not ("icon" or "discovery_splash") ? null : "a-hash";
                     }
                 }
 
@@ -193,11 +212,6 @@ internal sealed partial class LiveServerFake
             case ("GET", ["onboarding"]):
                 return Json(Onboarding);
             case ("PUT", ["onboarding"]):
-                if (LiveJson.Text(sent, "enabled") == "true")
-                {
-                    return Error(350000, HttpStatusCode.BadRequest);
-                }
-
                 Merge(Onboarding, sent);
                 return Json(Onboarding);
             case ("PUT", ["incident-actions"]):
@@ -236,23 +250,30 @@ internal sealed partial class LiveServerFake
         }
     }
 
+    /// <summary>The bot is allowed to write in the rules channel, or no longer.</summary>
+    private HttpResponseMessage OnRules(string method)
+    {
+        MayWriteInRules = method == "PUT";
+        return new(HttpStatusCode.NoContent);
+    }
+
     private HttpResponseMessage EditWelcome(JsonObject sent)
     {
-        // "All parameters are optional and nullable": a null is taken for a field that was left out.
+        // A null takes away what is there; only a field that is left out stays as it is.
         var features = Guild["features"]!.AsArray();
-        foreach (var (name, value) in sent.Where(field => field.Value is not null).ToList())
+        foreach (var (name, value) in sent.ToList())
         {
             if (name == "enabled")
             {
                 features.RemoveAll(feature => feature!.GetValue<string>() == "WELCOME_SCREEN_ENABLED");
-                if (value!.GetValue<bool>())
+                if (value?.GetValue<bool>() == true)
                 {
                     features.Add("WELCOME_SCREEN_ENABLED");
                 }
             }
             else
             {
-                Merge(Welcome, new JsonObject { [name] = value!.DeepClone() });
+                Merge(Welcome, new JsonObject { [name] = value?.DeepClone() ?? (name == "welcome_channels" ? new JsonArray() : null) });
             }
         }
 
@@ -444,6 +465,11 @@ internal sealed partial class LiveServerFake
     {
         if (!_channels.TryGetValue(id, out var channel))
         {
+            if (method == "GET" && id == LiveJson.Text(Guild, "rules_channel_id"))
+            {
+                return Json($$"""{"id":"{{id}}","type":0,"guild_id":"{{GuildId}}","name":"rules","permission_overwrites":[]}""");
+            }
+
             return Error(10003, HttpStatusCode.NotFound);
         }
 

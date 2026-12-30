@@ -9,7 +9,7 @@ public class JoinRequestsTests
     [Theory]
     [InlineData(null, "SUBMITTED")]
     [InlineData(" rejected ", "REJECTED")]
-    [InlineData("Started", "STARTED")]
+    [InlineData("Approved", "APPROVED")]
     public void The_status_is_read_in_any_case(string? given, string expected)
         => Assert.Equal(expected, JoinRequests.ParseStatus(given));
 

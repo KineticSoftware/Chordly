@@ -220,6 +220,10 @@ internal sealed partial class LiveMembersFake
                 return may.HasFlag(Permissions.ViewAuditLog) ? Json(AuditLog(query)) : Denied();
             case ("GET", "widget"):
                 return may.HasFlag(Permissions.ManageGuild) ? Json(Parse("""{"enabled":false,"channel_id":null}""")) : Denied();
+            case ("GET", "invites"):
+                return (may & (Permissions.ManageGuild | Permissions.ViewAuditLog)) != 0 ? List(_invites.Keys.Select(code => Parse(FakeDiscordHandler.InviteJson(code, Number(_inviteChannels[code]))))) : Denied();
+            case ("GET", "requests"):
+                return may.HasFlag(Permissions.ManageGuild) ? Json(new JsonObject { ["guild_join_requests"] = new JsonArray(), ["total"] = 0 }) : Denied();
             case ("GET", "integrations"):
                 return may.HasFlag(Permissions.ManageGuild) ? Json(new JsonArray()) : Denied();
             case ("GET", "prune"):

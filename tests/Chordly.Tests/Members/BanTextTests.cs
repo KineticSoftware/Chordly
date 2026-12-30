@@ -18,7 +18,7 @@ public class BanTextTests
     {
         Assert.Equal("Banned 2 of 2 users.", BanText.Bulk(2, 2, [], string.Empty));
         Assert.Equal(
-            "Banned 1 of 3 users and more. Could not ban: 7, 8 (already banned, or above the bot in the role hierarchy).",
+            "Banned 1 of 3 users and more. Could not ban: 7, 8 (Discord gives no reason; there may be no such user, or they are above the bot in the role hierarchy).",
             BanText.Bulk(1, 3, [7, 8], " and more"));
     }
 

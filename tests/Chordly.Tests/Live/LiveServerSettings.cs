@@ -15,12 +15,13 @@ internal sealed class LiveServerSettings
     /// What the run adds to the server's name and description. A run that was killed leaves it there, and the next one takes it off.
     /// </summary>
     internal const string Mark = " chordly-live";
+    private const string RulesChannel = "rules_channel_id";
 
     /// <summary>The settings on the server itself. The pictures are here because a run only sets one the server does not have.</summary>
     private static readonly string[] s_guildFields =
     [
         "name", "description", "verification_level", "default_message_notifications", "explicit_content_filter", "afk_channel_id", "afk_timeout",
-        "system_channel_id", "system_channel_flags", "rules_channel_id", "public_updates_channel_id", "safety_alerts_channel_id",
+        "system_channel_id", "system_channel_flags", RulesChannel, "public_updates_channel_id", "safety_alerts_channel_id",
         "preferred_locale", "premium_progress_bar_enabled", "icon", "splash", "banner", "discovery_splash", "home_header",
     ];
 
@@ -161,7 +162,9 @@ internal sealed class LiveServerSettings
         List<string> refused = [];
         var now = await SnapshotAsync(_rest, _guild);
 
-        await PutBackAsync("server", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, s_guildFields));
+        // The rules channel goes on its own: Discord refuses it when the bot cannot write in it, and would refuse the rest of the body with it.
+        await PutBackAsync("server", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, s_guildFields.Where(field => field != RulesChannel)));
+        await PutBackAsync("rules channel", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, [RulesChannel]));
         await PutBackAsync("widget", HttpMethod.Patch, $"/guilds/{_guild}/widget", Changed(Before.Widget, now.Widget, Names(Before.Widget)));
         await PutBackAsync("welcome screen", HttpMethod.Patch, $"/guilds/{_guild}/welcome-screen", Changed(Before.Welcome, now.Welcome, Names(Before.Welcome)));
         await PutBackAsync("onboarding", HttpMethod.Put, $"/guilds/{_guild}/onboarding", Changed(Before.Onboarding, now.Onboarding, Names(Before.Onboarding)));

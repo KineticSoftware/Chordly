@@ -83,8 +83,8 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_invites", Title = "Get invites", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ViewChannel | Permissions.ManageChannels,
-        When = "Listing needs Manage Server for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite")]
+    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ViewAuditLog | Permissions.ViewChannel | Permissions.ManageChannels,
+        When = "Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite")]
     [Description("Look up one invite (give inviteCode: a code or discord.gg link; works for any public invite), or list the active invites of the server with their statistics, or only those of one channel (channelId)")]
     public async Task<string> GetInvites(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
@@ -207,13 +207,29 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     {
         try
         {
-            var users = await DiscordErrors.RunAsync(
-                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
-            return InviteText.Targets(users, await TargetUsersJobAsync(code, cancellationToken));
+            return InviteText.Targets(await ListTargetUsersAsync(code, cancellationToken), await TargetUsersJobAsync(code, cancellationToken));
         }
         catch (McpException ex)
         {
             return $"not available ({ex.Message})";
+        }
+    }
+
+    /// <summary>The users an invite is restricted to, at most one more than are listed.</summary>
+    /// <param name="code">The invite code.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Their IDs; empty when it is for everyone.</returns>
+    private async Task<List<ulong>> ListTargetUsersAsync(string code, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DiscordErrors.RunAsync(
+                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
+        }
+        catch (McpException ex) when (ex.InnerException is RestException { Error.Code: 10129 })
+        {
+            // "Unknown invite target users": the invite has none, or the last one was taken off.
+            return [];
         }
     }
 

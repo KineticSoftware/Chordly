@@ -33,7 +33,7 @@ Required = needed for the group's tools to work. With optional = also the permis
 | Emojis | 3 | Manage Expressions, Create Expressions | `8797166764032` | - | `8797166764032` |
 | Events | 5 | Create Events | `17592186044416` | Manage Channels, View Channels, Connect, Mute Members, Move Members, Manage Events | `17600798000144` |
 | Identity | 3 | Change Nickname | `67108864` | - | `67108864` |
-| Invites | 4 | Create Invite, Manage Channels, View Channels | `1041` | Manage Server | `1073` |
+| Invites | 4 | Create Invite, Manage Channels, View Channels | `1041` | Manage Server, View Audit Log | `1201` |
 | Members | 7 | Kick Members, Ban Members, View Channels | `1030` | Manage Server, Mute Members, Deafen Members, Move Members, Change Nickname, Manage Nicknames, Manage Roles, Moderate Members | `1100010751014` |
 | Messages | 12 | Add Reactions, View Channels, Send Messages, Read Message History, Pin Messages | `2251799813753920` | Manage Messages, Embed Links, Use External Emojis, Send Messages in Threads, Create Polls | `2815024645368896` |
 | Monetization | 2 | - | `0` | - | `0` |
@@ -86,7 +86,7 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `create_invite` | Create Invite, View Channels | - | implemented |  |
 | `delete_invite` | Manage Channels, View Channels | Manage Server | implemented | Manage Channels is enough for invites of channels the bot can manage; Manage Server covers every invite |
 | `edit_invite_targets` | - | Manage Server | implemented | An invite the bot made itself needs no permission; any other needs Manage Server |
-| `get_invites` | - | Manage Channels, Manage Server, View Channels | implemented | Listing needs Manage Server for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite |
+| `get_invites` | - | Manage Channels, Manage Server, View Audit Log, View Channels | implemented | Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite |
 | `ban_member` | Ban Members | Manage Server | implemented | Role hierarchy applies; banning several users at once also needs Manage Server |
 | `edit_member` | - | Mute Members, Deafen Members, Move Members, Change Nickname, Manage Nicknames, Manage Roles, Moderate Members | implemented | Only the fields given need their permission: nickname needs Manage Nicknames (Change Nickname for the bot itself), role changes Manage Roles, timeoutMinutes Moderate Members, voiceChannelId Move Members, mute Mute Members, deafen Deafen Members, bypassVerification Manage Server or Manage Roles. Role hierarchy applies |
 | `edit_voice_state` | View Channels | Mute Members | implemented | Changing somebody else, or letting the bot itself speak, needs Mute Members; the bot can always move itself to the audience |
@@ -115,10 +115,10 @@ Link shape: `https://discord.com/oauth2/authorize?client_id=<application id>&sco
 | `save_role` | Manage Roles | - | implemented | The bot's top role must be above the role it manages |
 | `delete_automod_rule` | Manage Server | - | implemented |  |
 | `delete_template` | Manage Server | - | implemented |  |
-| `edit_server` | Manage Server | Manage Roles | implemented | Manage Roles is also needed to change the onboarding settings |
+| `edit_server` | Manage Server | Manage Roles | implemented | Manage Roles is also needed to change the onboarding settings. Discord may refuse publicUpdatesChannelId to a bot with Manage Server only |
 | `get_audit_log` | View Audit Log | - | implemented |  |
 | `get_automod_rules` | Manage Server | - | implemented |  |
-| `get_server` | - | Kick Members, Manage Server, Manage Roles | implemented | Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown |
+| `get_server` | - | Kick Members, Manage Server, Manage Roles | implemented | Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, prune_estimate needs Kick Members and Manage Server (Administrator on a server with PRUNE_REQUIRES_ADMIN), welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server, and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown |
 | `prune_members` | Kick Members, Manage Server | - | implemented | A server with the PRUNE_REQUIRES_ADMIN feature asks for Administrator instead |
 | `remove_integration` | Manage Server | - | implemented |  |
 | `review_join_request` | Manage Server | - | implemented | Not verified live: Discord does not say which permission it checks |

@@ -164,7 +164,7 @@ internal sealed partial class LiveMembersFake
     {
         if (path.Length == 3)
         {
-            return method == "GET" ? List(_messages.Values.Where(message => (string?)message["channel_id"] == path[1])) : Post(by, path[1], isThread, may, body!.AsObject());
+            return method == "GET" ? List(_messages.Values.Where(message => may.HasFlag(Permissions.ReadMessageHistory) && (string?)message["channel_id"] == path[1])) : Post(by, path[1], isThread, may, body!.AsObject());
         }
 
         if (!_messages.TryGetValue(path[3], out var found))

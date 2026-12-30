@@ -52,6 +52,8 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("add_reaction", "a new emoji", _text, View | History | Permissions.AddReactions, Permissions.AddReactions), ["Added reaction 🎈"], [.. at, ("emoji", "🎈")]);
             await OnlyAsync(new("add_reaction", "an emoji that is there, without Add Reactions", _text, View | History, 0), ["Added reaction 🎉"], [.. at, ("emoji", "🎉")]);
             await NeedsAsync(new("remove_reaction", "every one of an emoji", _text, View | History | Permissions.ManageMessages, Permissions.ManageMessages), ["Removed every 🎉"], [.. at, ("scope", "emoji"), ("emoji", "🎉")]);
+            await OnlyAsync(new("read_messages", "the latest, without Read Message History", _text, View, 0), ["Retrieved 0 messages", "lacks Read Message History"], ("channelId", _text));
+            await OnlyAsync(new("read_messages", "the latest", _text, View | History, 0), [theirs], ("channelId", _text));
             await NeedsAsync(new("read_messages", "one", _text, View | History, History), [theirs], at);
             await NeedsAsync(new("pin_message", "somebody else's", _text, View | Permissions.PinMessages, Permissions.PinMessages), ["Message pinned."], at);
             await NeedsAsync(new("delete_message", "somebody else's", _text, View | Permissions.ManageMessages, Permissions.ManageMessages), ["Message deleted successfully."], at);
@@ -156,7 +158,10 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("get_audit_log", "latest", null, Permissions.ViewAuditLog, Permissions.ViewAuditLog), [" | "], ("limit", 1));
             await NeedsAsync(new("get_bans", "all", null, Permissions.BanUsers, Permissions.BanUsers), ["banned users"]);
             await OnlyAsync(new("get_bans", "with View Audit Log instead of Ban Members", null, Permissions.ViewAuditLog, 0), ["banned users"]);
+            await NeedsAsync(new("get_invites", "of the server", null, Server, Server), ["active invites"]);
+            await OnlyAsync(new("get_invites", "of the server, with View Audit Log instead of Manage Server", null, Permissions.ViewAuditLog, 0), ["active invites"]);
             await NeedsAsync(new("get_server", "widget", null, Server, Server), ["Widget:"], ("include", "widget"));
+            await NeedsAsync(new("get_server", "join_requests", null, Server, Server), ["Join requests:"], ("include", "join_requests"));
             await NeedsAsync(new("get_server", "integrations", null, Server, Server), ["Integrations:"], ("include", "integrations"));
             await NeedsAsync(new("get_server", "prune_estimate", null, Server | Permissions.KickUsers, Permissions.KickUsers), ["Prune estimate:"], ("include", "prune_estimate"));
             await NeedsAsync(new("prune_members", "count only", null, Server | Permissions.KickUsers, Server), ["Dry run: "], ("days", 30), ("dryRun", true));

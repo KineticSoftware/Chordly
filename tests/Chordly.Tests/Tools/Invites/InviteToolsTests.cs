@@ -215,6 +215,21 @@ public class InviteToolsTests
     }
 
     [Fact]
+    public async Task An_invite_whose_last_person_was_taken_off_is_for_everyone()
+    {
+        // Discord answers 404 for the list then, not an empty one.
+        var discord = WithInvite()
+            .On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(10129, "Unknown invite target users"), System.Net.HttpStatusCode.NotFound)
+            .On(HttpMethod.Get, "/invites/abc123/target-users/job-status", FakeDiscordHandler.Error(10124, "Unknown invite target users job"), System.Net.HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_invites", ("inviteCode", "abc123"), ("withTargetUsers", true));
+
+        Assert.False(isError, text);
+        Assert.Contains("Only usable by: everyone (no restriction)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Get_invites_with_target_users_says_so_when_discord_refuses_the_list()
     {
         var discord = WithInvite().On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(50013, "Missing Permissions"), System.Net.HttpStatusCode.Forbidden);

@@ -43,7 +43,7 @@ public class LiveServerSettingsTests
     [Fact]
     public async Task Every_part_is_put_back_as_it_was()
     {
-        var fake = new LiveServerFake();
+        var fake = new LiveServerFake() { MayWriteInRules = true };
         using var rest = fake.Discord.CreateClient();
         var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
         fake.Guild["name"] = "Changed";
@@ -95,6 +95,23 @@ public class LiveServerSettingsTests
         Assert.StartsWith("server: ", left[1], StringComparison.Ordinal);
         Assert.Equal(2, left.Count);
         Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
+    }
+
+    [Fact]
+    public async Task A_rules_channel_that_is_refused_does_not_hold_up_the_other_settings()
+    {
+        var fake = new LiveServerFake();
+        using var rest = fake.Discord.CreateClient();
+        var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
+        fake.Guild["name"] = "Changed";
+        fake.Guild["rules_channel_id"] = "555000000000000009";
+
+        var left = await settings.RestoreAsync(TimeSpan.Zero);
+
+        Assert.Equal("rules_channel_id", left[0]);
+        Assert.StartsWith("rules channel: ", left[1], StringComparison.Ordinal);
+        Assert.Equal(2, left.Count);
+        Assert.Equal("Test Guild", LiveJson.Text(fake.Guild, "name"));
     }
 
     private static JsonObject Parse(string json) => JsonNode.Parse(json)!.AsObject();

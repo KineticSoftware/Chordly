@@ -341,7 +341,7 @@ public partial class LiveSmokeTests
         await run.ExpectAsync("get_events", "the active event", [$"(ID: {id}) | External | Active |"], ("eventId", id));
         await run.RefusalAsync("save_event", "schedule an event that has started", "an active event can only be completed.", ["Discord API error 400"], ("eventId", id), ("status", "scheduled"));
         await run.ExpectAsync("save_event", "complete the event", ["status Completed"], ("eventId", id), ("status", "completed"));
-        await run.RefusalAsync("save_event", "start an event that is over", "a completed event cannot change any more.", ["Discord error 180000"], ("eventId", id), ("status", "active"));
+        await run.RefusalAsync("save_event", "start an event that is over", "a completed event cannot change any more.", ["Discord API error 400", "non-scheduled"], ("eventId", id), ("status", "active"));
         await run.LacksAsync("get_events", "a completed event is not listed", [id]);
 
         await ReasonsArriveAsync(run, bot, "GuildScheduledEventCreate", "a new event", created);
@@ -518,7 +518,7 @@ public partial class LiveSmokeTests
         }
 
         await run.RemoveAsync("delete_invite", "by its address", ("inviteCode", link), ("reason", deleted));
-        await run.RefusalAsync("get_invites", "a deleted invite", "the invite was just deleted.", ["Discord error 10006"], ("inviteCode", code));
+        await run.RefusalAsync("get_invites", "a deleted invite", "the invite was just deleted.", ["Discord API error 404"], ("inviteCode", code));
         await ReasonsArriveAsync(run, bot, "InviteCreate", "a new invite", created);
         await ReasonsArriveAsync(run, bot, "InviteDelete", "a deleted invite", deleted);
     }
@@ -568,14 +568,14 @@ public partial class LiveSmokeTests
         await run.RemoveAsync("delete_invite", "the invite for some people", ("inviteCode", code));
     }
 
-    /// <summary>A public invite of another server can be looked up, and Chordly refuses to change it before it asks Discord to.</summary>
+    /// <summary>An invite of a server the run is not allowed is neither shown nor changed, though it is public.</summary>
     private static async Task AnotherServersInviteAsync(LiveRun run, string bot)
     {
-        const string Why = "the invite belongs to another server, and Chordly only changes those of its own.";
-        await run.ExpectAsync(
-            "get_invites", "of another server", [$"Invite: **{AnotherServersInvite}**", "\nServer: ", "\nApproximate members: "], ("inviteCode", "https://discord.gg/" + AnotherServersInvite));
-        await run.RefusalAsync("delete_invite", "of another server", Why, [$"Invite {AnotherServersInvite} does not belong to server"], ("inviteCode", "https://discord.gg/" + AnotherServersInvite));
-        await run.RefusalAsync("edit_invite_targets", "of another server", Why, [$"Invite {AnotherServersInvite} does not belong to server"], ("inviteCode", AnotherServersInvite), ("addUserIds", bot));
+        const string Why = "the invite belongs to a server that is not in CHORDLY_ALLOWED_GUILD_IDS.";
+        const string Outside = "outside the servers in CHORDLY_ALLOWED_GUILD_IDS";
+        await run.RefusalAsync("get_invites", "of another server", Why, [Outside], ("inviteCode", "https://discord.gg/" + AnotherServersInvite));
+        await run.RefusalAsync("delete_invite", "of another server", Why, [Outside], ("inviteCode", "https://discord.gg/" + AnotherServersInvite));
+        await run.RefusalAsync("edit_invite_targets", "of another server", Why, [Outside], ("inviteCode", AnotherServersInvite), ("addUserIds", bot));
     }
 
     // ---- the bot's own profile ----
