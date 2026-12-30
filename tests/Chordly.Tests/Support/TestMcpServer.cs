@@ -53,7 +53,7 @@ internal sealed class TestMcpServer : IAsyncDisposable
         builder.Services.AddDiscordToolServices();
         builder.Services
             .AddMcpServer(options => options.ServerInstructions = ServerPersona.Instructions(discordOptions.Persona))
-            .WithStreamServerTransport(clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream())
+            .WithChordlyStdio(() => clientToServer.Reader.AsStream(), () => serverToClient.Writer.AsStream())
             .WithDiscordTools();
 
         var host = builder.Build();

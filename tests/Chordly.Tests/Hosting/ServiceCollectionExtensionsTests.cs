@@ -1,9 +1,11 @@
 using Chordly.Common;
 using Chordly.Hosting;
+using Chordly.Hosting.Stdio;
 using Chordly.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using NetCord.Hosting.Rest;
 
@@ -68,5 +70,32 @@ public class ServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
 
         Assert.IsType<PooledRequestHandler>(provider.GetRequiredService<IOptions<RestClientOptions>>().Value.RequestHandler);
+    }
+
+    [Fact]
+    public async Task The_stdio_transport_is_Chordlys_own_and_the_streams_are_opened_when_it_is_made()
+    {
+        var opened = 0;
+        var services = new ServiceCollection();
+        services.AddMcpServer().WithChordlyStdio(
+            () => { opened++; return new MemoryStream(); },
+            () => { opened++; return new MemoryStream(); });
+        await using var provider = services.BuildServiceProvider();
+
+        Assert.Equal(0, opened);
+        var transport = Assert.Single(provider.GetServices<ITransport>());
+
+        Assert.IsType<PooledStdioTransport>(transport);
+        Assert.Equal(2, opened);
+    }
+
+    [Fact]
+    public void The_processs_input_can_be_stopped_and_its_output_is_buffered()
+    {
+        using var input = ServiceCollectionExtensions.StandardInput();
+        using var output = ServiceCollectionExtensions.StandardOutput();
+
+        Assert.IsType<CancellableStdinStream>(input);
+        Assert.IsType<BufferedStream>(output);
     }
 }

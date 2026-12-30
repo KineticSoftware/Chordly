@@ -24,6 +24,8 @@ internal static class LoggingSetup
                 ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning",
                 ["Logging:LogLevel:Microsoft.Hosting.Lifetime"] = "Information",
                 ["Logging:LogLevel:ModelContextProtocol"] = "Warning",
+                // Chordly's stdio transport stands in for the library's, and is as quiet.
+                ["Logging:LogLevel:Chordly.Hosting.Stdio"] = "Warning",
                 // The library prints a stack trace for every tool that reports an error; the tool-call log already says what happened.
                 ["Logging:LogLevel:ModelContextProtocol.Server.McpServer"] = "Critical",
                 // NetCord logs every request at Debug and each rate-limit wait at Warning, which is the one an operator wants.

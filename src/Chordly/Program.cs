@@ -133,7 +133,7 @@ static async Task<int> RunStdioAsync(string[] args, LaunchOptions launch, Func<s
     builder.Services.AddBotNameCommand(builder.Configuration, TransportKind.Stdio, Console.Error);
     builder.Services
         .AddChordlyMcpServer(builder.Configuration)
-        .WithStdioServerTransport();
+        .WithChordlyStdio();
 
     using var host = builder.Build();
     return await VerifyAndRunAsync(host, launch, () => host.RunAsync());
