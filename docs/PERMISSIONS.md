@@ -135,7 +135,7 @@ The server never connects to the gateway, so intents only change what Discord's 
 
 | Intent | Needed | Effect |
 |---|---|---|
-| Server Members | Only to list all members | **Verified:** with it off, listing members returns 403 (code 50001) while searching by name prefix still works. `get_members` with `query` uses search; with neither `userId` nor `query` (a page, or `roleId`) it lists |
+| Server Members | To list all members, and a thread's members | **Verified:** with it off, listing members returns 403 (code 50001) while searching by name prefix still works. `get_members` with `query` uses search; with neither `userId` nor `query` (a page, or `roleId`) it lists. `get_channel` lists a thread's members, which Discord's docs say depends on the intent too (not run live) |
 | Message Content | Needed to read other people's messages | **Verified:** with it off, REST returns empty `content` and no embeds or attachments for other people's messages (the bot's own messages stay readable). The message tools then append a notice saying so, because otherwise results look empty or `search_messages` finds nothing |
 | Presence | No | No tool uses presence |
 
