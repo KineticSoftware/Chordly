@@ -27,31 +27,64 @@ public class ChannelListTests
         RestClient rest, ulong guild = GuildId, string? label = null, ulong? category = null, string? nameContains = null, CancellationToken? token = null)
         => ChannelList.ReadAsync(rest, new(guild), label, category is { } id ? new(id) : null, nameContains, token ?? Token);
 
-    /// <summary>The answer built the plain way, from objects.</summary>
-    private static string Expected(IEnumerable<IGuildChannel> channels)
+    /// <summary>The answer for these channels in this order, built the plain way.</summary>
+    private static string Answer(IEnumerable<IGuildChannel> channels)
     {
-        var lines = channels.OrderBy(c => c.Position ?? int.MinValue).Select(c => $"- {ChannelDescriptions.TypeName(c)} channel: {c.Name} (ID: {c.Id})").ToList();
+        var lines = channels.Select(c => $"- {ChannelDescriptions.TypeName(c)} channel: {c.Name} (ID: {c.Id})").ToList();
         return lines.Count == 0 ? "No channels match." : $"Retrieved {lines.Count} channels:\n{string.Join('\n', lines)}";
     }
+
+    /// <summary>The order of Discord's sidebar, worked out from objects.</summary>
+    private static List<IGuildChannel> Sidebar(IReadOnlyList<IGuildChannel> channels)
+    {
+        var categories = channels.OfType<CategoryGuildChannel>().OrderBy(c => c.Position ?? int.MinValue).ThenBy(c => c.Id).ToList();
+        var ids = categories.Select(c => c.Id).ToHashSet();
+
+        // Zero is for the channels that name no category.
+        var inside = channels.Where(c => c is not CategoryGuildChannel).ToLookup(c => ChannelDescriptions.ParentIdOf(c)?.Value ?? 0);
+
+        IEnumerable<IGuildChannel> In(ulong category) => inside[category]
+            .OrderBy(c => c is VoiceGuildChannel or StageGuildChannel)
+            .ThenBy(c => c.Position ?? int.MinValue)
+            .ThenBy(c => c.Id);
+
+        var unlisted = inside.Select(group => group.Key).Where(key => !ids.Contains(key)).Order();
+        return [.. unlisted.SelectMany(In), .. categories.SelectMany(category => In(category.Id).Prepend(category))];
+    }
+
+    /// <summary>A server with every case the order has to settle, listed by Discord in no useful order.</summary>
+    private static FakeDiscordHandler Sidebar()
+        => Server($$"""
+            [{{Json(30, 0, "in second", 20)}},{{Json(31, 2, "talk", 10)}},{{Json(34, 13, "show", 10)}},{{Json(32, 0, "later", 10, 5)}},
+             {{Json(33, 0, "sooner", 10, 2)}},{{Json(21, 4, "Also second", position: 2)}},{{Json(20, 4, "Second", position: 2)}},
+             {{Json(10, 4, "First", position: 1)}},{{Json(7, 0, "in 999", 999, 9)}},{{Json(6, 2, "loose voice")}},
+             {{Json(9, 0, "in 998", 998, 10)}},{{Json(11, 0, "also in 999", 999, 11)}},
+             {{Json(5, 0, "loose", position: 9)}},{{Json(41, 0, "in unplaced", 40)}},{"id":"40","type":4,"name":"Unplaced"},
+             {"id":"8","type":0,"name":"unplaced","position":null}]
+            """);
+
+    /// <summary>The lines of an answer without their heading, as the names in order.</summary>
+    private static string[] Names(string answer)
+        => [.. answer.Split('\n').Skip(1).Select(line => line[(line.IndexOf(": ", StringComparison.Ordinal) + 2)..line.LastIndexOf(" (ID: ", StringComparison.Ordinal)])];
 
     [Fact]
     public async Task The_answer_is_the_one_the_channels_give_as_objects()
     {
         using var rest = CannedDiscord.CreateClient();
-        var channels = await rest.GetGuildChannelsAsync(Fixtures.GuildId, cancellationToken: Token);
+        var channels = Sidebar(await rest.GetGuildChannelsAsync(Fixtures.GuildId, cancellationToken: Token));
         var category = ChannelFixtures.Id(3);
 
-        Assert.Equal(Expected(channels), await ReadAsync(rest, Fixtures.GuildId));
-        Assert.Equal(Expected(channels.Where(c => c.Name.Contains("CHANNEL-1", StringComparison.OrdinalIgnoreCase))), await ReadAsync(rest, Fixtures.GuildId, nameContains: "CHANNEL-1"));
-        Assert.Equal(Expected(channels.Where(c => ChannelDescriptions.ParentIdOf(c)?.Value == category)), await ReadAsync(rest, Fixtures.GuildId, category: category));
+        Assert.Equal(Answer(channels), await ReadAsync(rest, Fixtures.GuildId));
+        Assert.Equal(Answer(channels.Where(c => c.Name.Contains("CHANNEL-1", StringComparison.OrdinalIgnoreCase))), await ReadAsync(rest, Fixtures.GuildId, nameContains: "CHANNEL-1"));
+        Assert.Equal(Answer(channels.Where(c => ChannelDescriptions.ParentIdOf(c)?.Value == category)), await ReadAsync(rest, Fixtures.GuildId, category: category));
         foreach (var label in new[] { "TEXT", "NEWS", "VOICE", "STAGE", "FORUM", "MEDIA", "CATEGORY", "THREAD" })
         {
-            Assert.Equal(Expected(channels.Where(c => ChannelDescriptions.TypeName(c) == label)), await ReadAsync(rest, Fixtures.GuildId, label));
+            Assert.Equal(Answer(channels.Where(c => ChannelDescriptions.TypeName(c) == label)), await ReadAsync(rest, Fixtures.GuildId, label));
         }
     }
 
     [Fact]
-    public async Task Every_type_has_the_name_and_the_category_it_has_as_an_object()
+    public async Task Every_type_has_the_name_it_has_as_an_object_and_is_listed_in_its_category()
     {
         // Every number up to one past the last type NetCord knows, so unknown types are among them. All say they are in a category.
         var numbers = Enumerable.Range(0, (int)Enum.GetValues<ChannelType>().Max() + 2);
@@ -59,35 +92,47 @@ public class ChannelListTests
         using var rest = Server(json).CreateClient();
         var channels = await rest.GetGuildChannelsAsync(GuildId, cancellationToken: Token);
 
-        Assert.Equal(Expected(channels), await ReadAsync(rest));
-        Assert.Equal(Expected(channels.Where(c => ChannelDescriptions.ParentIdOf(c)?.Value == Info)), await ReadAsync(rest, category: Info));
+        // The second category is the type that is one, so it is in none itself.
+        var categories = channels.Where(c => c is CategoryGuildChannel).OrderBy(c => c.Id).ToList();
+        var inside = channels.Except(categories).OrderBy(c => c is VoiceGuildChannel or StageGuildChannel).ThenBy(c => c.Id).ToList();
+
+        Assert.Equal(Answer([categories[0], .. inside, .. categories.Skip(1)]), await ReadAsync(rest));
+        Assert.Equal(Answer(inside), await ReadAsync(rest, category: Info));
     }
 
     [Fact]
-    public async Task Channels_are_in_position_order_and_equal_positions_keep_Discords_order()
+    public async Task Channels_are_in_the_order_of_Discords_sidebar()
     {
-        var json = $$"""
-            [{{Json(9, 0, "c", position: 2)}},{{Json(8, 0, "a", position: 1)}},{{Json(7, 0, "b", position: 1)}},{{Json(6, 0, "below zero", position: -1)}},
-             {"id":"5","type":0,"name":"null","position":null},{"id":"4","type":0,"name":"missing"}]
-            """;
-        using var rest = Server(json).CreateClient();
-
-        var text = await ReadAsync(rest);
-
         Assert.Equal(
-            "Retrieved 6 channels:\n- TEXT channel: null (ID: 5)\n- TEXT channel: missing (ID: 4)\n- TEXT channel: below zero (ID: 6)\n"
-            + "- TEXT channel: a (ID: 8)\n- TEXT channel: b (ID: 7)\n- TEXT channel: c (ID: 9)",
-            text);
-        Assert.Equal(Expected(await rest.GetGuildChannelsAsync(GuildId, cancellationToken: Token)), text);
+            [
+                "unplaced", "loose", "loose voice",
+                "in 998",
+                "in 999", "also in 999",
+                "Unplaced", "in unplaced",
+                "First", "sooner", "later", "talk", "show",
+                "Second", "in second",
+                "Also second",
+            ],
+            Names(await ReadAsync(Sidebar().CreateClient())));
     }
 
-    [Fact]
-    public async Task Many_channels_with_equal_positions_keep_Discords_order()
-    {
-        // More than a few: a short list is sorted in a way that never swaps equal ones.
-        using var rest = Server($"[{string.Join(',', Enumerable.Range(1, 200).Select(i => Json((ulong)i, 0, $"channel {i}", position: i % 3)))}]").CreateClient();
+    [Theory]
+    [InlineData("TEXT", null, new[] { "unplaced", "loose", "in 998", "in 999", "also in 999", "in unplaced", "sooner", "later", "in second" })]
+    [InlineData("VOICE", null, new[] { "loose voice", "talk" })]
+    [InlineData("CATEGORY", null, new[] { "Unplaced", "First", "Second", "Also second" })]
+    [InlineData(null, 10UL, new[] { "sooner", "later", "talk", "show" })]
+    public async Task A_filtered_list_keeps_the_sidebars_order_without_the_categories_it_leaves_out(string? label, ulong? category, string[] expected)
+        => Assert.Equal(expected, Names(await ReadAsync(Sidebar().CreateClient(), label: label, category: category)));
 
-        Assert.Equal(Expected(await rest.GetGuildChannelsAsync(GuildId, cancellationToken: Token)), await ReadAsync(rest));
+    [Fact]
+    public async Task Many_channels_with_equal_positions_are_in_ID_order()
+    {
+        // Enough that the sort swaps them about, with IDs that do not rise with the place in Discord's list.
+        var json = string.Join(',', Enumerable.Range(0, 200).Select(i => Json((ulong)(1 + (i * 73 % 200)), 0, $"channel {i}", (ulong)(1001 + (i % 4)), i % 3)));
+        var categories = string.Join(',', Enumerable.Range(1001, 3).Select(i => Json((ulong)i, 4, $"category {i}", position: i % 2)));
+        using var rest = Server($"[{json},{categories}]").CreateClient();
+
+        Assert.Equal(Answer(Sidebar(await rest.GetGuildChannelsAsync(GuildId, cancellationToken: Token))), await ReadAsync(rest));
     }
 
     [Fact]

@@ -37,7 +37,7 @@ Class: R read-only, W write, D destructive. Permissions are in [PERMISSIONS.md](
 
 | Tool | Class | Notes |
 |---|---|---|
-| `list_channels` | R | filters `type`, `parentId`, `nameContains` |
+| `list_channels` | R | sidebar order when unfiltered; filters `type`, `parentId`, `nameContains` |
 | `get_channel` | R | any channel or thread; includes overwrites, forum tags and defaults (reaction emoji, thread slowmode, tag required), the tags on a forum post, video quality, thread members, stage instance |
 | `save_channel` | W | `type` on create (text, announcement, voice, stage, forum, media, category); edit covers move, archive, lock, rename and a voice channel's status line (`voiceStatus`); forum settings `defaultReactionEmoji`, `defaultThreadSlowmode`, `defaultAutoArchiveDuration`, `defaultTagSetting`, `requireTag`, `availableTags` (a tag with an id changes it, one without is added, `delete` removes; tags left out are kept); `videoQualityMode`; a thread's `autoArchiveDuration` and `invitable` |
 | `delete_channel` | D | channels, categories, threads |
