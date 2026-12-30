@@ -570,6 +570,36 @@ public class ProgramTests
     }
 
     [Fact]
+    public async Task A_stdio_server_answers_over_its_real_input_and_output_and_logs_nothing_of_the_transport()
+    {
+        using var process = Process.Start(Start(["--transport", "stdio", "--no-startup-check"], stdin: true))!;
+        try
+        {
+            var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}""");
+            await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
+            await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
+            await process.StandardInput.FlushAsync(timeout.Token);
+
+            using var initialized = System.Text.Json.JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            using var tools = System.Text.Json.JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(timeout.Token);
+
+            Assert.Equal(1, initialized.RootElement.GetProperty("id").GetInt32());
+            Assert.Equal(ExpectedTools.Count, tools.RootElement.GetProperty("result").GetProperty("tools").GetArrayLength());
+            Assert.Equal(0, process.ExitCode);
+            Assert.DoesNotContain("PooledStdioTransport", await error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            KillIfRunning(process);
+        }
+    }
+
+    [Fact]
     public async Task An_http_server_answers_health_and_tools_requests_and_refuses_the_wrong_caller()
     {
         var (process, http) = await StartHttpServerAsync(new string('k', 40));
