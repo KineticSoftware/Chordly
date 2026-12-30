@@ -3,7 +3,8 @@
 # slow or down does not block a merge, and releases do not wait for it.
 #
 # One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
-# that `--print-invite --include-optional` lists, and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
+# that `--print-invite --include-optional` lists, able to view every channel of that server (Discord refuses to list or create
+# templates otherwise), and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
 # shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
 name: Live test
 
@@ -86,19 +87,41 @@ jobs:
           mkdir -p "$RUNNER_TEMP/report-part"
           {
             if [ ! -f "$RUNNER_TEMP/live.md" ]; then
-              echo "**The live test did not report** (test step: $RESULT). See the run."
+              echo "⚠️ **The live test did not report** (test step: $RESULT). See the run."
             else
-              echo "**Test step: $RESULT.** Calls by outcome:"
+              mark="❌"
+              [ "$RESULT" = success ] && mark="✅"
+              echo "$mark **Test step: $RESULT**"
               echo
-              awk -F'|' 'NR > 2 { count[substr($4, 2, length($4) - 2)]++ } END { for (outcome in count) print "- " outcome ": " count[outcome] }' "$RUNNER_TEMP/live.md" | sort
-              rows="$(awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$RUNNER_TEMP/live.md")"
+              echo '| | Outcome | Calls |'
+              echo '|---|---|---:|'
+              awk -F'|' '
+                BEGIN { split("Passed Previewed Expected Skipped Refused NoPermission Failed", order, " ")
+                        split("✅ 👀 🎯 ⏭️ 🙅 🔒 ❌", icons, " ") }
+                NR > 2 { count[substr($4, 2, length($4) - 2)]++ }
+                END { for (i = 1; i <= 7; i++) if (order[i] in count) print "| " icons[i] " | " order[i] " | " count[order[i]] " |" }
+              ' "$RUNNER_TEMP/live.md"
+              # What Discord answered goes in a code span, so that none of it is read as a mention or as Markdown. The notes of
+              # expected refusals are the test's own words and stay plain.
+              rows="$(awk -F'|' '
+                BEGIN { icon["Expected"] = "🎯"; icon["Refused"] = "🙅"; icon["NoPermission"] = "🔒"; icon["Failed"] = "❌" }
+                NR > 2 {
+                  outcome = substr($4, 2, length($4) - 2)
+                  if (!(outcome in icon)) next
+                  note = substr($5, 2, length($5) - 2)
+                  gsub(/`/, "", note)
+                  if (outcome != "Expected" && note != "") note = "`" note "`"
+                  print "| " icon[outcome] " " outcome " | 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "| " note " |"
+                }
+              ' "$RUNNER_TEMP/live.md")"
               if [ -n "$rows" ]; then
-                # A code block, so that nothing Discord answered is read as a mention or as Markdown.
-                printf '\nNot a pass (tool, step, outcome, answer):\n\n```\n%s\n```\n' "${rows//"$GUILD"/(test server)}"
+                printf '\n### 🔎 Worth a look\n\n| Outcome | Tool | Step | Answer |\n|---|---|---|---|\n%s\n' "${rows//"$GUILD"/(test server)}"
+                echo
+                echo '🎯 Expected: meant to happen, nothing to fix.'
               fi
               # A run can fail with no call marked Failed, and the rows above are then not the reason.
               if [ "$RESULT" != success ] && [ -z "$(awk -F'|' '$4 == " Failed "' "$RUNNER_TEMP/live.md")" ]; then
-                printf '\nNo single call failed: a tool was not tried, or something was left on the server. See the log.\n'
+                printf '\n⚠️ No single call failed: a tool was not tried, or something was left on the server. See the log.\n'
               fi
             fi
           } > "$RUNNER_TEMP/report-part/live.md"
@@ -136,11 +159,11 @@ jobs:
           marker='<!-- chordly-live-report -->'
           {
             echo "$marker"
-            echo '## Live Discord test'
+            echo '## 🎵 Live Discord test'
             echo
             if [ -f parts/live.md ]; then cat parts/live.md; else echo "**No findings were kept.** See the run."; fi
             echo
-            echo "For commit $COMMIT. [The run]($RUN_URL)."
+            echo "📌 For commit $COMMIT. [🔗 The run]($RUN_URL)."
           } > comment.md
           id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)"
           if [ -n "$id" ]; then

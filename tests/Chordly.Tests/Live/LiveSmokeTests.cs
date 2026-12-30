@@ -431,7 +431,7 @@ public partial class LiveSmokeTests
         await run.CallAsync("prune_members", "count only", ("days", 30), ("dryRun", true));
         await run.PreviewAsync("edit_server", "a new description", ("description", "live test"));
         await run.PreviewAsync("remove_integration", "an ID that is nothing", ("integrationId", NoSuchId));
-        await run.PreviewAsync("consume_entitlement", "an ID that is nothing", ("entitlementId", NoSuchId));
+        await run.PreviewUnknownAsync("consume_entitlement", "an ID that is nothing", "Unknown Entitlement", ("entitlementId", NoSuchId));
         await run.PreviewAsync("review_join_request", "an ID that is nothing", ("requestId", NoSuchId), ("action", "reject"));
         run.Skip("leave_server", "it would remove the bot from the server if preview mode failed");
     }

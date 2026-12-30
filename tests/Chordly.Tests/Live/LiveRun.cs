@@ -16,6 +16,9 @@ internal enum Outcome
     Refused,
     Failed,
     Skipped,
+
+    /// <summary>Discord said no to something the run asked for so that it would.</summary>
+    Expected,
 }
 
 /// <summary>One line of the report.</summary>
@@ -165,15 +168,46 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task PreviewAsync(string tool, string step, params (string Name, object? Value)[] arguments)
     {
         var (isError, text) = await RawAsync(_preview, tool, arguments);
+        var (outcome, note) = JudgePreview(isError, text, unknown: null);
+        Record(tool, step, outcome, note);
+    }
+
+    /// <summary>
+    /// As <see cref="PreviewAsync"/>, for a call about a made-up ID that the tool looks up first: Discord not finding it is the
+    /// right answer, and the report says so.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="unknown">What Discord calls the thing it cannot find.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task PreviewUnknownAsync(string tool, string step, string unknown, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_preview, tool, arguments);
+        var (outcome, note) = JudgePreview(isError, text, unknown);
+        Record(tool, step, outcome, note);
+    }
+
+    /// <summary>What the answer to a call in preview mode means, and what the report says of it.</summary>
+    /// <param name="isError">Whether the call ended in an error.</param>
+    /// <param name="text">The text of the answer.</param>
+    /// <param name="unknown">What Discord is expected not to find, or null when it should find everything.</param>
+    /// <returns>The outcome and the note.</returns>
+    internal static (Outcome Outcome, string Note) JudgePreview(bool isError, string text, string? unknown)
+    {
         if (!isError)
         {
             // Every call made this way would change something, so an answer that is not an error means it was not held back.
-            Record(tool, step, Outcome.Failed, "Preview mode did not stop this: " + text);
-            return;
+            return (Outcome.Failed, "Preview mode did not stop this: " + text);
         }
 
-        var previewed = text.Contains("Preview mode (CHORDLY_PREVIEW): nothing was changed", StringComparison.Ordinal);
-        Record(tool, step, previewed ? Outcome.Previewed : Judge(text), previewed ? string.Empty : text);
+        if (text.Contains("Preview mode (CHORDLY_PREVIEW): nothing was changed", StringComparison.Ordinal))
+        {
+            return (Outcome.Previewed, string.Empty);
+        }
+
+        return unknown is not null && text.Contains(unknown, StringComparison.Ordinal)
+            ? (Outcome.Expected, $"This is meant to happen: the test sends a made-up ID, and Discord answered \"{unknown}\".")
+            : (Judge(text), text);
     }
 
     /// <summary>

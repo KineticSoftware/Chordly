@@ -116,6 +116,15 @@ public class LiveReadingTests
     public void A_note_does_not_hold_the_test_servers_id(string note, string guildId, string shown)
         => Assert.Equal(shown, LiveRun.WithoutServerId(note, guildId));
 
+    [Theory]
+    [InlineData(true, "Discord API error 404: Unknown Entitlement (Discord error 10029).", "Unknown Entitlement", "Expected")]
+    [InlineData(true, "Discord API error 404: Unknown Entitlement (Discord error 10029).", null, "Refused")]
+    [InlineData(true, "Discord API error 404: Unknown Guild (Discord error 10004).", "Unknown Entitlement", "Refused")]
+    [InlineData(true, "Preview mode (CHORDLY_PREVIEW): nothing was changed.", "Unknown Entitlement", "Previewed")]
+    [InlineData(false, "Consumed.", "Unknown Entitlement", "Failed")]
+    public void Only_the_missing_thing_the_run_made_up_is_an_expected_refusal(bool isError, string answer, string? unknown, string outcome)
+        => Assert.Equal(outcome, LiveRun.JudgePreview(isError, answer, unknown).Outcome.ToString());
+
     [Fact]
     public void The_bots_servers_are_asked_for_without_an_allow_list_and_read_only()
     {
