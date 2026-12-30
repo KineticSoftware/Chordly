@@ -26,7 +26,7 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "save_template", Title = "Create, edit or sync server template", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ManageGuild)]
+    [RequiresDiscordPermissions(Permissions.ManageGuild, When = "Creating and syncing also need the bot to view every channel of the server")]
     [Description("Create a server template (leave code out and give name), change one (give code and name or description) or update it from the server's current state (give code and sync true). A server has at most one template. get_server with include templates lists them")]
     public async Task<string> SaveTemplate(
         [Description("Code of the template to edit or sync. Leave out to create one")] string? code = null,
@@ -51,7 +51,8 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
         {
             ToolArguments.RequireText(name, nameof(name));
             var created = await DiscordErrors.RunAsync(() => rest.CreateGuildTemplateAsync(
-                guild.Value, new GuildTemplateProperties(name.Trim()) { Description = description }, cancellationToken: cancellationToken));
+                guild.Value, new GuildTemplateProperties(name.Trim()) { Description = description }, cancellationToken: cancellationToken),
+                refusedNote: DiscordErrors.TemplateAccessNote);
             return $"Created template **{created.Name}** (code {created.Code}). Link: https://discord.new/{created.Code}";
         }
 
@@ -61,29 +62,40 @@ public sealed class TemplateTools(RestClient rest, GuildResolver guilds)
             throw new McpException("Nothing to change: give name, description or sync.");
         }
 
-        var template = await DiscordErrors.RunAsync(async () =>
+        // The change and the sync are reported apart: only a sync needs every channel, and a refused one leaves the change saved.
+        GuildTemplate? template = null;
+        if (name is not null || description is not null)
         {
-            GuildTemplate? current = null;
-            if (name is not null || description is not null)
-            {
-                current = await rest.ModifyGuildTemplateAsync(
-                    guild.Value,
-                    templateCode,
-                    options =>
-                    {
-                        options.Name = name?.Trim();
-                        options.Description = description;
-                    },
-                    cancellationToken: cancellationToken);
-            }
+            template = await DiscordErrors.RunAsync(() => rest.ModifyGuildTemplateAsync(
+                guild.Value,
+                templateCode,
+                options =>
+                {
+                    options.Name = name?.Trim();
+                    options.Description = description;
+                },
+                cancellationToken: cancellationToken));
+        }
 
-            if (sync)
+        if (sync)
+        {
+            var saved = template is not null;
+            try
             {
-                current = await rest.SyncGuildTemplateAsync(guild.Value, templateCode, cancellationToken: cancellationToken);
+                template = await DiscordErrors.RunAsync(
+                    () => rest.SyncGuildTemplateAsync(guild.Value, templateCode, cancellationToken: cancellationToken),
+                    refusedNote: DiscordErrors.TemplateAccessNote);
             }
+            catch (McpException failed) when (saved)
+            {
+                throw new McpException(failed.Message + " The change to the name or description was saved.", failed.InnerException);
+            }
+        }
 
-            return current ?? throw new InvalidOperationException("Neither a change nor a sync was asked for.");
-        });
+        if (template is null)
+        {
+            throw new InvalidOperationException("Neither a change nor a sync was asked for.");
+        }
 
         return $"Updated template **{template.Name}** (code {template.Code}){(sync ? ", synced with the server" : string.Empty)}.";
     }

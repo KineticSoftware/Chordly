@@ -53,7 +53,7 @@ chordly/
 ├─ global.json  Chordly.slnx  Directory.Build.props  Directory.Packages.props   # SDK pin, solution, analyzers, central package versions
 ├─ .editorconfig  .gitignore  .gitattributes  LICENSE (MIT)  README.md  PLAN.md
 ├─ docker-compose.yml  .env.example
-├─ .github/workflows/             # ci.yml, release.yml, api-drift.yml
+├─ .github/workflows/             # ci.yml, live.yml, release.yml, api-drift.yml
 ├─ docs/                          # REQUIREMENTS, FINDINGS, TOOLS, PERMISSIONS (generated)
 ├─ scripts/gen-permissions.cs     # regenerates docs/PERMISSIONS.md
 ├─ benchmarks/Chordly.Benchmarks/  # time and allocations per call against canned Discord answers, and the allocation profiler
