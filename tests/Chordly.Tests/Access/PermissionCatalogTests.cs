@@ -90,7 +90,7 @@ public class PermissionCatalogTests
     public void Group_union_covers_only_the_chosen_groups()
     {
         Assert.Equal(
-            Permissions.ViewChannel | Permissions.ManageChannels | Permissions.ManageRoles | Permissions.ManageWebhooks | Permissions.MuteUsers | Permissions.MoveUsers,
+            Permissions.ViewChannel | Permissions.ManageChannels | Permissions.ManageRoles | Permissions.ManageWebhooks | Permissions.Connect | Permissions.MuteUsers | Permissions.MoveUsers,
             PermissionCatalog.Union(["Channels"]));
         Assert.Equal(
             Permissions.ViewChannel | Permissions.SendMessages | Permissions.ReadMessageHistory | Permissions.AddReactions | Permissions.PinMessages,

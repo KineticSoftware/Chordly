@@ -35,7 +35,7 @@ The tests above use a fake Discord. One opt-in test runs the real server against
 
 The workflow takes the test bot and its server from the repository secrets `DISCORD_TEST_BOT_TOKEN` and `DISCORD_TEST_GUILD_ID`. Its runs take turns, but a run on your own machine does not wait for them, and each run removes what it finds under the test's name. So do not run it against that server while the workflow is running. A separate restore puts the server back before and after each of its runs ([docs/LIVE-TEST-RESTORE.md](docs/LIVE-TEST-RESTORE.md)).
 
-Use a server you keep for testing, with a bot you keep for testing, which is in that server and no other. Before it changes anything, the run asks Discord which servers the bot is in, and stops unless it is that server alone: application emoji and the like belong to the bot wherever it is. The bot also needs the Server Members intent, and to view every channel of the server, private ones included: Discord refuses to list, create or sync templates for a bot that cannot. With `CHORDLY_DISCORD_TOKEN_FILE` set, a `CHORDLY_DISCORD_TOKEN` in your environment is not passed on. The run makes channels, roles, messages and the like under the name `chordly-live`, and removes them. Anything already there under that name (or `chordly_live`, for emoji) is removed too. Tools that act on members or on the server's own settings run in preview mode, where nothing is sent. The run also switches the bot's Server Members intent off for a few calls, to check what the tools say without it, and then back on; if a run is killed in between, the workflow switches it back on, and so does the start of the next run. `leave_server` is not called.
+It needs a server and bots kept for testing, and a few things a person sets up once: see [Live test fixtures](docs/LIVE-TEST-FIXTURES.md), which also says what a run changes and puts back. With those in place:
 
 ```powershell
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
@@ -44,7 +44,7 @@ $env:CHORDLY_LIVE_REPORT = "$PWD\TestResults\live.md"
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveSmokeTests
 ```
 
-The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. One call reads that way without one: Discord refuses `get_server`'s vanity URL with the same error on a server that has no boosts for one. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. `Expected` is a refusal the test asked for, such as looking up an ID it made up. The test fails on an unexpected error, on a tool with no line, and on anything it made that is still there afterwards.
+The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. One call reads that way without one: Discord refuses `get_server`'s vanity URL with the same error on a server that has no boosts for one. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. `Expected` is a refusal the test asked for, such as looking up an ID it made up. The test fails on an unexpected error or refusal, on a tool with no line, on a tool parameter that no successful call used (unless `LiveCoverage.Exceptions` names it and says why), and on anything it made that is still there afterwards.
 
 ## Coverage
 

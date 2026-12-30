@@ -83,8 +83,8 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_invites", Title = "Get invites", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ViewChannel | Permissions.ManageChannels,
-        When = "Listing needs Manage Server for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite")]
+    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ViewAuditLog | Permissions.ViewChannel | Permissions.ManageChannels,
+        When = "Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite, but not for one that only some people may use, unless the bot made it or is one of them")]
     [Description("Look up one invite (give inviteCode: a code or discord.gg link; works for any public invite), or list the active invites of the server with their statistics, or only those of one channel (channelId)")]
     public async Task<string> GetInvites(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
@@ -128,7 +128,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_invite_targets", Title = "Edit who an invite is for", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Optional = Permissions.CreateInstantInvite | Permissions.ManageGuild, When = "Not verified live: Discord does not say which permission it checks")]
+    [RequiresDiscordPermissions(Optional = Permissions.ManageGuild, When = "An invite the bot made itself needs no permission; any other needs Manage Server")]
     [Description("Change who an invite is restricted to: add people (addUserIds), remove people (removeUserIds), or replace the whole list (replaceUserIds). " +
         "Bigger lists are processed in the background; get_invites with withTargetUsers shows how far it got")]
     public async Task<string> EditInviteTargets(
@@ -164,7 +164,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_invite", Title = "Delete invite", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels, Optional = Permissions.ManageGuild, When = "Manage Channels is enough for invites of channels the bot can manage; Manage Server covers every invite")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels, Optional = Permissions.ManageGuild, When = "Manage Channels is enough for invites of channels the bot can manage, except one that only some people may use, unless the bot made it or is one of them; Manage Server covers every invite")]
     [Description("Revokes an invite, so its link stops working")]
     public async Task<string> DeleteInvite(
         [Description("The invite's code, or its full discord.gg URL")] string inviteCode,
@@ -207,13 +207,29 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     {
         try
         {
-            var users = await DiscordErrors.RunAsync(
-                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
-            return InviteText.Targets(users, await TargetUsersJobAsync(code, cancellationToken));
+            return InviteText.Targets(await ListTargetUsersAsync(code, cancellationToken), await TargetUsersJobAsync(code, cancellationToken));
         }
         catch (McpException ex)
         {
             return $"not available ({ex.Message})";
+        }
+    }
+
+    /// <summary>The users an invite is restricted to, at most one more than are listed.</summary>
+    /// <param name="code">The invite code.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Their IDs; empty when it is for everyone.</returns>
+    private async Task<List<ulong>> ListTargetUsersAsync(string code, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await DiscordErrors.RunAsync(
+                async () => await rest.GetInviteTargetUsersAsync(code, cancellationToken: cancellationToken).Take(InviteText.MaxListedTargets + 1).ToListAsync(cancellationToken), nameof(GetInvites));
+        }
+        catch (McpException ex) when (ex.InnerException is RestException { Error.Code: 10129 })
+        {
+            // "Unknown invite target users": the invite has none, or the last one was taken off.
+            return [];
         }
     }
 

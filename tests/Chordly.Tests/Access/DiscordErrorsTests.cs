@@ -24,4 +24,19 @@ public class DiscordErrorsTests
             text,
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_50001_also_names_the_permissions_that_only_some_options_need()
+    {
+        // Real Discord answers 50001 when the bot may not edit a thread, which takes Manage Threads and not Manage Channels.
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden)
+            .On(HttpMethod.Delete, $"/channels/{ChannelId}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "delete_channel", ("channelId", ChannelId.ToString()));
+
+        Assert.True(isError);
+        Assert.Contains("this tool needs: Manage Channels, View Channels (also Manage Threads in some cases). See docs/PERMISSIONS.md.", text, StringComparison.Ordinal);
+    }
 }

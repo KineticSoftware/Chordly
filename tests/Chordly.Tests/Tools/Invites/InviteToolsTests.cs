@@ -215,6 +215,21 @@ public class InviteToolsTests
     }
 
     [Fact]
+    public async Task An_invite_whose_last_person_was_taken_off_is_for_everyone()
+    {
+        // Discord answers 404 for the list then, not an empty one.
+        var discord = WithInvite()
+            .On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(10129, "Unknown invite target users"), System.Net.HttpStatusCode.NotFound)
+            .On(HttpMethod.Get, "/invites/abc123/target-users/job-status", FakeDiscordHandler.Error(10124, "Unknown invite target users job"), System.Net.HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "get_invites", ("inviteCode", "abc123"), ("withTargetUsers", true));
+
+        Assert.False(isError, text);
+        Assert.Contains("Only usable by: everyone (no restriction)", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Get_invites_with_target_users_says_so_when_discord_refuses_the_list()
     {
         var discord = WithInvite().On(HttpMethod.Get, "/invites/abc123/target-users", FakeDiscordHandler.Error(50013, "Missing Permissions"), System.Net.HttpStatusCode.Forbidden);
@@ -347,5 +362,19 @@ public class InviteToolsTests
         Assert.Contains("guild_scheduled_event_id=777000000000000001", discord.Requests.First().PathAndQuery, StringComparison.Ordinal);
         Assert.True(alone.IsError);
         Assert.Contains("goes with inviteCode", alone.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_invite_discord_calls_unknown_may_be_one_the_bot_may_not_delete()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.InviteJson("abc123", ChannelId))
+            .On(HttpMethod.Delete, "/invites/abc123", FakeDiscordHandler.Error(10006, "Unknown Invite"), System.Net.HttpStatusCode.NotFound);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "delete_invite", ("inviteCode", "abc123"));
+
+        Assert.True(isError);
+        Assert.Contains("No such invite, or it has run out. Discord also uses this error when a permission is missing; this tool needs: Manage Channels", text, StringComparison.Ordinal);
     }
 }

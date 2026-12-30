@@ -14,8 +14,8 @@ namespace Chordly.Tools.Identity;
 
 /// <summary>
 /// The bot's own identity. Like the larger bots (Carl-bot, Dyno), the bot can present a custom name in each server:
-/// a per-server nickname and bio. Avatar and banner are set only from operator configuration, never from tool
-/// arguments, so a prompt cannot make the server read local files or fetch URLs.
+/// a per-server nickname, bio, avatar and banner. A picture given to a tool is data or an https address, never a path, so a
+/// prompt cannot make the server read local files.
 /// </summary>
 [McpServerToolType]
 [ToolGroup("Identity")]

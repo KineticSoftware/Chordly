@@ -1,11 +1,17 @@
-# Runs every tool against a real Discord server kept for testing (LiveSmokeTests, see CONTRIBUTING.md). It runs for pull
+# Runs every tool against a real Discord server kept for testing (LiveSmokeTests, see CONTRIBUTING.md and docs/LIVE-TEST-FIXTURES.md). It runs for pull
 # requests, after a merge to main, and by hand (Actions, Live test, Run workflow). It is not a required check, so Discord being
 # slow or down does not block a merge, and releases do not wait for it.
 #
-# One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
-# that `--print-invite --include-optional` lists, able to view every channel of that server (Discord refuses to list, create or
-# sync templates otherwise). The run switches that intent off for a few calls and back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
-# shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
+# One-time setup by the owner: a bot that is in the test server and no other, with the Server Members and Message Content
+# intents and every permission that `--print-invite --include-optional` lists and Attach Files (the run sends files), able to
+# view every channel of that server (Discord refuses to list, create or sync templates otherwise). The run switches each intent
+# off for a few calls and back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets
+# so that neither shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is
+# skipped for them.
+#
+# Two more bots stand in for other people. The member bot is in the test server, with no role, no permission of its own and no
+# privileged intent; its token is the secret DISCORD_TEST_MEMBER_TOKEN. The ban target is in no server at all, and the run bans it
+# and lifts the ban; its user ID is the secret DISCORD_TEST_BAN_USER_ID, and its token is not needed.
 name: Live test
 
 on:
@@ -61,7 +67,7 @@ jobs:
     needs: restore
     if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -78,8 +84,21 @@ jobs:
             echo "::error::Set the DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID repository secrets."
             exit 1
           fi
+      - name: The secrets of the other two bots are set
+        shell: bash
+        env:
+          MEMBER: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+          BAN_TARGET: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+        run: |
+          if [ -z "$MEMBER" ] || [ -z "$BAN_TARGET" ]; then
+            echo "::error::Set the DISCORD_TEST_MEMBER_TOKEN and DISCORD_TEST_BAN_USER_ID repository secrets."
+            exit 1
+          fi
       - name: Build
         run: dotnet build tests/Chordly.Tests --configuration Release
+      # For the part of the test that runs the container. It goes to the Docker of this machine only; nothing is pushed.
+      - name: Build the container image
+        run: dotnet publish src/Chordly --configuration Release -t:PublishContainer
       # A skipped test counts as not run, so asking for at least one makes a skip fail.
       # The calls that did not pass are printed last, so whoever reads the log of a failed run (a person, or an agent asked to
       # fix it) finds them there. The runner reads "##[" anywhere in a line as a command, and a failed test prints what Discord
@@ -91,6 +110,9 @@ jobs:
           CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
+          CHORDLY_LIVE_IMAGE: chordly:latest
+          CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+          CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
         run: |
           status=0
           dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
@@ -99,10 +121,10 @@ jobs:
             awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
           fi
           exit "$status"
-      # The test switches the bot's Server Members intent off for a few calls and puts it back itself. This is for a run that
-      # could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the limited intents, the only
-      # flags Discord lets a bot edit, and 15 is Server Members.
-      - name: The Server Members intent is back on
+      # The test switches the bot's Server Members and Message Content intents off for a few calls each and puts them back itself.
+      # This is for a run that could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the
+      # limited intents, the only flags Discord lets a bot edit; 15 is Server Members and 19 is Message Content.
+      - name: The bot's intents are back on
         if: ${{ always() && steps.test.outcome != 'skipped' }}
         shell: bash
         env:
@@ -113,10 +135,11 @@ jobs:
               --header "Authorization: Bot $TOKEN" "$@" https://discord.com/api/v10/applications/@me
           }
           flags="$(discord | jq .flags)"
-          if (( (flags & 1 << 15) == 0 )); then
+          intents=$(( 1 << 15 | 1 << 19 ))
+          if (( (flags & (1 << 13 | intents)) != intents )); then
             discord --request PATCH --header 'Content-Type: application/json' \
-              --data "{\"flags\":$(( (flags & (1 << 13 | 1 << 19)) | 1 << 15 ))}" > /dev/null
-            echo "::warning::The test left the bot's Server Members intent off. It is on again."
+              --data "{\"flags\":$intents}" > /dev/null
+            echo "::warning::The test left the bot's Server Members or Message Content intent off. Both are on again."
           fi
       - name: Show the report on the run page
         if: ${{ !cancelled() }}
@@ -177,13 +200,13 @@ jobs:
                 echo
                 echo '🎯 Expected: meant to happen, nothing to fix.'
               fi
-              previewed="$(awk -F'|' 'NR > 2 && $4 == " Previewed " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "|" }' "$RUNNER_TEMP/live.md")"
-              if [ -n "$previewed" ]; then
-                printf '\n### 👀 Previewed\n\nThese act on people or on the server itself, so they run in preview mode: Chordly checked the arguments and made any reads it needed, then stopped before the change, so Discord did not check the change itself.\n\n| Tool | Step |\n|---|---|\n%s\n' "$previewed"
-              fi
               skipped="$(awk -F'|' 'NR > 2 && $4 == " Skipped " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $5 "|" }' "$RUNNER_TEMP/live.md")"
               if [ -n "$skipped" ]; then
                 printf '\n### ⏭️ Skipped\n\n| Tool | Why it was not called |\n|---|---|\n%s\n' "$skipped"
+              fi
+              previewed="$(awk -F'|' 'NR > 2 && $4 == " Previewed " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "|" }' "$RUNNER_TEMP/live.md")"
+              if [ -n "$previewed" ]; then
+                printf '\n### 👀 Previewed\n\nThese act on people or on the server itself, so they run in preview mode: Chordly checked the arguments and made any reads it needed, then stopped before the change, so Discord did not check the change itself.\n\n| Tool | Step |\n|---|---|\n%s\n' "$previewed"
               fi
               # A run can fail with no call marked Failed, and the rows above are then not the reason.
               if [ "$RESULT" != success ] && [ -z "$(awk -F'|' '$4 == " Failed "' "$RUNNER_TEMP/live.md")" ]; then

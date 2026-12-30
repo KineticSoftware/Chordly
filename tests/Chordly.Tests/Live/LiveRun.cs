@@ -47,6 +47,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     public List<LiveStep> Steps { get; } = [];
 
+    /// <summary>Which parameters the calls that worked have used.</summary>
+    public LiveCoverage Coverage { get; private init; } = new();
+
     /// <summary>The servers' own log lines for calls that ended in an unexpected error.</summary>
     private static readonly ConcurrentQueue<string> s_failures = new();
 
@@ -63,6 +66,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
 
     private string _guildId = string.Empty;
+    private HashSet<string>? _takeServer;
 
     /// <summary>
     /// The bot's answer about the servers it is in, from a process of its own with no server allow-list, which would leave the other
@@ -76,7 +80,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     }
 
     public async Task<IReadOnlyList<string>> ToolNamesAsync()
-        => [.. (await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken)).Select(tool => tool.Name)];
+        => [.. (await _live.ListToolsAsync(cancellationToken: LiveStop.Token)).Select(tool => tool.Name)];
 
     /// <summary>Calls a tool that is expected to work, and returns its answer, or null when it did not.</summary>
     public async Task<string?> CallAsync(string tool, string step, params (string Name, object? Value)[] arguments)
@@ -116,6 +120,74 @@ internal sealed partial class LiveRun : IAsyncDisposable
             RecordAnswer(tool, step, text);
         }
     }
+
+    /// <summary>Keeps a line for something that was checked another way, such as by asking Discord directly what a tool left.</summary>
+    /// <param name="tool">The tool that is checked.</param>
+    /// <param name="step">What was checked.</param>
+    /// <param name="holds">Whether it is as it should be.</param>
+    /// <param name="otherwise">What the report says when it is not. It is public, so no member's name belongs in it.</param>
+    public void Check(string tool, string step, bool holds, string otherwise)
+        => Record(tool, step, holds ? Outcome.Passed : Outcome.Failed, holds ? string.Empty : otherwise);
+
+    /// <summary>As <see cref="ExpectAsync"/>, for an answer that must no longer hold some texts, such as what was just removed.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="unwanted">The texts the answer must not hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task LacksAsync(string tool, string step, string[] unwanted, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        if (isError)
+        {
+            Record(tool, step, Judge(text), text);
+        }
+        else if (Array.Find(unwanted, part => text.Contains(part, StringComparison.Ordinal)) is { } found)
+        {
+            Record(tool, step, Outcome.Failed, $"The answer still holds \"{found}\".");
+        }
+        else
+        {
+            RecordAnswer(tool, step, text);
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="ExpectAsync"/>, for what Discord shows only after a while, such as a new message in its search index: it asks
+    /// again for up to a minute.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="expected">The texts the answer must hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
+    {
+        for (var tries = 0; tries < 20; tries++)
+        {
+            var (isError, text) = await RawAsync(_live, tool, arguments);
+            if (!isError && Missing(text, expected) is null)
+            {
+                RecordAnswer(tool, step, text);
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
+        }
+
+        await ExpectAsync(tool, step, expected, arguments); // the line that says what is missing
+    }
+
+    /// <summary>
+    /// Whether a line of the report fails the run. A refusal does, so that a lost permission or a changed rule is noticed; the
+    /// few that are how the test server is are named here.
+    /// </summary>
+    /// <param name="step">The line.</param>
+    /// <returns>True when the run must fail.</returns>
+    internal static bool Fails(LiveStep step)
+        => step.Outcome == Outcome.Failed
+            || (step.Outcome is Outcome.Refused or Outcome.NoPermission && !s_allowed.Contains((step.Tool, step.Step)));
+
+    /// <summary>What Discord refuses because of what the test server is: a vanity URL needs a server boosted to level 3.</summary>
+    private static readonly HashSet<(string Tool, string Step)> s_allowed = [("get_server", "vanity_url")];
 
     /// <summary>
     /// Calls a tool that Discord is meant to refuse because of something the run has done. The answer must be an error that holds
@@ -268,10 +340,48 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     public void Skip(string tool, string why) => Record(tool, "not run", Outcome.Skipped, why);
 
+    /// <summary>Keeps a line for something the run does without a tool, which did not work.</summary>
+    /// <param name="tool">The tool that is left unchecked.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="why">What went wrong.</param>
+    public void Fail(string tool, string step, string why) => Record(tool, step, Outcome.Failed, why);
+
+    /// <summary>
+    /// Keeps a failed line for every tool parameter that no call has used and that is not named in <see cref="LiveCoverage.Exceptions"/>,
+    /// so that a new parameter is not left out of the live run unnoticed. For the end of a run.
+    /// </summary>
+    public async Task CheckParametersAsync()
+    {
+        var tools = await _live.ListToolsAsync(cancellationToken: LiveStop.Token);
+        foreach (var (path, problem) in Coverage.Problems(tools.Select(tool => (tool.Name, tool.JsonSchema)), LiveCoverage.Exceptions))
+        {
+            Fail(path.Split('.')[0], "parameters: " + path, problem);
+        }
+    }
+
+    /// <summary>
+    /// Where a line stands in the report: what fails the run first, then what somebody could look at, and what went as it should last.
+    /// </summary>
+    /// <param name="step">The line.</param>
+    /// <returns>Its place; lines with the same one stay in the order of the run.</returns>
+    internal static int Place(LiveStep step) => step.Outcome switch
+    {
+        Outcome.Failed => 0,
+        Outcome.Refused when Fails(step) => 1,
+        Outcome.NoPermission when Fails(step) => 2,
+        Outcome.Refused or Outcome.NoPermission => 3,
+        Outcome.Skipped => 4,
+        Outcome.Previewed => 5,
+        Outcome.Expected => 6,
+        _ => 7,
+    };
+
+    /// <summary>The report as a table, sorted by <see cref="Place"/>. The workflow keeps this order wherever it shows lines of it.</summary>
+    /// <returns>The table.</returns>
     public string Report()
     {
         var report = new StringBuilder("| Tool | Step | Outcome | Note |\n|---|---|---|---|\n");
-        foreach (var step in Steps)
+        foreach (var step in Steps.OrderBy(Place))
         {
             report.Append("| ").Append(step.Tool).Append(" | ").Append(step.Step).Append(" | ").Append(step.Outcome).Append(" | ").Append(step.Note).Append(" |\n");
         }
@@ -289,23 +399,25 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
-    private static async Task<McpClient> ConnectAsync(string name, Dictionary<string, string?> environment)
+    internal static async Task<McpClient> ConnectAsync(
+        string name, Dictionary<string, string?> environment, Action<string>? written = null, McpClientOptions? options = null, params string[] arguments)
     {
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = name,
             Command = "dotnet",
-            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
+            Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location, .. arguments],
             EnvironmentVariables = environment,
             StandardErrorLines = line =>
             {
+                written?.Invoke(line);
                 if (line.Contains(" FAILED ", StringComparison.Ordinal))
                 {
                     s_failures.Enqueue(line);
                 }
             },
         });
-        return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+        return await McpClient.CreateAsync(transport, options, cancellationToken: LiveStop.Token);
     }
     /// <summary>What a server process is started with, over what it takes from the developer's environment.</summary>
     /// <param name="guildId">The only server it may act in.</param>
@@ -356,12 +468,37 @@ internal sealed partial class LiveRun : IAsyncDisposable
         return environment;
     }
 
-    private static async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
+    private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
-        await Task.Delay(400, TestContext.Current.CancellationToken);
-        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        await Task.Delay(_betweenCalls, LiveStop.Token);
+        arguments = await WithServerAsync(tool, arguments);
+        var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
+        // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.
+        if (result.IsError != true && (client != _preview || _preview == _live))
+        {
+            Coverage.Used(tool, arguments);
+        }
+
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
+    }
+
+    /// <summary>
+    /// Adds the server's ID to a call until one that named it has worked for the tool. Every tool that takes one is so tried both
+    /// with it and, from then on, with the default server.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="arguments">The arguments it is to be called with.</param>
+    /// <returns>The arguments to call it with.</returns>
+    internal async Task<(string Name, object? Value)[]> WithServerAsync(string tool, (string Name, object? Value)[] arguments)
+    {
+        const string Server = "guildId";
+        _takeServer ??= [.. (await _live.ListToolsAsync(cancellationToken: LiveStop.Token))
+            .Where(each => LiveCoverage.Parameters(each.Name, each.JsonSchema).Contains($"{each.Name}.{Server}"))
+            .Select(each => each.Name)];
+        return !_takeServer.Contains(tool) || Coverage.IsUsed($"{tool}.{Server}") || arguments.Any(argument => argument.Name == Server)
+            ? arguments
+            : [.. arguments, (Server, _guildId)];
     }
 
     private void Record(string tool, string step, Outcome outcome, string note)
@@ -373,7 +510,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
             note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
         }
 
-        Steps.Add(new LiveStep(tool, step, outcome, Shown(note, _guildId)));
+        Steps.Add(new LiveStep(tool, step, outcome, Shown(LiveAccounts.Current.Hide(note), _guildId)));
     }
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]

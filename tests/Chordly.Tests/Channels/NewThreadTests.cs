@@ -30,6 +30,7 @@ public class NewThreadTests
         Assert.StartsWith("slowmode", Assert.Throws<McpException>(() => Read(slowmode: -1, archive: 5)).Message, StringComparison.Ordinal);
         Assert.StartsWith("autoArchiveMinutes", Assert.Throws<McpException>(() => Read(archive: 5, visibility: "x")).Message, StringComparison.Ordinal);
         Assert.StartsWith("visibility", Assert.Throws<McpException>(() => Read(visibility: "x")).Message, StringComparison.Ordinal);
+        Assert.Contains("always public", Assert.Throws<McpException>(() => Read(messageId: "777", visibility: "private")).Message, StringComparison.Ordinal);
     }
 
     [Fact]

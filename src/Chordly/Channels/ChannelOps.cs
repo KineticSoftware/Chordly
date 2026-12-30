@@ -18,16 +18,17 @@ internal static class ChannelOps
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="guild">ID of the server.</param>
     /// <param name="properties">What to create: name, type, parent category and the rest.</param>
+    /// <param name="reason">Reason for the audit log.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The channel Discord created.</returns>
-    public static async Task<IGuildChannel> CreateAsync(RestClient rest, GuildId guild, GuildChannelProperties properties, CancellationToken cancellationToken)
+    public static async Task<IGuildChannel> CreateAsync(RestClient rest, GuildId guild, GuildChannelProperties properties, string? reason, CancellationToken cancellationToken)
     {
         if (properties.ParentId is { } category)
         {
             await ChannelDescriptions.GetCategoryAsync(rest, guild, new ChannelId(category), cancellationToken);
         }
 
-        return await rest.CreateGuildChannelAsync(guild.Value, properties, cancellationToken: cancellationToken);
+        return await rest.CreateGuildChannelAsync(guild.Value, properties, ToolArguments.Reason(reason), cancellationToken);
     }
 
     /// <summary>The line every create tool returns, for example <c>Created text channel: general (ID: 1)</c>.</summary>

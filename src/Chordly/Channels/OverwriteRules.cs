@@ -15,6 +15,11 @@ internal static class OverwriteRules
     private const string AllowPermissionsName = "allowPermissions";
     private const string DenyPermissionsName = "denyPermissions";
 
+    /// <summary>The permissions the bot needs on a channel to undo a change there. Without Connect, Discord denies the others on a voice or stage channel too.</summary>
+    /// <param name="channel">The channel.</param>
+    /// <returns>Those permissions.</returns>
+    private static Permissions Lockout(IGuildChannel channel) => channel is IVoiceGuildChannel ? SelfLockout | Permissions.Connect : SelfLockout;
+
     /// <summary>Turns a target word (role, member or user) into the overwrite type.</summary>
     /// <param name="targetType">The word given.</param>
     /// <returns>The overwrite type.</returns>
@@ -76,16 +81,16 @@ internal static class OverwriteRules
                 throw new McpException($"Role {target} was not found in server {guildId}.");
             }
 
-            if ((deny & SelfLockout) != 0)
+            if ((deny & Lockout(channel)) != 0)
             {
                 await RefuseRoleLockoutAsync(rest, bot, guildId, channel, new RoleId(target), deny, cancellationToken);
             }
         }
         else
         {
-            if ((deny & SelfLockout) != 0 && (await bot.IdAsync(cancellationToken)).Value == target)
+            if ((deny & Lockout(channel)) != 0 && (await bot.IdAsync(cancellationToken)).Value == target)
             {
-                throw new McpException("Refusing to deny the bot itself View Channels, Manage Channels or Manage Roles: it would lose access to the channel and could not undo the change.");
+                throw new McpException("Refusing to deny the bot itself View Channels, Manage Channels or Manage Roles (or Connect on a voice or stage channel): it would lose access to the channel and could not undo the change.");
             }
 
             await rest.GetGuildUserAsync(guildId.Value, target, cancellationToken: cancellationToken);
@@ -118,10 +123,10 @@ internal static class OverwriteRules
         }
 
         var kept = channel.PermissionOverwrites.TryGetValue(me.Value, out var own) && own.Type == PermissionOverwriteType.User ? own.Allowed : 0;
-        if ((deny & SelfLockout & ~kept) != 0)
+        if ((deny & Lockout(channel) & ~kept) != 0)
         {
             throw new McpException(
-                $"Refusing to deny {OverwriteText.Describe(deny & SelfLockout & ~kept)} to {(role.Value == guildId.Value ? "@everyone" : "a role the bot holds")}: the bot would lose access to the channel and could not undo it. " +
+                $"Refusing to deny {OverwriteText.Describe(deny & Lockout(channel) & ~kept)} to {(role.Value == guildId.Value ? "@everyone" : "a role the bot holds")}: the bot would lose access to the channel and could not undo it. " +
                 "First allow those permissions for the bot itself with set_channel_permissions (targetType member), then repeat this call.");
         }
     }

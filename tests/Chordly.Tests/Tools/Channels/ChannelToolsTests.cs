@@ -94,6 +94,16 @@ public class ChannelToolsTests
     }
 
     [Fact]
+    public async Task Creating_a_channel_passes_the_reason_on_for_the_audit_log()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), DefaultGuild, configure: options => options.Preview = true);
+
+        var (_, text) = await CallAsync(server, "save_channel", ("name", "x"), ("type", "text"), ("reason", "für später"));
+
+        Assert.Contains("Audit log reason: für später", text, StringComparison.Ordinal); // preview mode shows what would be sent
+    }
+
+    [Fact]
     public async Task Creating_a_voice_channel_sends_bitrate_and_user_limit()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Post, $"/guilds/{GuildId}/channels", Voice());
@@ -1160,8 +1170,9 @@ public class ChannelToolsTests
     }
 
     [Theory]
-    [InlineData("stage", 10000, null)]
-    [InlineData("stage", 10001, "between 0 and 10000")]
+    [InlineData("stage", 99, null)]
+    [InlineData("stage", 100, "between 0 and 99")]
+    [InlineData("stage", 10000, "only a stage channel that is there already takes up to 10000")]
     [InlineData("voice", 100, "between 0 and 99")]
     public async Task The_highest_user_limit_depends_on_the_kind_of_new_channel(string type, int limit, string? refusal)
     {

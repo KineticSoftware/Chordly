@@ -58,6 +58,11 @@ internal static partial class ExpressionRules
             throw new McpException($"description is {description.Length} characters; Discord allows at most {MaxStickerDescription}.");
         }
 
+        if (description?.Trim().Length == 1)
+        {
+            throw new McpException("description must be empty or at least 2 characters.");
+        }
+
         var tagList = tags is null ? null : ToolArguments.Words(tags);
         return tagList is not null && (tagList.Length == 0 || ToolArguments.JoinedLength(tagList) > 200)
             ? throw new McpException("tags must hold at least one word and be at most 200 characters in all.")

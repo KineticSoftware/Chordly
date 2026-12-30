@@ -76,7 +76,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "edit_message", Title = "Edit message", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel, When = "Discord only lets the bot edit messages it sent itself. A webhook message is edited with the webhook's own token and needs no permission")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageMessages, When = "Discord only lets the bot edit messages it sent itself; on others it can only hide or show link previews, with Manage Messages. A webhook message is edited with the webhook's own token and needs no permission")]
     [Description("Edit a message the bot (or a webhook) sent. Give the parts to change: new text (content), a new embed (it replaces the embeds now on the message) or suppressEmbeds to hide or show link previews. Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
     public async Task<string> EditMessage(
         [Description("Discord message ID")] string messageId,
@@ -97,8 +97,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     }
 
     /// <summary>
-    /// Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord ignores messages older than 14 days in
-    /// bulk). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook)
+    /// Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord refuses the whole call if any of them is
+    /// older than 14 days). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook)
     /// </summary>
     /// <param name="messageId">ID of the one message to delete</param>
     /// <param name="messageIds">IDs of 2 to 100 messages to delete in one call</param>
@@ -111,7 +111,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "delete_message", Title = "Delete messages", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to delete messages written by other people and for bulk delete. A webhook message is deleted with the webhook's own token and needs no permission")]
-    [Description("Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord ignores messages older than 14 days in bulk). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
+    [Description("Delete one message (messageId) or 2 to 100 recent messages at once (messageIds; Discord refuses the whole call if any of them is older than 14 days). Where: give exactly one of channelId, userId (DM) or webhookUrl (a message sent by that webhook; add threadId when it is in a thread)")]
     public async Task<string> DeleteMessage(
         [Description("ID of the one message to delete")] string? messageId = null,
         [Description("IDs of 2 to 100 messages to delete in one call")] IReadOnlyList<string>? messageIds = null,
@@ -210,7 +210,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
 
         if (pinned)
         {
-            var pins = await DiscordErrors.RunAsync(async () => await rest.GetChannelPinsAsync((await route.ChannelAsync(rest, cancellationToken)).Value).Take(count).ToListAsync(cancellationToken));
+            var pins = await DiscordErrors.RunAsync(async () => await PinReader.ReadAsync(rest, await route.ChannelAsync(rest, cancellationToken), count, cancellationToken));
             return pins.Count == 0 ? "No pinned messages." : await contentGate.WithNoticeAsync(MessageListText.Pins(pins), cancellationToken);
         }
 
@@ -238,7 +238,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="mentionsRoleId">Server-wide: messages that mention these role IDs, comma-separated</param>
     /// <param name="repliedToUserId">Server-wide: replies to these user IDs, comma-separated</param>
     /// <param name="repliedToMessageId">Server-wide: replies to these message IDs, comma-separated</param>
-    /// <param name="mentionEveryone">Server-wide: true for messages that mention @everyone or @here, false for those that do not</param>
+    /// <param name="mentionEveryone">Server-wide: true for only messages that mention @everyone or @here; Discord ignores false</param>
     /// <param name="minId">Server-wide: only messages after this message ID</param>
     /// <param name="maxId">Server-wide: only messages before this message ID</param>
     /// <param name="offset">Server-wide: skip this many results (0-9975)</param>
@@ -248,7 +248,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="embedType">Server-wide: comma-separated image, video, gif, sound, article</param>
     /// <param name="attachmentExtension">Server-wide: messages with a file of these types, comma-separated, e.g. png,pdf</param>
     /// <param name="attachmentFilename">Server-wide: messages with a file of these names, comma-separated</param>
-    /// <param name="pinned">Server-wide: true for pinned messages only, false for unpinned only</param>
+    /// <param name="pinned">Server-wide: true for pinned messages only; Discord ignores false</param>
     /// <param name="includeNsfw">Server-wide: true to include results from age-restricted channels</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
@@ -256,7 +256,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory)]
     [Description("Search messages for text (case-insensitive). With channelId it scans that channel's or thread's most recent messages (up to limit, newest first); " +
         "the scan does not match embed text. " +
-        "Without channelId it uses Discord's server-wide search (needs the Message Content intent to match other people's text), which also takes filters: author, mentions, replies, " +
+        "Without channelId it uses Discord's server-wide search (refused without the Message Content intent), which also takes filters: author, mentions, replies, " +
         "links, files, embeds, dates (minId and maxId), pinned and sorting. A fresh search index may answer 'still indexing', retry shortly")]
     public async Task<string> SearchMessages(
         [Description("Text to search for. Needed with channelId; optional in the server-wide search when a filter is given")] string? searchText = null,
@@ -272,7 +272,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Server-wide: messages that mention these role IDs, comma-separated")] string? mentionsRoleId = null,
         [Description("Server-wide: replies to these user IDs, comma-separated")] string? repliedToUserId = null,
         [Description("Server-wide: replies to these message IDs, comma-separated")] string? repliedToMessageId = null,
-        [Description("Server-wide: true for messages that mention @everyone or @here, false for those that do not")] bool? mentionEveryone = null,
+        [Description("Server-wide: true for only messages that mention @everyone or @here; Discord ignores false")] bool? mentionEveryone = null,
         [Description("Server-wide: only messages after this message ID")] string? minId = null,
         [Description("Server-wide: only messages before this message ID")] string? maxId = null,
         [Description("Server-wide: skip this many results (0-9975)")] int? offset = null,
@@ -282,7 +282,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         [Description("Server-wide: comma-separated image, video, gif, sound, article")] string? embedType = null,
         [Description("Server-wide: messages with a file of these types, comma-separated, e.g. png,pdf")] string? attachmentExtension = null,
         [Description("Server-wide: messages with a file of these names, comma-separated")] string? attachmentFilename = null,
-        [Description("Server-wide: true for pinned messages only, false for unpinned only")] bool? pinned = null,
+        [Description("Server-wide: true for pinned messages only; Discord ignores false")] bool? pinned = null,
         [Description("Server-wide: true to include results from age-restricted channels")] bool? includeNsfw = null,
         CancellationToken cancellationToken = default)
     {
@@ -324,7 +324,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
         filters.RequireSearchable();
         var guild = guilds.Resolve(guildId);
         var wanted = ToolArguments.Range(limit ?? 25, 1, 100, nameof(limit));
-        using var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken));
+        using var page = await DiscordErrors.RunAsync(() => filters.RunAsync(rest, guild, wanted, cancellationToken), refusedNote: DiscordErrors.SearchIntentNote);
 
         return page is { Messages.Count: 0, Indexing: true }
             ? MessageListText.StillIndexing
@@ -332,7 +332,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     }
 
     /// <summary>
-    /// Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 50 pins
+    /// Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 250 pins
     /// </summary>
     /// <param name="channelId">Discord channel ID</param>
     /// <param name="messageId">Discord message ID</param>
@@ -341,8 +341,8 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "pin_message", Title = "Pin or unpin message", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.PinMessages)]
-    [Description("Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 50 pins")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.PinMessages)]
+    [Description("Pin a message to its channel (pinned = true, default) or unpin it (pinned = false). A channel holds at most 250 pins")]
     public async Task<string> PinMessage(
         [Description("Discord channel ID")] string channelId,
         [Description("Discord message ID")] string messageId,
@@ -367,7 +367,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "publish_message", Title = "Publish announcement", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = true)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.SendMessages, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to publish other people's messages")]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory | Permissions.SendMessages, Optional = Permissions.ManageMessages, When = "Manage Messages is needed to publish other people's messages")]
     [Description("Publish (crosspost) a message from an announcement channel to every server that follows it")]
     public async Task<string> PublishMessage(
         [Description("Discord announcement channel ID")] string channelId,

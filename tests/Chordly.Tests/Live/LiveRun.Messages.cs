@@ -1,0 +1,68 @@
+using ModelContextProtocol.Client;
+
+namespace Chordly.Tests.Live;
+
+/// <summary>What the checks of the message tools need of a run.</summary>
+internal sealed partial class LiveRun
+{
+    /// <summary>A run against a server of the unit tests, for the tests of the run's own checks.</summary>
+    /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
+    /// <returns>The run, which is not to be disposed of.</returns>
+    internal static LiveRun ForUnitTest(McpClient client) => new(client, client, string.Empty);
+
+    /// <summary>
+    /// Calls a tool until its answer is right, for what a list of texts cannot say, such as which messages are in it and which are not.
+    /// An error ends it at once.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="problem">What is wrong with an answer, or null when it is right.</param>
+    /// <param name="tries">How often to ask, with three seconds in between.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    /// <returns>Whether the answer was right.</returns>
+    public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
+    {
+        while (true)
+        {
+            var (isError, text) = await RawAsync(_live, tool, arguments);
+            if (isError)
+            {
+                Record(tool, step, Judge(text), text);
+                return false;
+            }
+
+            if (problem(text) is not { } wrong)
+            {
+                RecordAnswer(tool, step, text);
+                return true;
+            }
+
+            if (--tries <= 0)
+            {
+                Record(tool, step, Outcome.Failed, wrong);
+                return false;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
+        }
+    }
+
+    /// <summary>
+    /// Makes some calls to a server process that has just started, which remembers nothing of what Discord said before. Their lines go
+    /// in this run's report.
+    /// </summary>
+    /// <param name="steps">Makes the calls on the run it is given.</param>
+    public async Task WithNewServerAsync(Func<LiveRun, Task> steps)
+    {
+        await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, TokenFile));
+        var run = new LiveRun(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage }; // not disposed of: only the client is its own
+        try
+        {
+            await steps(run);
+        }
+        finally
+        {
+            Steps.AddRange(run.Steps);
+        }
+    }
+}

@@ -91,7 +91,7 @@ public class MessageReaderTests
     public async Task An_answer_with_no_body_is_an_error_and_not_an_empty_channel()
     {
         await Assert.ThrowsAsync<JsonException>(() => ReadAsync(Channel(string.Empty).CreateClient()));
-        Assert.Equal("**Retrieved 0 messages:** \n", await ReadAsync(Channel().CreateClient()));
+        Assert.Equal(MessageListText.EmptyHistory, await ReadAsync(Channel().CreateClient()));
     }
 
     [Fact]

@@ -98,12 +98,12 @@ Total: 1+7+10+7+5+4+6+7+6+5+4+4+3+8+5 = **82**. The server additionally ships 3 
 | R-051 | A missing permission (403/50013) names the permissions the failing tool needs | User | M2 | Unit tests, live (F-006) | Done | |
 | R-052 | The documented permission matrix is checked against a bot that really has only those permissions | User | M2 | Live run on a bot without Administrator | Done | M2 groups: F-004, F-006, F-007, F-013, then every tool in the M3 runs. Decision 2026-12-17: no further per-milestone live re-check is required |
 | R-053 | The bot can present a custom per-server name and profile (nickname, bio, avatar, banner) like larger bots, via tools and optional startup config | User | M2 | Unit tests, live nickname and startup apply (F-010) | Done | Nickname, bio, avatar and banner verified live (F-010) |
-| R-054 | Avatar and banner come only from operator-configured local files, never from tool arguments | Design | M2 | `ImageLoader` tests | Done | F-011 |
+| R-054 | Local files for the avatar and banner come only from operator settings; tools take image data or an https address, never a path | Design | M2 | `ImageLoader` tests | Done | F-011 |
 | R-055 | Applying the identity at startup is opt-in and a failure only logs a warning | Design | M2 | `IdentityApplier` tests | Done | |
 | R-056 | Tools say so when Discord is hiding message content (Message Content intent off) instead of returning silently empty results | Design | M2 | `MessageToolsTests`, live with the intent off | Done | F-016 |
 | R-057 | Webhook tokens are secrets: the full URL is returned once by `save_webhook` when it creates one, `get_webhooks` masks it, and `send_webhook_message` accepts only Discord webhook URLs | Design | M3 | `WebhookToolsTests`, live | Done | F-021 |
 | R-058 | A tool that downloads a URL (emoji image) must refuse non-public addresses, redirects and oversized or non-image data | Design, security | M3 | `RemoteImage` tests, live with localhost and 169.254.169.254 | Done | F-022 |
-| R-059 | The bot must not be able to lock itself out through a tool (denying itself View Channels, Manage Channels or Manage Roles on a channel) | Design | M3 | Unit test, live | Done | F-024 |
+| R-059 | The bot must not be able to lock itself out through a tool (denying itself View Channels, Manage Channels or Manage Roles on a channel, or Connect on a voice or stage channel) | Design | M3 | Unit test, live | Done | F-024 |
 | R-060 | A missing-permission error names the permissions the tool needs, whether Discord answers 50013 or 50001 | Design | M3 | `DiscordErrors` tests, live denial run | Done | F-019 |
 
 ## 8. M4 additions (user requests, 2026-12-16)

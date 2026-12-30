@@ -22,21 +22,21 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     /// <param name="channelId">Stage channel ID</param>
     /// <param name="guildId">Discord server ID (optional if a default server is configured)</param>
     /// <param name="topic">Stage topic (1-120 characters; required to start one)</param>
-    /// <param name="privacy">'guild_only' (default) or 'public'</param>
-    /// <param name="sendStartNotification">When starting, notify @everyone</param>
+    /// <param name="privacy">'guild_only' (default) or 'public' (deprecated by Discord)</param>
+    /// <param name="sendStartNotification">When starting, notify @everyone (the bot needs Mention Everyone)</param>
     /// <param name="eventId">When starting, link a scheduled event</param>
     /// <param name="reason">Reason for the audit log</param>
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "set_stage_instance", Title = "Start or edit a live stage", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.Connect | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
     [Description("Start a live stage in a stage channel, or change the topic or privacy of the one that is running. The stage ends with end_stage_instance")]
     public async Task<string> SetStageInstance(
         [Description("Stage channel ID")] string channelId,
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,
         [Description("Stage topic (1-120 characters; required to start one)")] string? topic = null,
-        [Description("'guild_only' (default) or 'public'")] string? privacy = null,
-        [Description("When starting, notify @everyone")] bool? sendStartNotification = null,
+        [Description("'guild_only' (default) or 'public' (deprecated by Discord)")] string? privacy = null,
+        [Description("When starting, notify @everyone (the bot needs Mention Everyone)")] bool? sendStartNotification = null,
         [Description("When starting, link a scheduled event")] string? eventId = null,
         [Description("Reason for the audit log")] string? reason = null,
         CancellationToken cancellationToken = default)
@@ -85,7 +85,7 @@ public sealed class StageTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "end_stage_instance", Title = "End a live stage", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
-    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
+    [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.Connect | Permissions.ManageChannels | Permissions.MuteUsers | Permissions.MoveUsers)]
     [Description("End the live stage of a stage channel")]
     public async Task<string> EndStageInstance(
         [Description("Stage channel ID")] string channelId,
