@@ -1,4 +1,5 @@
 using System.Text;
+using Chordly.Common;
 using Chordly.Benchmarks.Harness;
 using Chordly.Server;
 using Chordly.Tests.Support;
@@ -12,13 +13,14 @@ public class ServerDescriptionsAllocationTests
     public void The_server_overview_costs_its_requests_and_not_the_servers_roles_and_emojis()
     {
         using var rest = CannedDiscord.CreateClient();
+        var reads = new NetCordReads(rest);
         var sb = new StringBuilder(4_000);
 
         var bytes = AllocationMeter.PerCall(
             () =>
             {
                 sb.Clear();
-                var overview = ServerDescriptions.ReadOverviewAsync(sb, rest, new(Fixtures.GuildId), CancellationToken.None);
+                var overview = ServerDescriptions.ReadOverviewAsync(sb, reads, new(Fixtures.GuildId), CancellationToken.None);
                 Assert.True(overview.IsCompletedSuccessfully);
             },
             calls: 20);

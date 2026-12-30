@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Chordly.Common;
 using NetCord;
-using NetCord.Rest;
 
 namespace Chordly.Server;
 
@@ -19,13 +18,13 @@ namespace Chordly.Server;
 internal readonly record struct ChannelCounts(int Text, int Announcement, int Forum, int Media, int Voice, int Stage, int Categories)
 {
     /// <summary>Counts a server's channels. The list can be over a megabyte as objects, so it is read in place.</summary>
-    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="reads">Reads Discord.</param>
     /// <param name="guild">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The counts.</returns>
-    public static async Task<ChannelCounts> GetAsync(RestClient rest, GuildId guild, CancellationToken cancellationToken)
+    public static async Task<ChannelCounts> GetAsync(IDiscordReads reads, GuildId guild, CancellationToken cancellationToken)
     {
-        using var channels = await RawRest.GetGuildListAsync(rest, $"/guilds/{guild}/channels", guild, cancellationToken);
+        using var channels = await reads.ChannelsAsync(guild, cancellationToken);
         return Read(channels.Root);
     }
 

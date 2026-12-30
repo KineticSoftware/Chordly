@@ -16,7 +16,7 @@ namespace Chordly.Tools.Server;
 /// </summary>
 [McpServerToolType]
 [ToolGroup("Server")]
-public sealed class ServerTools(RestClient rest, GuildResolver guilds)
+public sealed class ServerTools(RestClient rest, GuildResolver guilds, IDiscordReads reads)
 {
     /// <summary>
     /// Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. Add extras with
@@ -52,7 +52,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
         var requestStatus = JoinRequests.ParseStatus(joinRequestStatus);
 
         var sb = new StringBuilder();
-        await DiscordErrors.RunAsync(() => ServerDescriptions.ReadOverviewAsync(sb, rest, id, cancellationToken));
+        await DiscordErrors.RunAsync(() => ServerDescriptions.ReadOverviewAsync(sb, reads, id, cancellationToken));
         foreach (var extra in extras)
         {
             sb.Append("\n\n").Append(extra switch

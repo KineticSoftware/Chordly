@@ -1,5 +1,6 @@
 using System.Net;
 using Chordly.Channels;
+using Chordly.Common;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;
 
@@ -8,12 +9,18 @@ namespace Chordly.Tests.Channels;
 /// <summary>What get_channel adds to a channel's own description.</summary>
 public class ChannelDetailsTests
 {
+    private static Task<string> ReadAsync(FakeDiscordHandler discord, ulong guild, ulong channel, CancellationToken cancellationToken)
+    {
+        var rest = discord.CreateClient();
+        return ChannelDetails.ReadAsync(rest, new NetCordReads(rest), new(guild), new(channel), cancellationToken);
+    }
+
     [Fact]
     public async Task A_stage_channel_says_whether_a_stage_is_live()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 13, GuildId, "talks"));
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.EndsWith("\nNo live stage.", text, StringComparison.Ordinal);
     }
@@ -28,7 +35,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", $"[{list}]");
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.Contains(expected + "1, 2, 3", text, StringComparison.Ordinal);
     }
@@ -40,7 +47,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", FakeDiscordHandler.Error(0, "Internal Server Error"), HttpStatusCode.InternalServerError);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.EndsWith("(Thread members could not be listed.)", text, StringComparison.Ordinal);
     }
@@ -52,7 +59,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ThreadJson(ChannelId, 1, "t"))
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.EndsWith("(Thread members could not be listed. Listing them needs the Server Members intent.)", text, StringComparison.Ordinal);
     }
@@ -68,7 +75,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", channel)
             .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(6, "Other")},{FakeDiscordHandler.RoleJson(7, "Mods")}]");
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         // Role 8 is not in the server's list, and no label is known for its bit.
         Assert.EndsWith(
@@ -87,7 +94,7 @@ public class ChannelDetailsTests
             .Replace("\"permission_overwrites\":[]", "\"permission_overwrites\":[{\"id\":\"9\",\"type\":1,\"allow\":\"1024\",\"deny\":\"0\"}]", StringComparison.Ordinal);
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", channel);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.EndsWith("\n- Member (ID: 9)\n    Allow: View Channels (1024)\n    Deny: none", text, StringComparison.Ordinal);
         Assert.Single(discord.Requests);
@@ -103,7 +110,7 @@ public class ChannelDetailsTests
             """;
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", forum);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.StartsWith($"Type: FORUM\nName: help\nID: {ChannelId}\nTopic: Be kind\nNSFW: False\nSlowmode: 5s\n", text, StringComparison.Ordinal);
         Assert.Contains("\nPost needs a tag: yes\nPosition: 3\nCategory ID: 4\nCreated: ", text, StringComparison.Ordinal);
@@ -118,7 +125,7 @@ public class ChannelDetailsTests
         forum = forum[..start] + "\"available_tags\":[]" + forum[(forum.IndexOf(']', start) + 1)..];
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/channels/{ChannelId}", forum);
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.EndsWith("\nTags (0):\n  (none)", text, StringComparison.Ordinal);
     }
@@ -131,7 +138,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", post)
             .On(HttpMethod.Get, $"/channels/{ChannelId}/thread-members", "[]");
 
-        var text = await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        var text = await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         Assert.Contains("\nMembers: 2\nTags: 5, 6\nPosition: ", text, StringComparison.Ordinal);
     }
@@ -145,7 +152,7 @@ public class ChannelDetailsTests
             .On(HttpMethod.Get, $"/channels/{ChannelId}", channel)
             .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", $"[{FakeDiscordHandler.RoleJson(7, "Mods")}]");
 
-        await ChannelDetails.ReadAsync(discord.CreateClient(), new(GuildId), new(ChannelId), CancellationToken.None);
+        await ReadAsync(discord, GuildId, ChannelId, CancellationToken.None);
 
         string[] expected = [$"/channels/{ChannelId}", $"/guilds/{GuildId}/roles", $"/stage-instances/{ChannelId}"];
         Assert.Equal(expected, discord.Requests.Select(r => r.PathAndQuery));

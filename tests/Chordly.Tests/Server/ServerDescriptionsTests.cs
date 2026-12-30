@@ -1,4 +1,5 @@
 using System.Text;
+using Chordly.Common;
 using Chordly.Server;
 using Chordly.Tests.Support;
 using static Chordly.Tests.Support.McpTestHelpers;
@@ -21,7 +22,7 @@ public class ServerDescriptionsTests
                 """)
             .On(HttpMethod.Get, $"/guilds/{GuildId}/channels", $"[{channels}]")
             .On(HttpMethod.Get, "/users/5", """{"id":"5","username":"owner","discriminator":"0","avatar":null}""");
-        var sb = await ServerDescriptions.ReadOverviewAsync(new StringBuilder(), discord.CreateClient(), new(GuildId), TestContext.Current.CancellationToken);
+        var sb = await ServerDescriptions.ReadOverviewAsync(new StringBuilder(), new NetCordReads(discord.CreateClient()), new(GuildId), TestContext.Current.CancellationToken);
 
         var text = sb.ToString().ReplaceLineEndings("\n");
         Assert.Contains("Owner: owner", text, StringComparison.Ordinal);

@@ -1,11 +1,9 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Chordly.Common;
 using NetCord;
 using NetCord.Rest;
-using NetCord.Rest.RateLimits;
 
 namespace Chordly.Server;
 
@@ -14,29 +12,27 @@ internal static class ServerDescriptions
 {
     /// <summary>Reads the server, its channel counts and its owner, and adds the first part of <c>get_server</c>.</summary>
     /// <param name="sb">The builder the text is added to.</param>
-    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="reads">Reads Discord.</param>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The builder.</returns>
-    public static async Task<StringBuilder> ReadOverviewAsync(StringBuilder sb, RestClient rest, GuildId id, CancellationToken cancellationToken)
+    public static async Task<StringBuilder> ReadOverviewAsync(StringBuilder sb, IDiscordReads reads, GuildId id, CancellationToken cancellationToken)
     {
-        var guild = await ReadGuildAsync(rest, id, cancellationToken);
-        var channels = await ChannelCounts.GetAsync(rest, id, cancellationToken);
-        var owner = await rest.GetUserAsync(guild.OwnerId, cancellationToken: cancellationToken);
+        var guild = await ReadGuildAsync(reads, id, cancellationToken);
+        var channels = await ChannelCounts.GetAsync(reads, id, cancellationToken);
+        var owner = await reads.UsernameAsync(new(guild.OwnerId), cancellationToken);
         AppendOverview(sb, guild, channels, owner);
         return sb;
     }
 
     /// <summary>Reads the server itself. Its answer is gone again when this returns.</summary>
-    /// <param name="rest">The Discord REST client.</param>
+    /// <param name="reads">Reads Discord.</param>
     /// <param name="id">ID of the server.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>What is shown of it.</returns>
-    private static async Task<GuildOverview> ReadGuildAsync(RestClient rest, GuildId id, CancellationToken cancellationToken)
+    private static async Task<GuildOverview> ReadGuildAsync(IDiscordReads reads, GuildId id, CancellationToken cancellationToken)
     {
-        // The same request NetCord makes, query and rate-limit resource included.
-        using var guild = await RawRest.GetPooledAsync(rest, $"/guilds/{id}", cancellationToken, "?with_counts=True", new TopLevelResourceInfo(id.Value))
-            ?? throw new JsonException("Discord sent an empty answer instead of the server.");
+        using var guild = await reads.ServerAsync(id, cancellationToken);
         return GuildOverview.Read(guild.Root);
     }
 
@@ -44,14 +40,14 @@ internal static class ServerDescriptions
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="guild">The server.</param>
     /// <param name="channels">How many channels the server has.</param>
-    /// <param name="owner">The server's owner.</param>
-    public static void AppendOverview(StringBuilder sb, GuildOverview guild, ChannelCounts channels, User owner)
+    /// <param name="owner">The username of the server's owner.</param>
+    public static void AppendOverview(StringBuilder sb, GuildOverview guild, ChannelCounts channels, string owner)
     {
         sb.Append(CultureInfo.InvariantCulture,
             $"""
             Server Name: {guild.Name}
             Server ID: {guild.Id}
-            Owner: {owner.Username}
+            Owner: {owner}
             Created On: {NetCord.Snowflake.Timestamp(guild.Id):yyyy-MM-dd}
             Members: {guild.Members}
             Channels:

@@ -166,6 +166,7 @@ internal static class ServiceCollectionExtensions
         services.AddSingleton(sp => AccessPolicy.TryCreate(sp.GetRequiredService<IOptions<ChordlyOptions>>().Value, out var policy, out var problem)
             ? policy
             : throw new OptionsValidationException(Options.DefaultName, typeof(ChordlyOptions), [problem]));
+        services.AddSingleton<IDiscordReads, NetCordReads>();
         services.AddSingleton<GuildResolver>();
         services.AddSingleton<BotUser>();
         services.AddSingleton<IdentityStore>();

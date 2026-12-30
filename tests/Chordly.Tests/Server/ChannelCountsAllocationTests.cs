@@ -1,3 +1,4 @@
+using Chordly.Common;
 using Chordly.Benchmarks.Harness;
 using Chordly.Server;
 using Chordly.Tests.Support;
@@ -11,12 +12,13 @@ public class ChannelCountsAllocationTests
     public void Counting_five_hundred_channels_costs_the_request_and_not_the_channels()
     {
         using var rest = CannedDiscord.CreateClient();
+        var reads = new NetCordReads(rest);
 
         var bytes = AllocationMeter.PerCall(
             () =>
             {
                 // The made-up server answers at once, so the whole call runs on this thread, where it is measured.
-                var count = ChannelCounts.GetAsync(rest, new(Fixtures.GuildId), CancellationToken.None);
+                var count = ChannelCounts.GetAsync(reads, new(Fixtures.GuildId), CancellationToken.None);
                 Assert.True(count.IsCompletedSuccessfully);
                 Assert.Equal(ChannelFixtures.Categories, count.Result.Categories);
             },
