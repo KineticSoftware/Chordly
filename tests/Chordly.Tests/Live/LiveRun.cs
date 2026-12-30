@@ -47,6 +47,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     public List<LiveStep> Steps { get; } = [];
 
+    /// <summary>Which parameters the calls that worked have used.</summary>
+    public LiveCoverage Coverage { get; private init; } = new();
+
     /// <summary>The servers' own log lines for calls that ended in an unexpected error.</summary>
     private static readonly ConcurrentQueue<string> s_failures = new();
 
@@ -342,6 +345,19 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="why">What went wrong.</param>
     public void Fail(string tool, string step, string why) => Record(tool, step, Outcome.Failed, why);
 
+    /// <summary>
+    /// Keeps a failed line for every tool parameter that no call has used and that is not named in <see cref="LiveCoverage.Exceptions"/>,
+    /// so that a new parameter is not left out of the live run unnoticed. For the end of a run.
+    /// </summary>
+    public async Task CheckParametersAsync()
+    {
+        var tools = await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        foreach (var (path, problem) in Coverage.Problems(tools.Select(tool => (tool.Name, tool.JsonSchema)), LiveCoverage.Exceptions))
+        {
+            Fail(path.Split('.')[0], "parameters: " + path, problem);
+        }
+    }
+
     public string Report()
     {
         var report = new StringBuilder("| Tool | Step | Outcome | Note |\n|---|---|---|---|\n");
@@ -437,6 +453,11 @@ internal sealed partial class LiveRun : IAsyncDisposable
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
         await Task.Delay(_betweenCalls, TestContext.Current.CancellationToken);
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        if (result.IsError != true)
+        {
+            Coverage.Used(tool, arguments);
+        }
+
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
     }
 

@@ -55,7 +55,7 @@ internal sealed partial class LiveRun
     public async Task WithNewServerAsync(Func<LiveRun, Task> steps)
     {
         await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, TokenFile));
-        var run = new LiveRun(client, _preview, _dataDirectory) { _guildId = _guildId }; // not disposed of: only the client is its own
+        var run = new LiveRun(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage }; // not disposed of: only the client is its own
         try
         {
             await steps(run);

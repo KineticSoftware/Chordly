@@ -6,9 +6,9 @@ namespace Chordly.Tests.Live;
 
 /// <summary>
 /// The opt-in live run (R-103): every tool against a real server set aside for testing. It makes its own channels, roles and the
-/// rest under one name prefix, works only on those, and removes them again. Tools that act on people or on the server's own
-/// settings run in preview mode, where nothing is sent. It switches the test bot's own Server Members intent off for a few calls,
-/// and back on. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
+/// rest under one name prefix and removes them again, and it changes the server's own settings and puts them back. What cannot be
+/// undone runs in preview mode, where nothing is sent. It switches the test bot's own Server Members and Message Content intents
+/// off for a few calls, and back on. It is skipped unless <c>CHORDLY_LIVE_GUILD_ID</c> names the server.
 /// </summary>
 public partial class LiveSmokeTests
 {
@@ -51,6 +51,7 @@ public partial class LiveSmokeTests
             await EventsAsync(run);
             await ModerationRulesAndTemplatesAsync(run);
             await DangerousAsync(run, bot);
+            await run.CheckParametersAsync();
         }
         finally
         {
