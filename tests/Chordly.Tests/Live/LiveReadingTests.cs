@@ -6,6 +6,7 @@ using Chordly.Server;
 using Chordly.Tests.Support;
 using ModelContextProtocol;
 using static Chordly.Tests.Support.McpTestHelpers;
+using NetCord;
 
 namespace Chordly.Tests.Live;
 
@@ -162,5 +163,24 @@ public class LiveReadingTests
         var answer = EventText.Occurrence(created: true, JsonNode.Parse("""{"event_exception_id":"100000000000000002","event_id":"100000000000000001","is_canceled":true}"""));
 
         Assert.Equal("100000000000000002", LiveSmokeTests.ExceptionId().Match(answer).Groups[1].Value);
+    }
+
+    [Theory]
+    [InlineData(true, "Discord error 50001. It needs the Server Members intent.", "Expected")]
+    [InlineData(true, "Discord error 50001. Check that the bot can view it.", "Failed")]
+    [InlineData(false, "Members (1): the Server Members intent, Discord error 50001", "Failed")]
+    public void A_refusal_the_run_caused_has_to_be_an_error_that_says_so(bool isError, string answer, string outcome)
+        => Assert.Equal(outcome, LiveRun.JudgeRefusal(isError, answer, "why", ["Discord error 50001", "Server Members intent"]).Outcome.ToString());
+
+    [Theory]
+    [InlineData(true, ApplicationFlags.GatewayGuildUsersLimited | ApplicationFlags.GatewayMessageContentLimited)]
+    [InlineData(false, ApplicationFlags.GatewayMessageContentLimited)]
+    public void Switching_the_members_intent_keeps_the_other_intents(bool on, ApplicationFlags expected)
+    {
+        // A flag Discord does not let a bot edit, such as this badge, is not sent back.
+        const ApplicationFlags Now = ApplicationFlags.GatewayMessageContentLimited | ApplicationFlags.ApplicationCommandBadge;
+
+        Assert.Equal(expected, LiveIntent.With(Now, on));
+        Assert.Equal(expected, LiveIntent.With(Now | ApplicationFlags.GatewayGuildUsersLimited, on));
     }
 }

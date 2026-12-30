@@ -4,7 +4,7 @@
 #
 # One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
 # that `--print-invite --include-optional` lists, able to view every channel of that server (Discord refuses to list, create or
-# sync templates otherwise), and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
+# sync templates otherwise). The run switches that intent off for a few calls and back on. Then two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
 # shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
 name: Live test
 

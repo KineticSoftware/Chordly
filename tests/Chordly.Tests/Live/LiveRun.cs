@@ -118,6 +118,33 @@ internal sealed partial class LiveRun : IAsyncDisposable
     }
 
     /// <summary>
+    /// Calls a tool that Discord is meant to refuse because of something the run has done. The answer must be an error that holds
+    /// the texts.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="why">Why the refusal is meant to happen, for the report.</param>
+    /// <param name="expected">The texts the error must hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task RefusalAsync(string tool, string step, string why, string[] expected, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (outcome, note) = JudgeRefusal(isError, text, why, expected);
+        Record(tool, step, outcome, note);
+    }
+
+    /// <summary>What the answer means to a call that is meant to be refused, and what the report says of it.</summary>
+    /// <param name="isError">Whether the call ended in an error.</param>
+    /// <param name="text">The text of the answer.</param>
+    /// <param name="why">Why the refusal is meant to happen.</param>
+    /// <param name="expected">The texts the error must hold.</param>
+    /// <returns>The outcome and the note.</returns>
+    internal static (Outcome Outcome, string Note) JudgeRefusal(bool isError, string text, string why, string[] expected)
+        => !isError ? (Outcome.Failed, "Discord did not refuse this: " + text)
+            : Missing(text, expected) is { } missing ? (Outcome.Failed, $"The refusal does not hold \"{missing}\": {text}")
+            : (Outcome.Expected, "This is meant to happen: " + why);
+
+    /// <summary>
     /// A note as the report holds it: without webhook URLs or the test server's ID, on one line of its table, and cut short.
     /// </summary>
     /// <param name="note">What Discord or the run said.</param>
