@@ -21,16 +21,7 @@ internal sealed class LiveIntent : IDisposable
 
     /// <summary>A client for the bot the server processes use.</summary>
     /// <returns>The client.</returns>
-    public static LiveIntent ForTestBot()
-    {
-        // As LiveRun starts the servers: with a token file, a token in the environment is another bot's and is left out.
-        var fromFile = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE"));
-        var token = SecretFiles.Read(
-            "CHORDLY_DISCORD_TOKEN",
-            name => fromFile && name == "CHORDLY_DISCORD_TOKEN" ? null : Environment.GetEnvironmentVariable(name));
-        Assert.False(string.IsNullOrWhiteSpace(token), "The live test needs the test bot's token.");
-        return new LiveIntent(new RestClient(new BotToken(token)));
-    }
+    public static LiveIntent ForTestBot() => new(LiveBot.CreateClient());
 
     /// <summary>The bot's username, which a member search can look for.</summary>
     /// <returns>The name.</returns>

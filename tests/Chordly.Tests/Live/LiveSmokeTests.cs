@@ -199,6 +199,7 @@ public partial class LiveSmokeTests
         }
 
         await MessagesAsync(run, text);
+        await ForwardedAsync(run, text, category);
         await ThreadsAsync(run, text, forum, bot);
         await MembersIntentAsync(run, intent, text, role, bot);
         await InvitesAndWebhooksAsync(run, text, bot);
@@ -241,6 +242,26 @@ public partial class LiveSmokeTests
         var edited = await run.CallAsync("edit_message", "own", ("channelId", channel), ("messageId", sent), ("content", EditedText)) is not null;
         await run.ExpectAsync("read_messages", "the edited one", edited ? [EditedText] : [], ("channelId", channel), ("messageId", sent));
         await run.RemoveAsync("delete_message", "own", ("channelId", channel), ("messageId", sent));
+    }
+
+    /// <summary>
+    /// A forward into a channel of its own, so that a search of that channel can only find the text in what was forwarded. Both reads
+    /// are made: a list is written from Discord's JSON, and one message from its objects.
+    /// </summary>
+    private static async Task ForwardedAsync(LiveRun run, string source, string? category)
+    {
+        var target = IdIn(await run.CallAsync("save_channel", "a channel to forward to", ("name", Prefix + "-forwards"), ("type", "text"), ("categoryId", category)));
+        if (target is null)
+        {
+            run.Skip("read_messages", "no channel to forward to, so no forwarded message was read");
+            return;
+        }
+
+        var forward = await LiveForward.PostAsync(source, target);
+        await run.ExpectAsync("read_messages", "a list with a forwarded message", LiveForward.Shown, ("channelId", target), ("count", 5));
+        await run.ExpectAsync("read_messages", "one forwarded message", LiveForward.Shown, ("channelId", target), ("messageId", forward));
+        await run.ExpectAsync("search_messages", "for forwarded text", ["Found 1 matching", LiveForward.Text], ("channelId", target), ("searchText", LiveForward.Text));
+        await run.RemoveAsync("delete_channel", "the channel forwarded to", ("channelId", target));
     }
 
     private static async Task ThreadsAsync(LiveRun run, string channel, string? forum, string bot)
