@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using NetCord.Rest;
 
 namespace Chordly.Tests.Live;
 
@@ -257,7 +258,17 @@ public partial class LiveSmokeTests
             return;
         }
 
-        var forward = await LiveForward.PostAsync(source, target);
+        string forward;
+        try
+        {
+            forward = await LiveForward.PostAsync(source, target);
+        }
+        catch (Exception e) when (e is RestException or HttpRequestException)
+        {
+            // Kept as one failed line, so that the rest of the run still happens. The sweep removes the channel.
+            run.Fail("read_messages", "post a message and forward it", e.Message);
+            return;
+        }
         await run.ExpectAsync("read_messages", "a list with a forwarded message", LiveForward.Shown, ("channelId", target), ("count", 5));
         await run.ExpectAsync("read_messages", "one forwarded message", LiveForward.Shown, ("channelId", target), ("messageId", forward));
         await run.ExpectAsync("search_messages", "for forwarded text", ["Found 1 matching", LiveForward.Text], ("channelId", target), ("searchText", LiveForward.Text));

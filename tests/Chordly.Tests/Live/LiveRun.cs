@@ -268,6 +268,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
 
     public void Skip(string tool, string why) => Record(tool, "not run", Outcome.Skipped, why);
 
+    /// <summary>Keeps a line for something the run does without a tool, which did not work.</summary>
+    /// <param name="tool">The tool that is left unchecked.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="why">What went wrong.</param>
+    public void Fail(string tool, string step, string why) => Record(tool, step, Outcome.Failed, why);
+
     public string Report()
     {
         var report = new StringBuilder("| Tool | Step | Outcome | Note |\n|---|---|---|---|\n");
