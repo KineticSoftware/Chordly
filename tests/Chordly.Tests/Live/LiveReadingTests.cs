@@ -95,12 +95,12 @@ public class LiveReadingTests
     }
 
     [Theory]
-    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", false, "Somewhere", true)]
-    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", true, "Somewhere", false)]
-    [InlineData("Discord error: no such thing as 100000000000000008", true, "100000000000000008", false)]
-    public void A_public_log_is_not_told_which_servers_the_bot_is_in(string identity, bool publicLog, string detail, bool shown)
+    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", null, "Somewhere", true)]
+    [InlineData("Bot\n\nServers (2):\n- Somewhere (ID: 100000000000000008)\n- Else (ID: 100000000000000009)", "true", "Somewhere", false)]
+    [InlineData("Discord error: no such thing as 100000000000000008", "true", "100000000000000008", false)]
+    public void A_public_log_is_not_told_which_servers_the_bot_is_in(string identity, string? githubActions, string detail, bool shown)
     {
-        var text = LiveSmokeTests.ServersToShow(identity, publicLog);
+        var text = LiveSmokeTests.ServersToShow(identity, githubActions);
 
         Assert.Equal(shown, text.Contains(detail, StringComparison.Ordinal));
         if (identity.Contains("Servers (2)", StringComparison.Ordinal))
@@ -113,8 +113,20 @@ public class LiveReadingTests
     [InlineData("see /channels/100000000000000007/5", "100000000000000007", "see /channels/(test server)/5")]
     [InlineData("nothing to hide", "100000000000000007", "nothing to hide")]
     [InlineData("no server yet", "", "no server yet")]
-    public void A_note_does_not_hold_the_test_servers_id(string note, string guildId, string shown)
-        => Assert.Equal(shown, LiveRun.WithoutServerId(note, guildId));
+    [InlineData("a | b\nc https://discord.com/api/webhooks/1/x y", "", "a / b c (webhook URL) y")]
+    public void A_note_is_shown_on_one_line_without_the_test_servers_id(string note, string guildId, string shown)
+        => Assert.Equal(shown, LiveRun.Shown(note, guildId));
+
+    [Fact]
+    public void An_id_that_the_cut_would_split_is_hidden_whole()
+    {
+        const string Id = "100000000000000007";
+
+        var shown = LiveRun.Shown(new string('x', 210) + Id + new string('y', 40), Id);
+
+        Assert.Equal(220, shown.Length);
+        Assert.EndsWith("x(test serv", shown, StringComparison.Ordinal);
+    }
 
     [Theory]
     [InlineData(true, "Discord API error 404: Unknown Entitlement (Discord error 10029).", "Unknown Entitlement", "Expected")]

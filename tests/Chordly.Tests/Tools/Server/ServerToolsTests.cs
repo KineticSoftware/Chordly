@@ -1,6 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Chordly.Common;
+using Chordly.Configuration;
 using Chordly.Tests.Support;
+using Chordly.Tools.Server;
+using Microsoft.Extensions.Options;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Tools.Server;
@@ -104,7 +108,8 @@ public class ServerToolsTests
     [InlineData("vanity_url", "Vanity URL", "vanity-url")]
     public async Task Get_server_reports_a_50001_section_in_place_and_names_the_permission(string include, string title, string route)
     {
-        // Real Discord has answered both with 50001, though neither is about a channel. Why is not known (finding F-044).
+        // Real Discord answers both with 50001: templates when a channel is hidden from the bot, a vanity URL on a server that
+        // cannot have one (finding F-044).
         var discord = WithGuild()
             .On(HttpMethod.Get, $"/guilds/{GuildId}/{route}", FakeDiscordHandler.Error(50001, "Missing Access"), HttpStatusCode.Forbidden);
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
@@ -115,6 +120,7 @@ public class ServerToolsTests
         Assert.Contains($"{title}: not available.", text, StringComparison.Ordinal);
         Assert.Contains("Discord refused access.", text, StringComparison.Ordinal);
         Assert.Contains("Manage Server", text, StringComparison.Ordinal);
+        Assert.Equal(include == "templates", text.Contains("view every channel of the server", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -404,6 +410,82 @@ public class ServerToolsTests
         Assert.True(isError);
         Assert.Contains("Missing Access (Discord error 50001)", text, StringComparison.Ordinal);
         Assert.Contains("this tool needs: Manage Server.", text, StringComparison.Ordinal);
+        Assert.Contains("view every channel of the server", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task A_50001_on_a_change_to_a_template_names_the_channels_only_for_a_sync(bool sync, bool named)
+    {
+        var refused = FakeDiscordHandler.Error(50001, "Missing Access");
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/templates/abc123", refused, HttpStatusCode.Forbidden)
+            .On(HttpMethod.Put, $"/guilds/{GuildId}/templates/abc123", refused, HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_template", sync ? [("code", "abc123"), ("sync", true)] : [("code", "abc123"), ("name", "Renamed")]);
+
+        Assert.True(isError);
+        Assert.Equal(named, text.Contains("view every channel of the server", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    public async Task A_change_with_a_sync_says_which_of_the_two_was_refused(bool changeRefused, bool channelsNamed, bool changeSaved)
+    {
+        var refused = FakeDiscordHandler.Error(50001, "Missing Access");
+        var discord = new FakeDiscordHandler().On(HttpMethod.Put, $"/guilds/{GuildId}/templates/abc123", refused, HttpStatusCode.Forbidden);
+        if (changeRefused)
+        {
+            discord.On(HttpMethod.Patch, $"/guilds/{GuildId}/templates/abc123", refused, HttpStatusCode.Forbidden);
+        }
+        else
+        {
+            discord.On(HttpMethod.Patch, $"/guilds/{GuildId}/templates/abc123", TemplateJson(name: "Renamed"));
+        }
+
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_template", ("code", "abc123"), ("name", "Renamed"), ("sync", true));
+
+        Assert.True(isError);
+        Assert.Equal(channelsNamed, text.Contains("view every channel of the server", StringComparison.Ordinal));
+        Assert.Equal(changeSaved, text.Contains("was saved", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_sync_that_fails_after_a_change_says_the_change_was_saved_whatever_the_failure()
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/templates/abc123", TemplateJson(name: "Renamed"))
+            .On(HttpMethod.Put, $"/guilds/{GuildId}/templates/abc123", FakeDiscordHandler.Error(0, "Internal Server Error"), HttpStatusCode.InternalServerError);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
+
+        var (isError, text) = await CallAsync(server, "save_template", ("code", "abc123"), ("name", "Renamed"), ("sync", true));
+
+        Assert.True(isError);
+        Assert.Contains("Discord API error 500", text, StringComparison.Ordinal);
+        Assert.Contains("was saved", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "Starter", false)]
+    [InlineData("abc123", "Renamed", false)]
+    [InlineData("abc123", null, true)]
+    public async Task A_cancelled_save_template_asks_Discord_for_nothing(string? code, string? name, bool sync)
+    {
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Post, $"/guilds/{GuildId}/templates", TemplateJson())
+            .On(HttpMethod.Patch, $"/guilds/{GuildId}/templates/abc123", TemplateJson())
+            .On(HttpMethod.Put, $"/guilds/{GuildId}/templates/abc123", TemplateJson());
+        var tools = new TemplateTools(discord.CreateClient(), new GuildResolver(Options.Create(new ChordlyOptions())));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => tools.SaveTemplate(code, DefaultGuild, name, sync: sync, cancellationToken: new CancellationToken(canceled: true)));
+
+        Assert.Empty(discord.Requests);
     }
 
     [Theory]

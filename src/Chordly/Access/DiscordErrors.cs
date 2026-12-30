@@ -8,12 +8,19 @@ namespace Chordly.Access;
 /// <summary>Runs Discord calls and turns REST failures into actionable tool errors.</summary>
 internal static class DiscordErrors
 {
+    /// <summary>
+    /// What a 50001 from listing, creating or syncing a server template also means: Discord refuses all three to a bot with a
+    /// channel hidden from it, whatever else it may do (finding F-044).
+    /// </summary>
+    internal const string TemplateAccessNote = " Listing, creating and syncing templates also need the bot to view every channel of the server, private ones included.";
+
     /// <summary>Runs a Discord call and turns a failed one into an <see cref="McpException"/> that says what went wrong and, for a permission error, which permissions the tool needs.</summary>
     /// <param name="call">The Discord call.</param>
     /// <param name="method">The calling tool method (filled in automatically); used to name the missing permission on a 403.</param>
+    /// <param name="refusedNote">A sentence added when Discord answers 50001, for what this call needs beyond the tool's permissions.</param>
     /// <typeparam name="T">The result type of the call.</typeparam>
     /// <returns>What the call returned.</returns>
-    public static async Task<T> RunAsync<T>(Func<Task<T>> call, [CallerMemberName] string method = "")
+    public static async Task<T> RunAsync<T>(Func<Task<T>> call, [CallerMemberName] string method = "", string refusedNote = "")
     {
         try
         {
@@ -21,7 +28,7 @@ internal static class DiscordErrors
         }
         catch (RestException ex)
         {
-            throw new McpException(Describe(ex, method), ex);
+            throw new McpException(Describe(ex, method, refusedNote), ex);
         }
     }
 
@@ -43,15 +50,16 @@ internal static class DiscordErrors
     /// <summary>The message for a failed Discord request: Discord's own error, plus a hint for the usual causes.</summary>
     /// <param name="ex">The failed request.</param>
     /// <param name="method">The calling tool's method name, used to look up the permissions it needs.</param>
+    /// <param name="refusedNote">A sentence added when Discord answers 50001.</param>
     /// <returns>The message text.</returns>
-    internal static string Describe(RestException ex, string method = "")
+    internal static string Describe(RestException ex, string method = "", string refusedNote = "")
     {
         var detail = ex.Error is { } error ? $"{error.Message} (Discord error {error.Code}){FieldProblems(error.Error)}" : ex.ReasonPhrase ?? "request failed";
 
         var hint = (ex.Error?.Code, ex.StatusCode) switch
         {
             (50013, _) => MissingPermissionHint(method),
-            (50001, _) => " Discord refused access. If this is about a channel, check that the bot can view it. Otherwise check that the bot is in the server; the server may also lack the feature this needs." + MissingAccessPermissionNote(method),
+            (50001, _) => " Discord refused access. If this is about a channel, check that the bot can view it. Otherwise check that the bot is in the server; the server may also lack the feature this needs." + MissingAccessPermissionNote(method) + refusedNote,
             (50007, _) => " Discord refused to deliver a direct message: the user has DMs from server members turned off, or shares no server with the bot.",
             (50278, _) => " Discord reports that the bot and the user share no server it will deliver DMs for. The user may have turned off direct messages from members of the server they share with the bot (Server menu, Privacy Settings, Direct Messages), or may not be in a server with the bot.",
             (40115, _) => " Discord is still processing the invite's user list; try again in a few seconds.",

@@ -33,7 +33,7 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     [McpServerTool(Name = "get_server", Title = "Get server", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ManageRoles | Permissions.KickUsers,
         When = "Only for some include values: vanity_url, widget, templates and integrations need Manage Server, onboarding needs Manage Server and Manage Roles, " +
-        "prune_estimate needs Kick Members, welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified). A section the bot may not read is reported in place; the rest is still shown")]
+        "prune_estimate needs Kick Members, welcome_screen needs Manage Server unless the server is a Community server, join_requests needs Manage Server (Discord answered 40006, so this is still unverified), and templates also need the bot to view every channel. A section the bot may not read is reported in place; the rest is still shown")]
     [Description("Get detailed information about a Discord server: name, owner, member and channel counts, boosts and settings. " +
         "Add extras with include (comma-separated): preview, vanity_url, widget, welcome_screen, new_member_welcome, onboarding, join_requests, integrations, voice_regions, templates, prune_estimate. " +
         "Channels, roles and emojis have their own tools (list_channels, list_roles, get_expressions)")]
@@ -142,7 +142,8 @@ public sealed class ServerTools(RestClient rest, GuildResolver guilds)
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The section body.</returns>
     private async Task<string> TemplatesAsync(GuildId id, CancellationToken cancellationToken)
-        => ServerDescriptions.Templates(await DiscordErrors.RunAsync(() => rest.GetGuildTemplatesAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer)));
+        => ServerDescriptions.Templates(await DiscordErrors.RunAsync(
+            () => rest.GetGuildTemplatesAsync(id.Value, cancellationToken: cancellationToken), nameof(GetServer), DiscordErrors.TemplateAccessNote));
 
     /// <summary>The new member welcome section.</summary>
     /// <param name="id">ID of the server.</param>

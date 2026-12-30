@@ -117,12 +117,24 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
-    /// <summary>A note without the test server's ID, which GitHub Actions keeps secret.</summary>
-    /// <param name="note">A note of the report.</param>
-    /// <param name="guildId">The test server's ID, empty when the run has none.</param>
+    /// <summary>
+    /// A note as the report holds it: without webhook URLs or the test server's ID, on one line of its table, and cut short.
+    /// </summary>
+    /// <param name="note">What Discord or the run said.</param>
+    /// <param name="guildId">The test server's ID, which GitHub Actions keeps secret; empty when the run has none.</param>
     /// <returns>The note to show.</returns>
-    internal static string WithoutServerId(string note, string guildId)
-        => guildId.Length > 0 ? note.Replace(guildId, "(test server)", StringComparison.Ordinal) : note;
+    internal static string Shown(string note, string guildId)
+    {
+        // The ID is taken out before the note is cut: part of an ID would get past what hides the whole of it.
+        var shown = WebhookUrl().Replace(note, "(webhook URL)");
+        if (guildId.Length > 0)
+        {
+            shown = shown.Replace(guildId, "(test server)", StringComparison.Ordinal);
+        }
+
+        shown = shown.ReplaceLineEndings(" ").Replace('|', '/');
+        return shown.Length > 220 ? shown[..220] : shown;
+    }
 
     /// <summary>The first of some texts that an answer does not hold, or null.</summary>
     /// <param name="answer">The text of an answer.</param>
@@ -333,9 +345,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
             note = logged[logged.IndexOf(" FAILED ", StringComparison.Ordinal)..];
         }
 
-        // Taken out before the note is cut short: part of an ID would get past what hides the whole of it.
-        var shown = WebhookUrl().Replace(WithoutServerId(note, _guildId), "(webhook URL)").ReplaceLineEndings(" ").Replace('|', '/');
-        Steps.Add(new LiveStep(tool, step, outcome, shown.Length > 220 ? shown[..220] : shown));
+        Steps.Add(new LiveStep(tool, step, outcome, Shown(note, _guildId)));
     }
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]

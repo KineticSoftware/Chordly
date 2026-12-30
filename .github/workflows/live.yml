@@ -3,8 +3,8 @@
 # slow or down does not block a merge, and releases do not wait for it.
 #
 # One-time setup by the owner: a bot that is in the test server and no other, with the Server Members intent and every permission
-# that `--print-invite --include-optional` lists, able to view every channel of that server (Discord refuses to list or create
-# templates otherwise), and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
+# that `--print-invite --include-optional` lists, able to view every channel of that server (Discord refuses to list, create or
+# sync templates otherwise), and two repository secrets: DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID. Both are secrets so that neither
 # shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is skipped for them.
 name: Live test
 
@@ -53,7 +53,8 @@ jobs:
         run: dotnet build tests/Chordly.Tests --configuration Release
       # A skipped test counts as not run, so asking for at least one makes a skip fail.
       # The calls that did not pass are printed last, so whoever reads the log of a failed run (a person, or an agent asked to
-      # fix it) finds them there. The runner reads "##[" anywhere in a line as a command, so what Discord answered has it broken up.
+      # fix it) finds them there. The runner reads "##[" anywhere in a line as a command, and a failed test prints what Discord
+      # answered, so everything printed here has it broken up.
       - name: Run every tool against the test server
         id: test
         shell: bash
@@ -63,7 +64,7 @@ jobs:
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
         run: |
           status=0
-          dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 || status=$?
+          dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
           if [ -f "$CHORDLY_LIVE_REPORT" ]; then
             echo "Calls that did not pass:"
             awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
@@ -74,7 +75,16 @@ jobs:
         shell: bash
         run: |
           if [ -f "$RUNNER_TEMP/live.md" ]; then
-            cat "$RUNNER_TEMP/live.md" >> "$GITHUB_STEP_SUMMARY"
+            awk -F'|' '
+              NR > 2 {
+                note = substr($5, 2, length($5) - 2)
+                gsub(/`/, "", note)
+                if (note != "") note = "`" note "`"
+                print "|" $2 "|" $3 "|" $4 "| " note " |"
+                next
+              }
+              { print }
+            ' "$RUNNER_TEMP/live.md" >> "$GITHUB_STEP_SUMMARY"
           fi
       # GitHub hides secrets in logs, but not in a comment posted through its API, so the server ID is taken out here.
       - name: Write the pull request comment
@@ -118,6 +128,14 @@ jobs:
                 printf '\n### 🔎 Worth a look\n\n| Outcome | Tool | Step | Answer |\n|---|---|---|---|\n%s\n' "${rows//"$GUILD"/(test server)}"
                 echo
                 echo '🎯 Expected: meant to happen, nothing to fix.'
+              fi
+              previewed="$(awk -F'|' 'NR > 2 && $4 == " Previewed " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $3 "|" }' "$RUNNER_TEMP/live.md")"
+              if [ -n "$previewed" ]; then
+                printf '\n### 👀 Previewed\n\nThese act on people or on the server itself, so they run in preview mode: Chordly checked the arguments and made any reads it needed, then stopped before the change, so Discord did not check the change itself.\n\n| Tool | Step |\n|---|---|\n%s\n' "$previewed"
+              fi
+              skipped="$(awk -F'|' 'NR > 2 && $4 == " Skipped " { print "| 🔧 `" substr($2, 2, length($2) - 2) "` |" $5 "|" }' "$RUNNER_TEMP/live.md")"
+              if [ -n "$skipped" ]; then
+                printf '\n### ⏭️ Skipped\n\n| Tool | Why it was not called |\n|---|---|\n%s\n' "$skipped"
               fi
               # A run can fail with no call marked Failed, and the rows above are then not the reason.
               if [ "$RESULT" != success ] && [ -z "$(awk -F'|' '$4 == " Failed "' "$RUNNER_TEMP/live.md")" ]; then

@@ -75,7 +75,7 @@ public partial class LiveSmokeTests
         var servers = await run.EveryServerAsync();
         Assert.True(
             OnlyInServer(servers, guild),
-            "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + ServersToShow(servers, Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true"));
+            "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + ServersToShow(servers, Environment.GetEnvironmentVariable("GITHUB_ACTIONS")));
     }
 
     /// <summary>
@@ -83,10 +83,10 @@ public partial class LiveSmokeTests
     /// number is kept, and none of their names or IDs.
     /// </summary>
     /// <param name="identity">The answer of get_bot_identity with the servers included.</param>
-    /// <param name="publicLog">Whether anyone can read the run's log.</param>
+    /// <param name="githubActions">The GITHUB_ACTIONS variable, which is "true" in a run whose log anyone can read.</param>
     /// <returns>The whole answer, or the line that counts the servers.</returns>
-    internal static string ServersToShow(string identity, bool publicLog)
-        => !publicLog ? identity
+    internal static string ServersToShow(string identity, string? githubActions)
+        => githubActions != "true" ? identity
             : ServerCount().Match(identity) is { Success: true } count ? count.Value + " (names and IDs are left out of a public log)"
             : "no server list (the answer is left out of a public log)";
 
