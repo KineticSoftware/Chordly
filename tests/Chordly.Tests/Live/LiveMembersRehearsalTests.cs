@@ -92,7 +92,7 @@ public class LiveMembersRehearsalTests
     public async Task A_bot_that_is_not_set_up_fails_only_the_workflow(bool inActions, object outcome)
     {
         var fake = new LiveMembersFake();
-        await using var server = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString());
+        await using var server = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
         var run = LiveRun.ForSteps(server.Client, GuildId.ToString());
 
         LiveSmokeTests.MissingBot(run, inActions, "ban_member", LiveAccounts.BanVariable, value: null);
@@ -121,8 +121,8 @@ public class LiveMembersRehearsalTests
 
     private static async Task<LiveRun> RehearseAsync(LiveMembersFake fake, bool bansOnly = false)
     {
-        await using var byBot = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString());
-        await using var byMember = await TestMcpServer.StartAsync(fake.ByMember, GuildId.ToString());
+        await using var byBot = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
+        await using var byMember = await TestMcpServer.StartAsync(fake.ByMember, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
         using var botRest = fake.ByBot.CreateClient();
         using var memberRest = fake.ByMember.CreateClient();
         using var voice = new FakeGateway(new FakeDiscordHandler());

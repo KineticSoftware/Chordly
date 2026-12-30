@@ -26,6 +26,15 @@ public class InviteLookupTests
     }
 
     [Fact]
+    public async Task An_invite_of_no_server_is_refused()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/invites/abc123", """{"type":1,"code":"abc123","channel":{"id":"5","type":3,"name":"group"}}""");
+        using var rest = discord.CreateClient();
+
+        await Assert.ThrowsAsync<McpException>(() => InviteLookup.RequireInServerAsync(rest, new(GuildId), "abc123", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task An_invite_of_another_server_is_refused()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.InviteJson("abc123", 5, guildId: 7));

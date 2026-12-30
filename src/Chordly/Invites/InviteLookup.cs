@@ -37,7 +37,7 @@ internal static class InviteLookup
         try
         {
             var found = await rest.GetInviteAsync(code, cancellationToken: cancellationToken);
-            if (found.Guild?.Id is not { } owner || owner == guild.Value)
+            if (found.Guild?.Id == guild.Value)
             {
                 return;
             }

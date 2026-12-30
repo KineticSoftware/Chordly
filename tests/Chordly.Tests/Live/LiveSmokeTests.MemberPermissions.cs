@@ -115,6 +115,7 @@ public partial class LiveSmokeTests
                 await RawRest.SendEmptyAsync(stage.MemberRest, HttpMethod.Put, $"/channels/{thread}/thread-members/{_bot}", null, LiveStop.Token);
             }
 
+            await WithoutAsync(new("save_channel", "its own thread, and cannot write in it", _text, View | Manage | Speak, Speak), ("channelId", open), ("slowmode", 5));
             await WithoutAsync(new("remove_thread_member", "from a public thread it started", _text, View | Speak | Manage, Manage), ("threadId", open), ("userId", _bot));
             await OnlyAsync(new("remove_thread_member", "from a private thread it started, without Manage Threads", _text, View | Speak, 0), [$"Removed user {_bot}"], ("threadId", closed), ("userId", _bot));
 
@@ -141,9 +142,12 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("edit_invite_targets", "of somebody else's invite", null, Permissions.ManageGuild, Permissions.ManageGuild), ["added 1 and removed 0 users"], ("inviteCode", theirs), ("addUserIds", _bot));
             await HoldAsync(0);
             await NeedsAsync(new("get_invites", "of a channel", _text, View | Manage, Manage), [theirs], ("channelId", _text));
-            // Discord does not show one that is for some people only to this bot, so it has to be found in the server's list.
+            // Discord does not show one that is for some people only to this bot, so it has to be found in the server's list. It is new,
+            // as Chordly remembers whose an invite is once it has seen it.
+            var hidden = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;
+            await RawRest.SendEmptyAsync(stage.BotRest, HttpMethod.Put, $"/invites/{hidden}/target-users/{_bot}", null, LiveStop.Token);
             await FreeAsync(_text, View);
-            await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", theirs));
+            await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", hidden));
             var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;
             await HoldAsync(0);
             await NeedsAsync(new("delete_invite", "somebody else's", _text, View | Manage, Manage), ["Successfully deleted invite"], ("inviteCode", open));
