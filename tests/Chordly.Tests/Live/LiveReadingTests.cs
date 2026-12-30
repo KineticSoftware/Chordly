@@ -47,6 +47,73 @@ public class LiveReadingTests
     }
 
     [Fact]
+    public async Task What_the_run_looks_for_in_a_read_is_what_a_read_writes()
+    {
+        var embeds = $$"""[{"title":"{{LiveSmokeTests.SentTitle}}","description":"{{LiveSmokeTests.SentDescription}}","type":"rich"}]""";
+        var reactions = ""","reactions":[{"emoji":{"id":null,"name":"👍"},"count":1,"me":true}]""";
+        var message = FakeDiscordHandler.MessageJson(70, ChannelId, LiveSmokeTests.SentText, extra: reactions, embeds: embeds);
+        var discord = new FakeDiscordHandler()
+        .On(HttpMethod.Get, $"/channels/{ChannelId}/messages", $"[{message}]")
+        .On(HttpMethod.Get, $"/channels/{ChannelId}/messages/70", message);
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()));
+        var one = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()), ("messageId", "70"));
+
+        Assert.False(isError, text);
+        Assert.False(one.IsError, one.Text);
+        Assert.Null(LiveRun.Missing(text, [LiveSmokeTests.SentText, LiveSmokeTests.SentReaction, LiveSmokeTests.SentEmbed, LiveSmokeTests.SentDescription]));
+        Assert.Null(LiveRun.Missing(one.Text, [LiveSmokeTests.SentText, LiveSmokeTests.SentReaction]));
+    }
+
+    [Fact]
+    public void A_text_an_answer_lacks_is_named()
+    {
+        Assert.Equal("second", LiveRun.Missing("the first", ["first", "second"]));
+        Assert.Null(LiveRun.Missing("the first", ["first"]));
+    }
+
+    [Theory]
+    [InlineData(new[] { "100000000000000007" }, true)]
+    [InlineData(new[] { "100000000000000008" }, false)]
+    [InlineData(new[] { "100000000000000007", "100000000000000008" }, false)]
+    [InlineData(new string[0], false)]
+    public async Task Only_a_bot_in_the_test_server_alone_passes_for_a_test_bot(string[] servers, bool passes)
+    {
+        const string testServer = "100000000000000007";
+        // A server's name can hold anything, such as the line that would be looked for.
+        var list = string.Join(',', servers.Select(id => $$"""{"id":"{{id}}","name":"x (ID: {{testServer}})","icon":null,"owner":false,"permissions":"0","features":[]}"""));
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/users/@me", """{"id":"222222222222222222","username":"test-bot","discriminator":"0","avatar":null}""")
+            .On(HttpMethod.Get, "/users/@me/guilds", $"[{list}]");
+        await using var server = await TestMcpServer.StartAsync(discord);
+
+        var (isError, text) = await CallAsync(server, "get_bot_identity", ("include", "servers"));
+
+        Assert.False(isError, text);
+        Assert.Equal(passes, LiveSmokeTests.OnlyInServer(text, testServer));
+    }
+
+    [Fact]
+    public void The_bots_servers_are_asked_for_without_an_allow_list_and_read_only()
+    {
+        var environment = LiveRun.EnvironmentForServerList("100000000000000007", "data", tokenFile: null);
+
+        Assert.Null(environment["CHORDLY_ALLOWED_GUILD_IDS"]);
+        Assert.Null(environment["Discord__AllowedGuildIds"]);
+        Assert.Equal("true", environment["CHORDLY_READONLY"]);
+    }
+    [Theory]
+    [InlineData("test-bot.token", true)]
+    [InlineData(null, false)]
+    public void A_token_in_the_environment_gives_way_to_a_token_file(string? tokenFile, bool takenAway)
+    {
+        var environment = LiveRun.EnvironmentFor("1", "data", preview: false, tokenFile);
+
+        Assert.Equal(takenAway, environment.TryGetValue("CHORDLY_DISCORD_TOKEN", out var token) && token is null);
+    }
+
+    [Fact]
     public void The_ID_of_a_changed_occurrence_is_read_from_the_answer_that_made_it()
     {
         var answer = EventText.Occurrence(created: true, JsonNode.Parse("""{"event_exception_id":"100000000000000002","event_id":"100000000000000001","is_canceled":true}"""));

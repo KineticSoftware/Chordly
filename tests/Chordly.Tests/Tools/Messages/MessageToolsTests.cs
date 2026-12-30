@@ -967,12 +967,18 @@ public class MessageToolsTests
         Assert.Contains("**Found 1 messages:**", text, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_search_hit_reads_the_same_as_the_message_in_read_messages()
+    [Theory]
+    [InlineData(false, new[] { "[Reply to: 69]", "(Attachment ID: 9001)", "Embed: `A title`", "Reactions: 👍 3" })]
+    [InlineData(true, new[] { "Forwarded message", "a `tick` in a forward", "(Attachment ID: 9001)" })]
+    public async Task A_search_hit_reads_the_same_as_the_message_in_read_messages(bool forwarded, string[] expected)
     {
         var attachments = """[{"id":"9001","filename":"notes.png","size":2048,"url":"https://cdn.example/notes.png","content_type":"image/png"}]""";
-        var message = FakeDiscordHandler.MessageJson(
-            70, ChannelId, "a `tick` and ```fence```", attachments: attachments, type: 19, messageReference: """{"message_id":"69","channel_id":"1"}""");
+        var message = forwarded
+            ? FakeDiscordHandler.ForwardJson(70, ChannelId, "a `tick` in a forward", attachments)
+            : FakeDiscordHandler.MessageJson(
+                70, ChannelId, "a `tick` and ```fence```", attachments: attachments, type: 19, messageReference: """{"message_id":"69","channel_id":"1"}""",
+                extra: ""","reactions":[{"emoji":{"id":null,"name":"👍"},"count":3,"me":false}]""",
+                embeds: """[{"title":"A title","description":"What it `says`","type":"rich"}]""");
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, $"{Messages}", $"[{message}]")
             .On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", r =>
@@ -984,8 +990,11 @@ public class MessageToolsTests
 
         Assert.False(read.IsError, read.Text);
         var entry = read.Text[read.Text.IndexOf("- (ID: 70)", StringComparison.Ordinal)..];
-        Assert.Contains("[Reply to: 69]", entry, StringComparison.Ordinal);
-        Assert.Contains("(Attachment ID: 9001)", entry, StringComparison.Ordinal);
+        foreach (var part in expected)
+        {
+            Assert.Contains(part, entry, StringComparison.Ordinal);
+        }
+
         // The fake gives the message an ID from 2015 but a 2026 time stamp; a real message has the same time in both, so the time is left out of the comparison.
         static string WithoutTime(string text) => System.Text.RegularExpressions.Regex.Replace(text, "`\\d{4}-[^`]+`", "`TIME`");
         Assert.Equal(WithoutTime(entry), WithoutTime(found.Text[found.Text.IndexOf("- (ID: 70)", StringComparison.Ordinal)..]));

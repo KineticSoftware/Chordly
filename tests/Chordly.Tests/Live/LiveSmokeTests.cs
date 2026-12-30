@@ -15,6 +15,15 @@ public partial class LiveSmokeTests
     /// <summary>An ID that belongs to nothing, for calls that are only previewed.</summary>
     private const string NoSuchId = "100000000000000001";
 
+    /// <summary>What the run sends, and then looks for in what it reads back.</summary>
+    internal const string SentText = "chordly live test", EditedText = "chordly live test, edited", SentTitle = "Live test", SentDescription = "An embed";
+
+    /// <summary>What a read shows for the one reaction the run adds.</summary>
+    internal const string SentReaction = "Reactions: 👍 1";
+
+    /// <summary>What a read shows for the start of the embed the run sends.</summary>
+    internal const string SentEmbed = "Embed: `" + SentTitle + "`";
+
     [Fact]
     public async Task Every_tool_against_a_real_scratch_server()
     {
@@ -22,6 +31,7 @@ public partial class LiveSmokeTests
         Assert.SkipWhen(string.IsNullOrWhiteSpace(guild), "Set CHORDLY_LIVE_GUILD_ID to a server set aside for testing, and CHORDLY_DISCORD_TOKEN_FILE, to run this.");
 
         await using var run = await LiveRun.StartAsync(guild);
+        await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         await SweepAsync(run);
         try
         {
@@ -56,6 +66,24 @@ public partial class LiveSmokeTests
 
     private static string? IdIn(string? text) => IdIn(text, AnyId());
 
+    /// <summary>
+    /// Stops the run unless the bot is in the test server and no other. The run removes and makes things that belong to the bot
+    /// wherever it is, such as its application emoji, so a bot that also serves a real server must not be used.
+    /// </summary>
+    private static async Task RequireTestBotAsync(LiveRun run, string guild)
+    {
+        var servers = await run.EveryServerAsync();
+        Assert.True(
+            OnlyInServer(servers, guild),
+            "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + servers);
+    }
+
+    /// <summary>Whether the bot's server list holds the one server and nothing else.</summary>
+    /// <param name="identity">The answer of get_bot_identity with the servers included, from a process with no server allow-list.</param>
+    /// <param name="guild">ID of the server.</param>
+    /// <returns>True when the answer ends with a list of that server alone.</returns>
+    internal static bool OnlyInServer(string identity, string guild)
+        => Regex.IsMatch(identity, $@"\n\nServers \(1\):\n- [^\n]* \(ID: {Regex.Escape(guild)}\)( \[owner\])?\z");
     private static async Task<string> ReadEverythingAsync(LiveRun run)
     {
         string[] sections = ["preview", "vanity_url", "widget", "welcome_screen", "new_member_welcome", "onboarding", "join_requests", "integrations", "voice_regions", "templates", "prune_estimate"];
@@ -118,6 +146,19 @@ public partial class LiveSmokeTests
             await run.CallAsync("reorder_roles", "to the bottom", ("moves", new[] { new { roleId = role, position = 1 } }));
             await run.CallAsync("get_permissions", "of the new role", ("roleId", role));
             await run.CallAsync("get_members", "of the new role", ("roleId", role));
+
+            // With nobody holding it the call above reads no member back, so the bot takes the role and is looked for from just
+            // before its own ID.
+            if (await run.CallAsync("edit_member", "give the bot the test role", ("userId", bot), ("addRoleIds", role)) is null)
+            {
+                run.Skip("get_members", "the bot could not be given the test role, so no member of it was looked for");
+            }
+            else
+            {
+                var before = (ulong.Parse(bot, CultureInfo.InvariantCulture) - 1).ToString(CultureInfo.InvariantCulture);
+                await run.ExpectAsync("get_members", "of the role, from after an ID", [$"(ID: {bot})"], ("roleId", role), ("after", before), ("limit", 1));
+                await run.CallAsync("edit_member", "take the test role back", ("userId", bot), ("removeRoleIds", role));
+            }
         }
 
         var nickname = IdIn(await run.QuietAsync("get_members", ("userId", bot)), Nickname()) is { } old && old != "none" ? old : string.Empty;
@@ -157,8 +198,8 @@ public partial class LiveSmokeTests
 
     private static async Task MessagesAsync(LiveRun run, string channel)
     {
-        var sent = IdIn(await run.CallAsync("send_message", "text", ("channelId", channel), ("content", "chordly live test")), MessageId());
-        await run.CallAsync("send_message", "embed", ("channelId", channel), ("embed", new { title = "Live test", description = "An embed" }));
+        var sent = IdIn(await run.CallAsync("send_message", "text", ("channelId", channel), ("content", SentText)), MessageId());
+        var embedded = await run.CallAsync("send_message", "embed", ("channelId", channel), ("embed", new { title = SentTitle, description = SentDescription })) is not null;
         var poll = IdIn(await run.TryAsync("send_message", "poll", ("channelId", channel), ("poll", new { question = "Does it work?", answers = new[] { "Yes", "No" } })), MessageId());
         if (poll is not null)
         {
@@ -172,15 +213,17 @@ public partial class LiveSmokeTests
         }
 
         await run.CallAsync("send_message", "reply", ("channelId", channel), ("content", "a reply"), ("replyToMessageId", sent));
-        await run.CallAsync("add_reaction", "thumbs up", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
+        // A read is held to what was done: a bot that may not react or pin reads back no reaction or pin, and the step before says so.
+        var reacted = await run.CallAsync("add_reaction", "thumbs up", ("channelId", channel), ("messageId", sent), ("emoji", "👍")) is not null;
         await run.CallAsync("get_reactions", "thumbs up", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
+        await run.ExpectAsync("read_messages", "one, with its reaction", reacted ? [SentText, SentReaction] : [SentText], ("channelId", channel), ("messageId", sent));
         await run.CallAsync("remove_reaction", "own", ("channelId", channel), ("messageId", sent), ("emoji", "👍"));
-        await run.CallAsync("pin_message", "pin", ("channelId", channel), ("messageId", sent));
-        await run.CallAsync("read_messages", "latest", ("channelId", channel), ("count", 10));
-        await run.CallAsync("read_messages", "one", ("channelId", channel), ("messageId", sent));
-        await run.CallAsync("read_messages", "pinned", ("channelId", channel), ("pinned", true));
+        var pinned = await run.CallAsync("pin_message", "pin", ("channelId", channel), ("messageId", sent)) is not null;
+        await run.ExpectAsync("read_messages", "latest", embedded ? [SentText, SentEmbed, SentDescription] : [SentText], ("channelId", channel), ("count", 10));
+        await run.ExpectAsync("read_messages", "pinned", pinned ? [SentText] : [], ("channelId", channel), ("pinned", true));
         await run.CallAsync("pin_message", "unpin", ("channelId", channel), ("messageId", sent), ("pinned", false));
-        await run.CallAsync("edit_message", "own", ("channelId", channel), ("messageId", sent), ("content", "chordly live test, edited"));
+        var edited = await run.CallAsync("edit_message", "own", ("channelId", channel), ("messageId", sent), ("content", EditedText)) is not null;
+        await run.ExpectAsync("read_messages", "the edited one", edited ? [EditedText] : [], ("channelId", channel), ("messageId", sent));
         await run.RemoveAsync("delete_message", "own", ("channelId", channel), ("messageId", sent));
     }
 
@@ -427,6 +470,7 @@ public partial class LiveSmokeTests
 
     /// <summary>A kind of thing the run makes: how to list it and how to delete one.</summary>
     private sealed record Swept(string List, (string, object?)[] Query, string Delete, string IdName, (string, object?)[] Also, Regex Id);
+
 
     [GeneratedRegex("chordly[-_]live")]
     private static partial Regex Ours();
