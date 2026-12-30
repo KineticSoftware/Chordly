@@ -117,6 +117,74 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
     }
 
+    /// <summary>Keeps a line for something that was checked another way, such as by asking Discord directly what a tool left.</summary>
+    /// <param name="tool">The tool that is checked.</param>
+    /// <param name="step">What was checked.</param>
+    /// <param name="holds">Whether it is as it should be.</param>
+    /// <param name="otherwise">What the report says when it is not. It is public, so no member's name belongs in it.</param>
+    public void Check(string tool, string step, bool holds, string otherwise)
+        => Record(tool, step, holds ? Outcome.Passed : Outcome.Failed, holds ? string.Empty : otherwise);
+
+    /// <summary>As <see cref="ExpectAsync"/>, for an answer that must no longer hold some texts, such as what was just removed.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="unwanted">The texts the answer must not hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task LacksAsync(string tool, string step, string[] unwanted, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        if (isError)
+        {
+            Record(tool, step, Judge(text), text);
+        }
+        else if (Array.Find(unwanted, part => text.Contains(part, StringComparison.Ordinal)) is { } found)
+        {
+            Record(tool, step, Outcome.Failed, $"The answer still holds \"{found}\".");
+        }
+        else
+        {
+            RecordAnswer(tool, step, text);
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="ExpectAsync"/>, for what Discord shows only after a while, such as a new message in its search index: it asks
+    /// again for up to a minute.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="expected">The texts the answer must hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
+    {
+        for (var tries = 0; tries < 20; tries++)
+        {
+            var (isError, text) = await RawAsync(_live, tool, arguments);
+            if (!isError && Missing(text, expected) is null)
+            {
+                RecordAnswer(tool, step, text);
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        }
+
+        await ExpectAsync(tool, step, expected, arguments); // the line that says what is missing
+    }
+
+    /// <summary>
+    /// Whether a line of the report fails the run. A refusal does, so that a lost permission or a changed rule is noticed; the
+    /// few that are how the test server is are named here.
+    /// </summary>
+    /// <param name="step">The line.</param>
+    /// <returns>True when the run must fail.</returns>
+    internal static bool Fails(LiveStep step)
+        => step.Outcome == Outcome.Failed
+            || (step.Outcome is Outcome.Refused or Outcome.NoPermission && !s_allowed.Contains((step.Tool, step.Step)));
+
+    /// <summary>What Discord refuses because of what the test server is: a vanity URL needs a server boosted to level 3.</summary>
+    private static readonly HashSet<(string Tool, string Step)> s_allowed = [("get_server", "vanity_url")];
+
     /// <summary>
     /// Calls a tool that Discord is meant to refuse because of something the run has done. The answer must be an error that holds
     /// the texts.

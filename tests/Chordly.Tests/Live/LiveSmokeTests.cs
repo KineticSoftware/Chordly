@@ -62,7 +62,7 @@ public partial class LiveSmokeTests
         var missed = (await run.ToolNamesAsync()).Where(tool => !tried.Contains(tool));
         Assert.Equal(string.Empty, string.Join(", ", missed));
         Assert.Empty(await LeftAsync(run));
-        Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Failed);
+        Assert.DoesNotContain(run.Steps, LiveRun.Fails);
     }
 
     private static string? IdIn(string? text, Regex pattern)

@@ -27,7 +27,7 @@ jobs:
     name: Live Discord test
     if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # All runs share one server, and each one removes what it finds under the test's name, so they take turns. A run that is
     # under way is left to finish and tidy up, and the ones behind it wait in line instead of replacing each other.
     concurrency:
