@@ -21,18 +21,51 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
+# All runs share one server, and each one removes what it finds under the test's name, so they take turns. A run that is under
+# way is left to finish and tidy up, and the ones behind it wait in line instead of replacing each other. The group is the whole
+# run's, so that nothing gets in between its restore and its test.
+concurrency:
+  group: live-discord-test
+  cancel-in-progress: false
+  queue: max
+
 jobs:
+  # An earlier run may have been stopped before it could tidy up, so the server is put back before it is tested.
+  restore:
+    name: Restore before the test
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+    uses: ./.github/workflows/restore-live-server.yml
+    # GitHub hides secrets in its logs, but not variables. The variables that name the server or hold free text are therefore
+    # passed as secrets, which looks like a mistake and is not: without it their values show in the public log.
+    secrets:
+      DISCORD_TEST_BOT_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+      DISCORD_TEST_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+      DISCORD_TEST_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+      DISCORD_TEST_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+      CHORDLY_LIVE_SERVER_NAME: ${{ vars.CHORDLY_LIVE_SERVER_NAME }}
+      CHORDLY_LIVE_SERVER_DESCRIPTION: ${{ vars.CHORDLY_LIVE_SERVER_DESCRIPTION }}
+      CHORDLY_LIVE_SERVER_ICON: ${{ vars.CHORDLY_LIVE_SERVER_ICON }}
+      CHORDLY_LIVE_SERVER_SPLASH: ${{ vars.CHORDLY_LIVE_SERVER_SPLASH }}
+      CHORDLY_LIVE_SERVER_BANNER: ${{ vars.CHORDLY_LIVE_SERVER_BANNER }}
+      CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH: ${{ vars.CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH }}
+      CHORDLY_LIVE_SERVER_HOME_HEADER: ${{ vars.CHORDLY_LIVE_SERVER_HOME_HEADER }}
+      CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL }}
+      CHORDLY_LIVE_SERVER_RULES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_RULES_CHANNEL }}
+      CHORDLY_LIVE_SERVER_UPDATES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_UPDATES_CHANNEL }}
+      CHORDLY_LIVE_SERVER_AFK_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_AFK_CHANNEL }}
+      CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL }}
+      CHORDLY_LIVE_SERVER_WIDGET_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_WIDGET_CHANNEL }}
+      CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION: ${{ vars.CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION }}
+      CHORDLY_LIVE_SERVER_WELCOME_CHANNELS: ${{ vars.CHORDLY_LIVE_SERVER_WELCOME_CHANNELS }}
+      CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS: ${{ vars.CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS }}
+      CHORDLY_LIVE_SERVER_BOT_NICKNAME: ${{ vars.CHORDLY_LIVE_SERVER_BOT_NICKNAME }}
+
   live:
     name: Live Discord test
+    needs: restore
     if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # All runs share one server, and each one removes what it finds under the test's name, so they take turns. A run that is
-    # under way is left to finish and tidy up, and the ones behind it wait in line instead of replacing each other.
-    concurrency:
-      group: live-discord-test
-      cancel-in-progress: false
-      queue: max
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

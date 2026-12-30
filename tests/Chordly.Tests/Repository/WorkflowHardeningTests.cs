@@ -26,6 +26,14 @@ public partial class WorkflowHardeningTests
             foreach (Match use in UsesLine().Matches(File.ReadAllText(workflow)))
             {
                 var reference = use.Groups[1].Value;
+
+                // A workflow of this repository is called by path, and is the one of the commit that is running.
+                if (reference.StartsWith("./", StringComparison.Ordinal))
+                {
+                    Assert.True(File.Exists(RepoRoot.File(reference[2..].Split('/'))), $"{Path.GetFileName(workflow)}: {reference} is not there.");
+                    continue;
+                }
+
                 Assert.True(
                     Regex.IsMatch(reference, @"@[0-9a-f]{40}$"),
                     $"{Path.GetFileName(workflow)}: {reference} is not pinned to a commit SHA.");

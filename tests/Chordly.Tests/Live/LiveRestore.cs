@@ -1,0 +1,189 @@
+using System.Globalization;
+using System.Text;
+
+namespace Chordly.Tests.Live;
+
+/// <summary>Something on the test server that is not as it should be.</summary>
+/// <param name="What">What it is, in words that name nothing of the server's.</param>
+/// <param name="Apply">Puts it right, or null when the restore cannot.</param>
+internal sealed record LiveFix(string What, Func<Task>? Apply = null);
+
+/// <summary>One part of the restore, looked at on its own so that a refusal does not stop the others.</summary>
+/// <param name="Name">What the part is about.</param>
+/// <param name="LookAsync">Reads the server and says what is wrong; nothing when all is right.</param>
+internal sealed record LivePart(string Name, Func<Task<IReadOnlyList<LiveFix>>> LookAsync);
+
+/// <summary>What a restore did.</summary>
+/// <param name="Changed">What was put back.</param>
+/// <param name="Left">What is still not as it should be.</param>
+/// <param name="Warnings">What a person should know and the restore cannot help.</param>
+/// <param name="Unset">The variables, without their prefix, whose settings were left alone because no value is given.</param>
+internal sealed record LiveRestored(IReadOnlyList<string> Changed, IReadOnlyList<string> Left, IReadOnlyList<string> Warnings, IReadOnlyList<string> Unset)
+{
+    /// <summary>The result as lines for a log. A line that starts with <c>::warning::</c> or <c>::error::</c> is marked by GitHub.</summary>
+    /// <returns>The lines.</returns>
+    public string Report()
+    {
+        var text = new StringBuilder();
+        foreach (var warning in Warnings)
+        {
+            text.Append("::warning::").Append(warning).Append('\n');
+        }
+
+        foreach (var changed in Changed)
+        {
+            text.Append("Put back: ").Append(changed).Append('\n');
+        }
+
+        foreach (var left in Left)
+        {
+            text.Append("::error::Not put back: ").Append(left).Append('\n');
+        }
+
+        if (Unset.Count > 0)
+        {
+            text.Append("Left alone, as no value is set for ").Append(LiveRestoreValues.Prefix).Append("...: ").AppendJoin(", ", Unset).Append('\n');
+        }
+
+        if (Changed.Count == 0 && Left.Count == 0)
+        {
+            text.Append("Nothing had to be put back.\n");
+        }
+
+        return text.ToString();
+    }
+}
+
+/// <summary>
+/// Puts the test server back after a live run, whatever became of the run: it needs no memory of it, sends nothing where all is
+/// right, and reads again after a change. Before the first change it makes sure that the bot is in the test server and no other.
+/// </summary>
+/// <param name="discord">The test bot.</param>
+/// <param name="guild">ID of the test server.</param>
+/// <param name="values">How the server should be set up.</param>
+/// <param name="member">User ID of the member bot, or null.</param>
+/// <param name="banTarget">User ID of the ban target, or null.</param>
+internal sealed class LiveRestore(LiveRestoreDiscord discord, ulong guild, LiveRestoreValues values, ulong? member, ulong? banTarget)
+{
+    /// <summary>How many times what is wrong is changed before it is given up on.</summary>
+    public const int Rounds = 3;
+
+    private readonly SortedSet<string> _warnings = new(StringComparer.Ordinal);
+
+    /// <summary>Restores the server.</summary>
+    /// <param name="pause">How long to wait before looking again after a change.</param>
+    /// <returns>What was done and what is left.</returns>
+    /// <exception cref="LiveRestoreException">The bot is not in the test server alone; nothing was changed.</exception>
+    public async Task<LiveRestored> RunAsync(TimeSpan pause)
+    {
+        var bot = await RequireTestServerAsync();
+        var parts = Parts(bot);
+        SortedSet<string> changed = new(StringComparer.Ordinal);
+        Dictionary<string, string> refused = new(StringComparer.Ordinal);
+        for (var round = 0; ; round++)
+        {
+            var found = await LookAsync(parts);
+
+            // Done when nothing is wrong. After a try, also when nothing of what is wrong can be changed.
+            if (found.Count == 0 || round == Rounds || (round > 0 && found.TrueForAll(fix => fix.Apply is null)))
+            {
+                return Result(changed, refused, found);
+            }
+
+            foreach (var fix in found)
+            {
+                if (fix.Apply is null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await fix.Apply();
+                    changed.Add(fix.What);
+                }
+                catch (Exception e)
+                {
+                    refused[fix.What] = LiveRestoreDiscord.Describe(e);
+                }
+            }
+
+            await Task.Delay(pause, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Sorts out what was put back and what is left.</summary>
+    /// <param name="changed">What a change was accepted for.</param>
+    /// <param name="refused">Why a change was not accepted.</param>
+    /// <param name="found">What is still wrong.</param>
+    /// <returns>The result.</returns>
+    private LiveRestored Result(SortedSet<string> changed, Dictionary<string, string> refused, List<LiveFix> found)
+    {
+        List<string> left = [];
+        foreach (var same in found.GroupBy(fix => fix.What, StringComparer.Ordinal))
+        {
+            changed.Remove(same.Key);
+            var count = same.Count() > 1 ? string.Create(CultureInfo.InvariantCulture, $" (x{same.Count()})") : string.Empty;
+            left.Add(same.Key + count + (refused.TryGetValue(same.Key, out var why) ? ": " + why : string.Empty));
+        }
+
+        return new([.. changed], left, [.. _warnings], values.Unset);
+    }
+
+    /// <summary>Looks at every part. One that cannot be read stands on the list of what is wrong, and is looked at again.</summary>
+    /// <param name="parts">The parts.</param>
+    /// <returns>Everything that is wrong.</returns>
+    private static async Task<List<LiveFix>> LookAsync(IReadOnlyList<LivePart> parts)
+    {
+        List<LiveFix> found = [];
+        foreach (var part in parts)
+        {
+            try
+            {
+                found.AddRange(await part.LookAsync());
+            }
+            catch (Exception e)
+            {
+                // It has something to "apply", nothing, so that there is another round and another look.
+                found.Add(new($"{part.Name} could not be looked at ({LiveRestoreDiscord.Describe(e)})", () => Task.CompletedTask));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Stops unless the bot is in the test server and no other. No server is named.</summary>
+    /// <returns>ID of the bot.</returns>
+    private async Task<ulong> RequireTestServerAsync()
+    {
+        var servers = await discord.ListAsync($"/users/@me/guilds");
+        if (servers.Count != 1 || (string?)servers[0]["id"] != guild.ToString(CultureInfo.InvariantCulture))
+        {
+            throw new LiveRestoreException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Nothing was changed. The bot must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone."));
+        }
+
+        var me = await discord.ObjectAsync($"/users/@me");
+        return ulong.Parse((string)me["id"]!, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The parts in the order they are put right. The settings come before the sweep, as Discord does not delete a channel a
+    /// Community server relies on.
+    /// </summary>
+    /// <param name="bot">ID of the test bot.</param>
+    /// <returns>The parts.</returns>
+    private List<LivePart> Parts(ulong bot)
+    {
+        var bots = new LiveRestoreBots(discord, guild, bot, values, _warnings);
+        return
+        [
+            .. bots.IntentParts(),
+            .. new LiveRestoreServer(discord, guild, bot, values, _warnings).Parts(),
+            .. bots.ProfileParts(),
+            .. bots.OtherBotParts(member, banTarget),
+            .. new LiveRestoreSweep(discord, guild).Parts(),
+        ];
+    }
+}
