@@ -35,10 +35,6 @@ internal sealed partial class LiveRestoreValues
         ("AFK_CHANNEL", "afk_channel_id"), ("SAFETY_ALERTS_CHANNEL", "safety_alerts_channel_id"),
     ];
 
-    /// <summary>Each picture: its variable and Discord's name for it.</summary>
-    private static readonly (string Variable, string Field)[] s_pictureSettings =
-        [("ICON", "icon"), ("SPLASH", "splash"), ("BANNER", "banner"), ("DISCOVERY_SPLASH", "discovery_splash"), ("HOME_HEADER", "home_header")];
-
     private readonly Func<string, string?> _environment;
     private readonly List<string> _read = [];
     private readonly List<string> _unset = [];
@@ -57,8 +53,8 @@ internal sealed partial class LiveRestoreValues
     /// <summary>Channel settings of the server: the channel's name, or null for no channel, under Discord's names.</summary>
     public Dictionary<string, string?> Channels { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Pictures of the server, or null for no picture, under Discord's names.</summary>
-    public Dictionary<string, byte[]?> Pictures { get; } = new(StringComparer.Ordinal);
+    /// <summary>The server's icon: the file, or null for no icon.</summary>
+    public Wanted<byte[]?>? Icon { get; private set; }
 
     public Wanted<bool>? Widget { get; private set; }
 
@@ -75,9 +71,6 @@ internal sealed partial class LiveRestoreValues
     public Wanted<int>? OnboardingMode { get; private set; }
 
     public Wanted<IReadOnlyList<string>>? OnboardingChannels { get; private set; }
-
-    /// <summary>Whether running pauses of invites and direct messages are to be lifted.</summary>
-    public bool LiftPauses { get; private set; }
 
     /// <summary>The test bot's nickname in the server.</summary>
     public Wanted<string?>? BotNickname { get; private set; }
@@ -107,19 +100,18 @@ internal sealed partial class LiveRestoreValues
     /// <returns>The variable, with its prefix.</returns>
     internal static string ChannelVariable(string field) => Prefix + s_channelSettings.First(setting => setting.Field == field).Variable;
 
-    /// <summary>The media type of a picture, told from how it starts.</summary>
+    /// <summary>
+    /// The media type of a picture, told from how it starts. It must also end as that type does, so that a file that was cut off,
+    /// as by a variable that is too long, is not taken for a picture.
+    /// </summary>
     /// <param name="bytes">The file.</param>
-    /// <returns>The type, or null when this is no PNG, JPEG or GIF.</returns>
+    /// <returns>The type, or null when this is no whole PNG, JPEG or GIF.</returns>
     internal static string? ImageType(ReadOnlySpan<byte> bytes)
-        => bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G']) ? "image/png"
-            : bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
-            : bytes.StartsWith("GIF8"u8) ? "image/gif"
+        => bytes.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G'])
+            && bytes.EndsWith((ReadOnlySpan<byte>)[(byte)'I', (byte)'E', (byte)'N', (byte)'D', 0xAE, 0x42, 0x60, 0x82]) ? "image/png"
+            : bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) && bytes.EndsWith((ReadOnlySpan<byte>)[0xFF, 0xD9]) ? "image/jpeg"
+            : bytes.StartsWith("GIF8"u8) && bytes.EndsWith(";"u8) ? "image/gif"
             : null;
-
-    /// <summary>A picture as Discord takes it.</summary>
-    /// <param name="bytes">A file that <see cref="ImageType"/> knows.</param>
-    /// <returns>The data URI.</returns>
-    internal static string DataUri(ReadOnlySpan<byte> bytes) => $"data:{ImageType(bytes)};base64,{Convert.ToBase64String(bytes)}";
 
     /// <summary>Reads the settings on the server itself.</summary>
     private void ReadServer()
@@ -155,16 +147,24 @@ internal sealed partial class LiveRestoreValues
             }
         }
 
-        foreach (var (variable, field) in s_pictureSettings)
+        if (Raw("DISCOVERY_SPLASH") is { } splash)
         {
-            if (Raw(variable) is { } picture)
-            {
-                Pictures[field] = picture == None ? null : Picture(variable, picture);
-            }
+            // It can only be taken off; there is no way to give one.
+            Check("DISCOVERY_SPLASH", splash == None, "can only be none");
+            Texts["discovery_splash"] = null;
+        }
+
+        if (Raw("ICON") is { } icon)
+        {
+            var base64 = icon.AsSpan(icon.StartsWith("data:", StringComparison.Ordinal) ? icon.IndexOf(',', StringComparison.Ordinal) + 1 : 0);
+            var bytes = new byte[(base64.Length / 4 * 3) + 3];
+            var isPicture = Convert.TryFromBase64Chars(base64, bytes, out var length) && ImageType(bytes.AsSpan(0, length)) is not null;
+            Check("ICON", icon == None || isPicture, "must be none or a whole PNG, JPEG or GIF picture as base64");
+            Icon = new(isPicture ? bytes.AsSpan(0, length).ToArray() : null);
         }
     }
 
-    /// <summary>Reads the widget, the welcome screen, onboarding, the pauses and the bot's nickname.</summary>
+    /// <summary>Reads the widget, the welcome screen, onboarding and the bot's nickname.</summary>
     private void ReadSections()
     {
         Widget = Switch("WIDGET");
@@ -186,15 +186,7 @@ internal sealed partial class LiveRestoreValues
 
         if (Raw("ONBOARDING_CHANNELS") is { } channels)
         {
-            OnboardingChannels = new(channels == None
-                ? []
-                : [.. channels.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(channel => channel.TrimStart('#'))]);
-        }
-
-        if (Raw("PAUSES") is { } pauses)
-        {
-            Check("PAUSES", pauses == None, "can only be none");
-            LiftPauses = true;
+            OnboardingChannels = new([.. List("ONBOARDING_CHANNELS", channels).Select(channel => channel.TrimStart('#'))]);
         }
 
         if (Raw("BOT_NICKNAME") is { } nickname)
@@ -213,7 +205,7 @@ internal sealed partial class LiveRestoreValues
         }
 
         var bits = 0;
-        foreach (var word in flags == None ? [] : flags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        foreach (var word in List("SYSTEM_CHANNEL_FLAGS", flags))
         {
             var bit = Array.IndexOf(s_flags, word);
             Check("SYSTEM_CHANNEL_FLAGS", bit >= 0, "must be none or a comma-separated list of " + string.Join(", ", s_flags));
@@ -250,15 +242,31 @@ internal sealed partial class LiveRestoreValues
         WelcomeChannels = new(channels);
     }
 
+    /// <summary>A comma-separated list. Only <c>none</c> says that it is empty, so that a slip does not empty a setting.</summary>
+    /// <param name="variable">The variable without its prefix.</param>
+    /// <param name="value">Its text.</param>
+    /// <returns>The entries.</returns>
+    private string[] List(string variable, string value)
+    {
+        if (value == None)
+        {
+            return [];
+        }
+
+        var entries = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Check(variable, entries.Length > 0, "must be none or a list with at least one entry");
+        return entries;
+    }
+
     /// <summary>One variable's text.</summary>
     /// <param name="variable">The variable without its prefix.</param>
-    /// <returns>The text without space around it, or null when the variable is not set or empty.</returns>
+    /// <returns>The text without space around it, <c>none</c> however it is written, or null when the variable is not set or empty.</returns>
     private string? Raw(string variable)
     {
         _read.Add(variable);
         if (_environment(Prefix + variable)?.Trim() is { Length: > 0 } value)
         {
-            return value;
+            return value.Equals(None, StringComparison.OrdinalIgnoreCase) ? None : value;
         }
 
         _unset.Add(variable);
@@ -319,23 +327,6 @@ internal sealed partial class LiveRestoreValues
 
         Check(variable, word is "true" or "false", "must be true or false");
         return new(word == "true");
-    }
-
-    /// <summary>Reads a picture given as base64, with or without the start of a data URI.</summary>
-    /// <param name="variable">The variable without its prefix.</param>
-    /// <param name="value">Its text.</param>
-    /// <returns>The file, or null when the text is no picture.</returns>
-    private byte[]? Picture(string variable, string value)
-    {
-        var comma = value.StartsWith("data:", StringComparison.Ordinal) ? value.IndexOf(',', StringComparison.Ordinal) : -1;
-        var bytes = new byte[(value.Length / 4 * 3) + 3];
-        if (Convert.TryFromBase64Chars(value.AsSpan(comma + 1), bytes, out var length) && ImageType(bytes.AsSpan(0, length)) is not null)
-        {
-            return bytes.AsSpan(0, length).ToArray();
-        }
-
-        Check(variable, false, "must be none or a PNG, JPEG or GIF picture as base64");
-        return null;
     }
 
     [GeneratedRegex(@"\A[a-z]{2,3}(-[A-Za-z0-9]{2,3})?\z")]

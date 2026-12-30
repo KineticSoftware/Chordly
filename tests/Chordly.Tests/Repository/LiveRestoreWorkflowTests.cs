@@ -43,11 +43,29 @@ public partial class LiveRestoreWorkflowTests
         => Assert.All(
             (string[])
             [
-                "NAME", "DESCRIPTION", "ICON", "SPLASH", "BANNER", "DISCOVERY_SPLASH", "HOME_HEADER", "SYSTEM_CHANNEL", "RULES_CHANNEL",
+                "NAME", "DESCRIPTION", "ICON", "SYSTEM_CHANNEL", "RULES_CHANNEL",
                 "UPDATES_CHANNEL", "AFK_CHANNEL", "SAFETY_ALERTS_CHANNEL", "WIDGET_CHANNEL", "WELCOME_DESCRIPTION", "WELCOME_CHANNELS",
                 "ONBOARDING_CHANNELS", "BOT_NICKNAME",
             ],
             variable => Assert.DoesNotContain($"vars.{LiveRestoreValues.Prefix}{variable} ", s_called, StringComparison.Ordinal));
+
+    /// <summary>The test waits for the restore, and the report for both.</summary>
+    [Fact]
+    public void The_live_test_waits_for_the_restore()
+    {
+        Assert.Contains("\n    needs: restore\n", Job(s_callers[0], "live"), StringComparison.Ordinal);
+        Assert.Contains("\n    needs: [restore, live]\n", Job(s_callers[0], "report"), StringComparison.Ordinal);
+    }
+
+    /// <summary>A live test and the restore after one never run at the same time: both workflows wait in one line.</summary>
+    [Fact]
+    public void The_live_test_and_the_restore_take_turns()
+        => Assert.Single(s_callers.Select(caller => Assert.Single(WorkflowGroup().Matches(caller)).Groups[1].Value).Distinct(StringComparer.Ordinal));
+
+    /// <summary>A job with a group of its own would wait for the run it is in, which holds that group.</summary>
+    [Fact]
+    public void No_job_has_a_concurrency_group_of_its_own()
+        => Assert.All((string[])[.. s_callers, s_called], workflow => Assert.DoesNotMatch(JobGroup(), workflow));
 
     /// <summary>The restore that follows a run takes nothing from it and checks out the default branch.</summary>
     [Fact]
@@ -69,6 +87,15 @@ public partial class LiveRestoreWorkflowTests
     }
 
     private static string Text(params string[] path) => File.ReadAllText(RepoRoot.File(path));
+
+    private static string Job(string workflow, string name)
+        => Regex.Match(workflow, $@"^  {name}:\n.*?(?=^  [\w-]+:\n|\z)", RegexOptions.Multiline | RegexOptions.Singleline).Value;
+
+    [GeneratedRegex(@"^concurrency:\n  group: (\S+)\n  cancel-in-progress: false\n  queue: max$", RegexOptions.Multiline)]
+    private static partial Regex WorkflowGroup();
+
+    [GeneratedRegex(@"^ +concurrency:", RegexOptions.Multiline)]
+    private static partial Regex JobGroup();
 
     [GeneratedRegex(@"^      ([A-Z_]+):\n        required: false$", RegexOptions.Multiline)]
     private static partial Regex DeclaredSecret();

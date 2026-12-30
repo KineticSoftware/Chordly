@@ -59,10 +59,7 @@ internal sealed class LiveRestoreFake
         ["afk_channel_id"] = Lounge,
         ["safety_alerts_channel_id"] = null,
         ["icon"] = null,
-        ["splash"] = null,
-        ["banner"] = null,
         ["discovery_splash"] = null,
-        ["home_header"] = null,
         ["features"] = new JsonArray("COMMUNITY"),
         ["incidents_data"] = null,
     };
@@ -88,8 +85,8 @@ internal sealed class LiveRestoreFake
     /// <summary>The picture files on the CDN, by hash.</summary>
     public Dictionary<string, byte[]> Pictures { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>Changes a picture that is uploaded before it is kept, as when Discord encodes it anew.</summary>
-    public Func<byte[], byte[]> Keep { get; set; } = bytes => bytes;
+    /// <summary>Changes an icon that is uploaded before it is kept, as when Discord encodes it anew; null drops it.</summary>
+    public Func<byte[], byte[]?> Keep { get; set; } = bytes => bytes;
 
     /// <summary>Gives Discord's error code for a request it is to refuse, or null to answer it.</summary>
     public Func<FakeDiscordHandler.Recorded, int?>? Refuse { get; set; }
@@ -139,17 +136,16 @@ internal sealed class LiveRestoreFake
     public async Task<LiveRestored> RunAsync(params (string Name, string? Value)[] others)
     {
         using var http = new HttpClient(new Cdn(Pictures));
-        return await LiveRestoreJob.RunAsync(Environment(others), _ => Handler.CreateClient(), http, TimeSpan.FromSeconds(30), TimeSpan.Zero);
+        return await LiveRestoreJob.RunAsync(Environment(others), _ => Handler.CreateClient(), http, TimeSpan.Zero);
     }
 
-    /// <summary>Puts a picture on the server.</summary>
-    /// <param name="field">Discord's name for it.</param>
+    /// <summary>Puts an icon on the server.</summary>
     /// <param name="file">The file.</param>
-    public void SetPicture(string field, byte[] file)
+    public void SetIcon(byte[] file)
     {
         var hash = string.Create(CultureInfo.InvariantCulture, $"hash{++_pictures}");
         Pictures[hash] = file;
-        Server[field] = hash;
+        Server["icon"] = hash;
     }
 
     /// <summary>Answers one request.</summary>
@@ -254,17 +250,17 @@ internal sealed class LiveRestoreFake
         };
     }
 
-    /// <summary>Reads or changes the server, keeping the file of a picture that is sent.</summary>
+    /// <summary>Reads or changes the server, keeping the file of an icon that is sent.</summary>
     /// <param name="body">What was sent, or null for a read.</param>
     /// <returns>The server.</returns>
     private HttpResponseMessage ChangeServer(JsonObject? body)
     {
-        foreach (var field in (string[])["icon", "splash", "banner", "discovery_splash", "home_header"])
+        if ((string?)body?["icon"] is { } data)
         {
-            if ((string?)body?[field] is { } data)
+            body.Remove("icon");
+            if (Keep(Convert.FromBase64String(data[(data.IndexOf(',', StringComparison.Ordinal) + 1)..])) is { } file)
             {
-                body.Remove(field);
-                SetPicture(field, Keep(Convert.FromBase64String(data[(data.IndexOf(',', StringComparison.Ordinal) + 1)..])));
+                SetIcon(file);
             }
         }
 

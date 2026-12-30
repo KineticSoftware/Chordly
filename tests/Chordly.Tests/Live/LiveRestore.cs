@@ -76,8 +76,14 @@ internal sealed class LiveRestore(LiveRestoreDiscord discord, ulong guild, LiveR
     /// <exception cref="LiveRestoreException">The bot is not in the test server alone; nothing was changed.</exception>
     public async Task<LiveRestored> RunAsync(TimeSpan pause)
     {
-        var bot = await RequireTestServerAsync();
-        var parts = Parts(bot);
+        var bot = await RequireTestServerAsync(pause);
+        // The settings come before the sweep, as Discord does not delete a channel a Community server relies on.
+        List<LivePart> parts =
+        [
+            .. new LiveRestoreBots(discord, guild, bot, values, _warnings).Parts(member, banTarget),
+            .. new LiveRestoreServer(discord, guild, bot, values, _warnings).Parts(),
+            .. new LiveRestoreSweep(discord, guild).Parts(),
+        ];
         SortedSet<string> changed = new(StringComparer.Ordinal);
         Dictionary<string, string> refused = new(StringComparer.Ordinal);
         for (var round = 0; ; round++)
@@ -153,10 +159,11 @@ internal sealed class LiveRestore(LiveRestoreDiscord discord, ulong guild, LiveR
     }
 
     /// <summary>Stops unless the bot is in the test server and no other. No server is named.</summary>
+    /// <param name="pause">How long to wait before a read is made again.</param>
     /// <returns>ID of the bot.</returns>
-    private async Task<ulong> RequireTestServerAsync()
+    private async Task<ulong> RequireTestServerAsync(TimeSpan pause)
     {
-        var servers = await discord.ListAsync($"/users/@me/guilds");
+        var servers = await ReadAsync(() => discord.ListAsync($"/users/@me/guilds"), pause);
         if (servers.Count != 1 || (string?)servers[0]["id"] != guild.ToString(CultureInfo.InvariantCulture))
         {
             throw new LiveRestoreException(string.Create(
@@ -164,26 +171,30 @@ internal sealed class LiveRestore(LiveRestoreDiscord discord, ulong guild, LiveR
                 $"Nothing was changed. The bot must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone."));
         }
 
-        var me = await discord.ObjectAsync($"/users/@me");
+        var me = await ReadAsync(() => discord.ObjectAsync($"/users/@me"), pause);
         return ulong.Parse((string)me["id"]!, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// The parts in the order they are put right. The settings come before the sweep, as Discord does not delete a channel a
-    /// Community server relies on.
+    /// Makes one of the reads everything else waits for, and makes it again when it fails, <see cref="Rounds"/> times in all. What
+    /// it answers is not judged here: an answer that says the server is the wrong one is final.
     /// </summary>
-    /// <param name="bot">ID of the test bot.</param>
-    /// <returns>The parts.</returns>
-    private List<LivePart> Parts(ulong bot)
+    /// <param name="read">The read.</param>
+    /// <param name="pause">How long to wait before it is made again.</param>
+    /// <typeparam name="T">What is read.</typeparam>
+    /// <returns>The answer.</returns>
+    private static async Task<T> ReadAsync<T>(Func<Task<T>> read, TimeSpan pause)
     {
-        var bots = new LiveRestoreBots(discord, guild, bot, values, _warnings);
-        return
-        [
-            .. bots.IntentParts(),
-            .. new LiveRestoreServer(discord, guild, bot, values, _warnings).Parts(),
-            .. bots.ProfileParts(),
-            .. bots.OtherBotParts(member, banTarget),
-            .. new LiveRestoreSweep(discord, guild).Parts(),
-        ];
+        for (var round = 1; ; round++)
+        {
+            try
+            {
+                return await read();
+            }
+            catch (Exception) when (round < Rounds)
+            {
+                await Task.Delay(pause, CancellationToken.None);
+            }
+        }
     }
 }

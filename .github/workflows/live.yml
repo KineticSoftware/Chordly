@@ -45,10 +45,6 @@ jobs:
       CHORDLY_LIVE_SERVER_NAME: ${{ vars.CHORDLY_LIVE_SERVER_NAME }}
       CHORDLY_LIVE_SERVER_DESCRIPTION: ${{ vars.CHORDLY_LIVE_SERVER_DESCRIPTION }}
       CHORDLY_LIVE_SERVER_ICON: ${{ vars.CHORDLY_LIVE_SERVER_ICON }}
-      CHORDLY_LIVE_SERVER_SPLASH: ${{ vars.CHORDLY_LIVE_SERVER_SPLASH }}
-      CHORDLY_LIVE_SERVER_BANNER: ${{ vars.CHORDLY_LIVE_SERVER_BANNER }}
-      CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH: ${{ vars.CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH }}
-      CHORDLY_LIVE_SERVER_HOME_HEADER: ${{ vars.CHORDLY_LIVE_SERVER_HOME_HEADER }}
       CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL }}
       CHORDLY_LIVE_SERVER_RULES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_RULES_CHANNEL }}
       CHORDLY_LIVE_SERVER_UPDATES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_UPDATES_CHANNEL }}
@@ -207,13 +203,15 @@ jobs:
   # token that can write, and it checks out no code and holds no Discord secret.
   report:
     name: Live test report
-    needs: live
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.live.result != 'skipped' }}
+    needs: [restore, live]
+    # Also when the restore did not pass and the test was skipped for it, so that the comment of an earlier commit does not stand.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.restore.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.restore.result == 'success' }}
         with:
           pattern: live-report-part
           path: parts
@@ -225,13 +223,16 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           COMMIT: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESTORE: ${{ needs.restore.result }}
         run: |
           marker='<!-- chordly-live-report -->'
           {
             echo "$marker"
             echo '## 🎵 Live Discord test'
             echo
-            if [ -f parts/live.md ]; then cat parts/live.md; else echo "**No findings were kept.** See the run."; fi
+            if [ "$RESTORE" != success ]; then
+              echo "❌ **The restore before the test failed, so this commit was not tested.** See the run."
+            elif [ -f parts/live.md ]; then cat parts/live.md; else echo "**No findings were kept.** See the run."; fi
             echo
             echo "📌 For commit $COMMIT. [🔗 The run]($RUN_URL)."
           } > comment.md

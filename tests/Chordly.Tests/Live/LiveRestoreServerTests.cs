@@ -171,6 +171,39 @@ public class LiveRestoreServerTests
         Assert.Equal($"DELETE /channels/{LiveRestoreFake.Rules}/permissions/{LiveRestoreFake.Bot}", fake.Writes[^1]);
     }
 
+    /// <summary>
+    /// The change of the rules channel takes away the permission it gave, at once, whether or not Discord then accepts the change.
+    /// This runs that one change by itself, as the look for a left permission would otherwise tidy up after it.
+    /// </summary>
+    /// <param name="refusedAgain">Whether Discord refuses the change with the permission too.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_permission_given_for_the_rules_channel_is_taken_away_again(bool refusedAgain)
+    {
+        var fake = new LiveRestoreFake();
+        fake.Server["rules_channel_id"] = LiveRestoreFake.General;
+        var overwrites = fake.Lists[s_server + "/channels"][1]!["permission_overwrites"]!.AsArray();
+        fake.Refuse = request => request.Body?.Contains("rules_channel_id", StringComparison.Ordinal) == true
+            && (refusedAgain || overwrites.Count == 0) ? 50013 : null;
+        using var rest = fake.Handler.CreateClient();
+        using var http = new HttpClient();
+        var server = new LiveRestoreServer(
+            new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)),
+            LiveRestoreFake.Guild,
+            LiveRestoreFake.Bot,
+            LiveRestoreValues.Read(LiveRestoreFake.Environment(("RULES_CHANNEL", "rules"))),
+            new HashSet<string>());
+        var fix = Assert.Single(await server.Parts().Single(part => part.Name == "the server's channel settings").LookAsync());
+
+        var refused = await Record.ExceptionAsync(fix.Apply!);
+
+        Assert.Equal(refusedAgain, refused is not null);
+        Assert.Contains($"PUT /channels/{LiveRestoreFake.Rules}/permissions/{LiveRestoreFake.Bot}", fake.Writes);
+        Assert.Empty(overwrites);
+    }
+
     /// <summary>A permission a killed run left the bot in the rules channel is taken away, and any other is not.</summary>
     /// <param name="allow">What the bot is allowed there.</param>
     /// <param name="removed">Whether it is taken away.</param>
@@ -189,31 +222,47 @@ public class LiveRestoreServerTests
         Assert.Equal(removed ? 0 : 1, overwrites.Count);
     }
 
-    /// <summary>A picture is sent only when Discord keeps another one, and <c>none</c> removes it.</summary>
+    /// <summary>The icon is sent only when Discord keeps another one, and <c>none</c> removes it.</summary>
     /// <returns>A task.</returns>
     [Fact]
-    public async Task Pictures_are_put_back()
+    public async Task The_icon_is_put_back()
     {
         var fake = new LiveRestoreFake();
         var icon = LiveFiles.Png(2);
-        byte[] splash = Convert.FromBase64String(LiveFiles.Png(3).Split(',')[1]);
-        fake.SetPicture("icon", Convert.FromBase64String(LiveFiles.Png(4).Split(',')[1]));
-        fake.SetPicture("splash", splash);
-        fake.SetPicture("banner", splash);
+        fake.SetIcon(Convert.FromBase64String(LiveFiles.Png(4).Split(',')[1]));
 
-        var result = await fake.RunAsync(("ICON", icon), ("SPLASH", Convert.ToBase64String(splash)), ("BANNER", "none"));
+        var first = await fake.RunAsync(("ICON", icon));
+        var second = await fake.RunAsync(("ICON", icon[(icon.IndexOf(',', StringComparison.Ordinal) + 1)..]));
 
-        Assert.Empty(result.Left);
-        Assert.Equal(["the server's banner", "the server's icon"], result.Changed);
-        Assert.Equal(2, fake.Writes.Count);
+        Assert.Equal(["the server's icon"], first.Changed);
+        Assert.Empty(second.Changed);
+        Assert.Single(fake.Writes);
         Assert.Equal(icon, "data:image/png;base64," + Convert.ToBase64String(fake.Pictures[(string)fake.Server["icon"]!]));
-        Assert.Null(fake.Server["banner"]);
+
+        var third = await fake.RunAsync(("ICON", "none"));
+
+        Assert.Empty(third.Left);
+        Assert.Null(fake.Server["icon"]);
     }
 
-    /// <summary>A picture Discord keeps in other bytes is sent once, and the report says why it will be sent again.</summary>
+    /// <summary>The discovery splash, which the live test only sets where there is none, is taken off.</summary>
     /// <returns>A task.</returns>
     [Fact]
-    public async Task A_picture_that_Discord_encodes_anew_is_not_a_failure()
+    public async Task The_discovery_splash_is_taken_off()
+    {
+        var fake = new LiveRestoreFake();
+        fake.Server["discovery_splash"] = "hash";
+
+        var result = await fake.RunAsync(("DISCOVERY_SPLASH", "none"));
+
+        Assert.Equal(["the server's discovery splash"], result.Changed);
+        Assert.Null(fake.Server["discovery_splash"]);
+    }
+
+    /// <summary>An icon Discord keeps in other bytes is sent once, and the report says why it will be sent again.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task An_icon_that_Discord_encodes_anew_is_not_a_failure()
     {
         var fake = new LiveRestoreFake { Keep = bytes => [.. bytes, 0] };
 
@@ -224,17 +273,31 @@ public class LiveRestoreServerTests
         Assert.Contains("::warning::Discord keeps the server's icon in other bytes", result.Report(), StringComparison.Ordinal);
     }
 
-    /// <summary>A picture Discord drops, for want of a perk, is left and said so.</summary>
+    /// <summary>A refused picture is reported with Discord's numbers.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task A_refused_picture_is_reported()
+    {
+        var fake = new LiveRestoreFake();
+        fake.Refuse = request => request.Body?.Contains("icon", StringComparison.Ordinal) == true ? 50101 : null;
+
+        var result = await fake.RunAsync(("ICON", LiveFiles.Png(2)));
+
+        Assert.Equal(["the server's icon: HTTP 403, Discord error 50101"], result.Left);
+    }
+
+    /// <summary>A picture Discord answers to as usual and does not keep is tried every round and then reported.</summary>
     /// <returns>A task.</returns>
     [Fact]
     public async Task A_picture_Discord_drops_is_reported()
     {
-        var fake = new LiveRestoreFake();
-        fake.Refuse = request => request.Body?.Contains("banner", StringComparison.Ordinal) == true ? 50101 : null;
+        var fake = new LiveRestoreFake { Keep = _ => null };
 
-        var result = await fake.RunAsync(("BANNER", LiveFiles.Png(2)));
+        var result = await fake.RunAsync(("ICON", LiveFiles.Png(2)));
 
-        Assert.Equal(["the server's banner: HTTP 403, Discord error 50101"], result.Left);
+        Assert.Equal(["the server's icon"], result.Left);
+        Assert.Empty(result.Changed);
+        Assert.Equal(LiveRestore.Rounds, fake.Writes.Count);
     }
 
     /// <summary>A running pause is lifted; one that has run out is nothing to lift.</summary>
@@ -249,7 +312,7 @@ public class LiveRestoreServerTests
         var fake = new LiveRestoreFake();
         fake.Server["incidents_data"] = new JsonObject { ["invites_disabled_until"] = DateTimeOffset.UtcNow.AddHours(hours).ToString("o"), ["dms_disabled_until"] = null };
 
-        var result = await fake.RunAsync(("PAUSES", "none"));
+        var result = await fake.RunAsync();
 
         Assert.Empty(result.Left);
         Assert.Equal(sent, fake.Writes.Count);

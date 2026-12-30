@@ -48,14 +48,18 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
             () => ItemsAsync($"/guilds/{guild}/soundboard-sounds"),
             "sound_id",
             id => discord.DeleteAsync($"/guilds/{guild}/soundboard-sounds/{id}")));
+
+        // Categories last, so that what is in one does not move out of it first.
         yield return new("channels", () => LookAsync(
             "a channel of the live test",
-            ChannelsAsync,
+            async () => [.. (await discord.ListAsync($"/guilds/{guild}/channels")).OrderBy(channel => (int?)channel["type"] == CategoryType)],
             "id",
             id => discord.DeleteAsync($"/channels/{id}")));
+
+        // A bot may not delete the role of an integration.
         yield return new("roles", () => LookAsync(
             "a role of the live test",
-            RolesAsync,
+            async () => [.. (await discord.ListAsync($"/guilds/{guild}/roles")).Where(role => (bool?)role["managed"] != true)],
             "id",
             id => discord.DeleteAsync($"/guilds/{guild}/roles/{id}")));
     }
@@ -106,16 +110,6 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
     /// <returns>The list's objects.</returns>
     private async Task<IReadOnlyList<JsonObject>> ItemsAsync(FormattableString route)
         => (await discord.ObjectAsync(route))["items"] is JsonArray items ? [.. items.OfType<JsonObject>()] : throw new LiveRestoreException("Discord sent no list.");
-
-    /// <summary>The channels, with categories last, so that what is in one does not move out of it first.</summary>
-    /// <returns>The channels.</returns>
-    private async Task<IReadOnlyList<JsonObject>> ChannelsAsync()
-        => [.. (await discord.ListAsync($"/guilds/{guild}/channels")).OrderBy(channel => (int?)channel["type"] == CategoryType)];
-
-    /// <summary>The roles a bot may delete: not those of integrations.</summary>
-    /// <returns>The roles.</returns>
-    private async Task<IReadOnlyList<JsonObject>> RolesAsync()
-        => [.. (await discord.ListAsync($"/guilds/{guild}/roles")).Where(role => (bool?)role["managed"] != true)];
 
     [GeneratedRegex(@"\Achordly[-_]live(?:[-_ ]|\z)")]
     private static partial Regex TestName();

@@ -18,7 +18,7 @@ It uses the repository secrets of the live test: `DISCORD_TEST_BOT_TOKEN` and `D
 How the server should be set up is given in repository **variables** (Settings, Secrets and variables, Actions, Variables). Each is named `CHORDLY_LIVE_SERVER_` followed by a name below. None of the values is written in the repository. GitHub shows variables to people with access to the repository, not to the public.
 
 - A variable that is not set, or is empty, leaves its setting alone. The log lists those.
-- The word `none` means that the setting is empty: no description, no channel, no picture.
+- The word `none`, however it is written, means that the setting is empty: no description, no channel, no picture. An empty list is only ever `none`.
 - A value that cannot be right stops the run before anything is changed. The log names the variable, not the value.
 - Channels are given by name. A name that no channel has, or more than one, is reported and not sent.
 
@@ -29,10 +29,6 @@ A **hidden** value is passed to the restore as a secret, so GitHub prints `***` 
 | `NAME` | 2 to 100 characters | Yes |
 | `DESCRIPTION` | Text, or `none` | Yes |
 | `ICON` | A picture as base64 (below), or `none` | Yes |
-| `SPLASH` | The same | Yes |
-| `BANNER` | The same | Yes |
-| `DISCOVERY_SPLASH` | The same | Yes |
-| `HOME_HEADER` | The same | Yes |
 | `SYSTEM_CHANNEL` | A text channel's name, or `none` | Yes |
 | `RULES_CHANNEL` | The same | Yes |
 | `UPDATES_CHANNEL` | The same | Yes |
@@ -43,6 +39,7 @@ A **hidden** value is passed to the restore as a secret, so GitHub prints `***` 
 | `WELCOME_CHANNELS` | `none`, or up to five lines of `channel name \| description \| emoji`. The description is 1 to 50 characters. The emoji may be left out, and is a Unicode emoji or `:name:` of one of the server's own. | Yes |
 | `ONBOARDING_CHANNELS` | Channel names with commas between them, or `none` | Yes |
 | `BOT_NICKNAME` | Up to 32 characters, or `none` | Yes |
+| `DISCOVERY_SPLASH` | `none` only | No |
 | `VERIFICATION_LEVEL` | `none`, `low`, `medium`, `high` or `very_high` | No |
 | `NOTIFICATIONS` | `all_messages` or `only_mentions` | No |
 | `CONTENT_FILTER` | `disabled`, `members_without_roles` or `all_members` | No |
@@ -54,13 +51,12 @@ A **hidden** value is passed to the restore as a secret, so GitHub prints `***` 
 | `WELCOME_SCREEN` | `true` or `false` | No |
 | `ONBOARDING` | `true` or `false` | No |
 | `ONBOARDING_MODE` | `default` or `advanced` | No |
-| `PAUSES` | `none`, to lift pauses of invites and direct messages | No |
 
-Set only what the server can have. A banner, for example, needs boosts: with a picture set that Discord will not keep, every restore fails, and no live test runs after a failed one. Do set `RULES_CHANNEL` on a Community server: a stopped run can leave the server using a test channel for its rules, and Discord does not delete that channel until the server points elsewhere.
+Set only what the server can have. The welcome screen and onboarding, for example, need a Community server: with a setting that Discord will not keep, every restore fails, and no live test runs after a failed one. Do set `RULES_CHANNEL` on a Community server: a stopped run can leave the server using a test channel for its rules, and Discord does not delete that channel until the server points elsewhere.
 
-### Pictures
+### The icon
 
-A picture is one line of base64. A variable holds at most 48 KB, so the file can be about 36 KB. This makes the line in PowerShell and puts it on the clipboard:
+The icon is a PNG, JPEG or GIF as one line of base64. A variable holds at most 48 KB, so the file can be about 36 KB. This makes the line in PowerShell and puts it on the clipboard:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\icon.png")) | Set-Clipboard
@@ -73,8 +69,9 @@ Discord gives no way to ask what was uploaded, only the file it keeps. The resto
 - **Things the test made**: channels, categories, roles, events, AutoMod rules, templates, server and application emoji, stickers and sounds. Only a name that is `chordly-live` or `chordly_live`, or starts with one of them followed by a dash, an underscore or a space, is removed. Invites, webhooks and threads go with their channel.
 - **The bot's intents**: Server Members and Message Content on, Presence off.
 - **Server settings**: each variable above. Without `NAME` or `DESCRIPTION`, the test's `chordly-live` at the end of the name or description is still taken off.
+- **Pauses** of invites and direct messages: a running one is always lifted.
 - **The rules channel**: if Discord refuses it because the bot cannot write there, the bot allows itself that for the one request and takes it away again. Such a permission left by a stopped run is removed.
-- **The bot**: a test nickname, any server avatar or banner of its own (and its bio with them), and the `/botname` command.
+- **The bot**: a test nickname, any server avatar or banner of its own (and its bio with them), server mute or deafen, and the `/botname` command.
 - **The member bot**: its test nickname and roles, timeout, verification bypass, and server mute or deafen.
 - **The ban target**: unbanned, if it is banned and is a bot. Nobody is ever kicked or banned.
 
@@ -86,7 +83,8 @@ Before the first change the restore asks Discord which servers the bot is in, an
 |---|---|
 | Community itself, and its features | The test only reads them. |
 | The updates channel, for a bot without Administrator | Discord refuses the change (error 50013). It is compared and reported, and sent only when it differs. |
-| The mute and deafen of a member bot that is in no voice channel | Discord lifts them only in voice. It is a warning, not a failure. |
+| The mute and deafen of the bot or the member bot while it is in no voice channel | Discord lifts them only in voice. It is a warning, not a failure. |
+| The splash, banner and home header | Discord keeps them only on servers with the boosts for them, and there is no variable for them. |
 | The bot's bio on its own | Discord does not show it. It is cleared along with a test nickname or picture. |
 | Commands other than `/botname` that a stopped run replaced | The restore does not know what they were. |
 | The order of channels and roles | The test does not move what was there before. |
@@ -107,4 +105,4 @@ $env:CHORDLY_LIVE_SERVER_NAME = "<the server's name>"   # and whichever other va
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveRestoreJob
 ```
 
-`CHORDLY_LIVE_MEMBER_TOKEN` and `CHORDLY_LIVE_BAN_USER_ID` name the other two bots, and `CHORDLY_LIVE_RESTORE_REPORT` a file for the report.
+`CHORDLY_LIVE_MEMBER_TOKEN` and `CHORDLY_LIVE_BAN_USER_ID` name the other two bots (without them those are left out, with a warning), and `CHORDLY_LIVE_RESTORE_REPORT` a file for the report.

@@ -26,18 +26,8 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
 
     private const string RulesField = "rules_channel_id";
 
-    /// <summary>The CDN folder of each picture.</summary>
-    private static readonly Dictionary<string, string> s_folders = new(StringComparer.Ordinal)
-    {
-        ["icon"] = "icons",
-        ["splash"] = "splashes",
-        ["banner"] = "banners",
-        ["discovery_splash"] = "discovery-splashes",
-        ["home_header"] = "home-headers",
-    };
-
-    /// <summary>The hash Discord gave each picture that this restore uploaded.</summary>
-    private readonly Dictionary<string, string> _uploaded = new(StringComparer.Ordinal);
+    /// <summary>The hash Discord gave the icon that this restore uploaded.</summary>
+    private string? _uploadedIcon;
 
     /// <summary>The parts, in the order they are put right.</summary>
     /// <returns>The parts.</returns>
@@ -45,11 +35,7 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
     {
         yield return new("the server's settings", SettingsAsync);
         yield return new("the server's channel settings", ChannelSettingsAsync);
-        foreach (var field in values.Pictures.Keys)
-        {
-            yield return new("the server's " + Words(field), () => PictureAsync(field));
-        }
-
+        yield return new("the server's icon", IconAsync);
         yield return new("the widget", WidgetAsync);
         yield return new("the welcome screen", WelcomeScreenAsync);
         yield return new("onboarding", OnboardingAsync);
@@ -268,40 +254,40 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
     }
 
     /// <summary>
-    /// One picture. Discord tells only its hash, so the file it keeps is fetched and compared with the one wanted, and only another
+    /// The icon. Discord tells only its hash, so the file it keeps is fetched and compared with the one wanted, and only another
     /// one is uploaded.
     /// </summary>
-    /// <param name="field">Discord's name for the picture.</param>
     /// <returns>The change, when it differs.</returns>
-    private async Task<IReadOnlyList<LiveFix>> PictureAsync(string field)
+    private async Task<IReadOnlyList<LiveFix>> IconAsync()
     {
-        var hash = (string?)(await discord.ObjectAsync($"/guilds/{guild}"))[field];
-        var wanted = values.Pictures[field];
-        var what = "the server's " + Words(field);
-        if (wanted is null)
+        const string What = "the server's icon";
+        if (values.Icon is not { } icon)
         {
-            return hash is null ? [] : [new(what, () => PatchServerAsync(field, null))];
+            return [];
         }
 
-        if (hash is not null && (await discord.PictureAsync(s_folders[field], guild, hash)).AsSpan().SequenceEqual(wanted))
+        var hash = (string?)(await discord.ObjectAsync($"/guilds/{guild}"))["icon"];
+        if (icon.Value is not { } wanted)
+        {
+            return hash is null ? [] : [new(What, () => PatchServerAsync("icon", null))];
+        }
+
+        if (hash is not null && (await discord.IconAsync(guild, hash)).AsSpan().SequenceEqual(wanted))
         {
             return [];
         }
 
         // Discord may keep an upload in other bytes. What it kept of this run's own upload is the picture wanted.
-        if (hash is not null && _uploaded.GetValueOrDefault(field) == hash)
+        if (hash is not null && hash == _uploadedIcon)
         {
-            warnings.Add($"Discord keeps {what} in other bytes than given, so it is sent on every restore. Give the file Discord serves.");
+            warnings.Add($"Discord keeps {What} in other bytes than given, so it is sent on every restore. Give the file Discord serves.");
             return [];
         }
 
-        return [new(what, async () =>
+        return [new(What, async () =>
         {
-            var answer = await PatchServerAsync(field, LiveRestoreValues.DataUri(wanted));
-            if ((string?)answer?[field] is { } kept)
-            {
-                _uploaded[field] = kept;
-            }
+            var data = $"data:{LiveRestoreValues.ImageType(wanted)};base64,{Convert.ToBase64String(wanted)}";
+            _uploadedIcon = (string?)(await PatchServerAsync("icon", data))?["icon"];
         })];
     }
 
@@ -471,15 +457,10 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
         return found;
     }
 
-    /// <summary>Running pauses of invites and direct messages. Both go in one request, as the route replaces them together.</summary>
+    /// <summary>Running pauses of invites and direct messages, which are always lifted. Both go in one request, as the route replaces them together.</summary>
     /// <returns>The change, when one is running.</returns>
     private async Task<IReadOnlyList<LiveFix>> PausesAsync()
     {
-        if (!values.LiftPauses)
-        {
-            return [];
-        }
-
         var incidents = (await discord.ObjectAsync($"/guilds/{guild}"))["incidents_data"] as JsonObject;
         if (!IsAhead((string?)incidents?["invites_disabled_until"]) && !IsAhead((string?)incidents?["dms_disabled_until"]))
         {

@@ -76,16 +76,15 @@ internal sealed class LiveRestoreDiscord(RestClient rest, HttpClient pictures, T
         await RawRest.SendEmptyAsync(rest, HttpMethod.Delete, route, properties: null, limit.Token);
     }
 
-    /// <summary>Fetches one of the server's pictures as Discord keeps it.</summary>
-    /// <param name="folder">The CDN folder for that kind of picture.</param>
+    /// <summary>Fetches the server's icon as Discord keeps it.</summary>
     /// <param name="guild">ID of the server.</param>
-    /// <param name="hash">The picture's hash.</param>
+    /// <param name="hash">The icon's hash.</param>
     /// <returns>The file.</returns>
-    public async Task<byte[]> PictureAsync(string folder, ulong guild, string hash)
+    public async Task<byte[]> IconAsync(ulong guild, string hash)
     {
         using var limit = new CancellationTokenSource(patience);
         var extension = hash.StartsWith("a_", StringComparison.Ordinal) ? "gif" : "png";
-        var address = string.Create(CultureInfo.InvariantCulture, $"https://cdn.discordapp.com/{folder}/{guild}/{hash}.{extension}?size=4096");
+        var address = string.Create(CultureInfo.InvariantCulture, $"https://cdn.discordapp.com/icons/{guild}/{hash}.{extension}?size=4096");
         return await pictures.GetByteArrayAsync(new Uri(address), limit.Token);
     }
 

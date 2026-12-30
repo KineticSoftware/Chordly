@@ -21,8 +21,7 @@ public class LiveRestoreJob
             "Set CHORDLY_LIVE_RESTORE, CHORDLY_LIVE_GUILD_ID and the test bot's token to restore a test server.");
 
         using var http = new HttpClient();
-        var result = await RunAsync(
-            Environment.GetEnvironmentVariable, token => new RestClient(new BotToken(token)), http, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(5));
+        var result = await RunAsync(Environment.GetEnvironmentVariable, token => new RestClient(new BotToken(token)), http, TimeSpan.FromSeconds(5));
 
         var report = result.Report();
         TestContext.Current.TestOutputHelper?.WriteLine(report);
@@ -41,12 +40,11 @@ public class LiveRestoreJob
     /// <param name="environment">Reads an environment variable.</param>
     /// <param name="client">Makes the test bot's client from its token.</param>
     /// <param name="http">Fetches pictures from Discord's CDN.</param>
-    /// <param name="patience">How long one request may take.</param>
     /// <param name="pause">How long to wait before looking again after a change.</param>
     /// <returns>What was done and what is left.</returns>
     /// <exception cref="LiveRestoreException">The restore could not run.</exception>
     internal static async Task<LiveRestored> RunAsync(
-        Func<string, string?> environment, Func<string, RestClient> client, HttpClient http, TimeSpan patience, TimeSpan pause)
+        Func<string, string?> environment, Func<string, RestClient> client, HttpClient http, TimeSpan pause)
     {
         try
         {
@@ -72,7 +70,7 @@ public class LiveRestoreJob
                 "CHORDLY_LIVE_BAN_USER_ID",
                 text => ulong.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null);
             using var rest = client(token);
-            return await new LiveRestore(new LiveRestoreDiscord(rest, http, patience), guild, values, member, banTarget).RunAsync(pause);
+            return await new LiveRestore(new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)), guild, values, member, banTarget).RunAsync(pause);
         }
         catch (Exception e) when (e is not LiveRestoreException)
         {

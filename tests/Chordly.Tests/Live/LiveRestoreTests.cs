@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Nodes;
 
 namespace Chordly.Tests.Live;
@@ -23,16 +24,17 @@ public class LiveRestoreTests
             ("NAME", "Test server"), ("DESCRIPTION", "A place to test"), ("VERIFICATION_LEVEL", "low"), ("NOTIFICATIONS", "only_mentions"),
             ("CONTENT_FILTER", "all_members"), ("LOCALE", "en-US"), ("AFK_TIMEOUT", "300"), ("BOOST_BAR", "false"), ("SYSTEM_CHANNEL_FLAGS", "none"),
             ("SYSTEM_CHANNEL", "general"), ("RULES_CHANNEL", "#rules"), ("UPDATES_CHANNEL", "general"), ("AFK_CHANNEL", "lounge"),
-            ("SAFETY_ALERTS_CHANNEL", "none"), ("ICON", "none"), ("SPLASH", "none"), ("BANNER", "none"), ("DISCOVERY_SPLASH", "none"),
-            ("HOME_HEADER", "none"), ("WIDGET", "false"), ("WIDGET_CHANNEL", "none"), ("WELCOME_SCREEN", "false"), ("WELCOME_DESCRIPTION", "Welcome"),
+            ("SAFETY_ALERTS_CHANNEL", "none"), ("ICON", "none"), ("DISCOVERY_SPLASH", "None"),
+            ("WIDGET", "false"), ("WIDGET_CHANNEL", "none"), ("WELCOME_SCREEN", "false"), ("WELCOME_DESCRIPTION", "Welcome"),
             ("WELCOME_CHANNELS", "none"), ("ONBOARDING", "false"), ("ONBOARDING_MODE", "default"), ("ONBOARDING_CHANNELS", "none"),
-            ("PAUSES", "none"), ("BOT_NICKNAME", "none"), ("CHORDLY_LIVE_MEMBER_TOKEN", LiveRestoreFake.TokenOf(LiveRestoreFake.Member)),
+            ("BOT_NICKNAME", "none"), ("CHORDLY_LIVE_MEMBER_TOKEN", LiveRestoreFake.TokenOf(LiveRestoreFake.Member)),
             ("CHORDLY_LIVE_BAN_USER_ID", LiveRestoreFake.Text(LiveRestoreFake.Target)));
 
         Assert.Empty(fake.Writes);
         Assert.Empty(result.Changed);
         Assert.Empty(result.Left);
         Assert.Empty(result.Unset);
+        Assert.Empty(result.Warnings);
         Assert.Contains("Nothing had to be put back.", result.Report(), StringComparison.Ordinal);
     }
 
@@ -89,8 +91,48 @@ public class LiveRestoreTests
         var refused = await Assert.ThrowsAsync<LiveRestoreException>(() => fake.RunAsync());
 
         Assert.Empty(fake.Writes);
+        Assert.Single(fake.Handler.Requests);
         Assert.StartsWith("Nothing was changed.", refused.Message, StringComparison.Ordinal);
         Assert.All([.. s_secrets, "555555555555555555", "A real server"], secret => Assert.DoesNotContain(secret, refused.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>One of the two reads everything waits for is made again when it fails.</summary>
+    /// <param name="path">The read that fails.</param>
+    /// <param name="failures">How many times it fails.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData("/users/@me/guilds", 1)]
+    [InlineData("/users/@me/guilds", LiveRestore.Rounds - 1)]
+    [InlineData("/users/@me", LiveRestore.Rounds - 1)]
+    public async Task An_opening_read_is_made_again(string path, int failures)
+    {
+        var fake = new LiveRestoreFake();
+        fake.Server["name"] = "Test server chordly-live";
+        var answer = fake.Handler.Override!;
+        var failed = 0;
+        fake.Handler.Override = request => request.PathAndQuery == path && failed < failures && ++failed > 0
+            ? new HttpResponseMessage(HttpStatusCode.BadGateway)
+            : answer(request);
+
+        var result = await fake.RunAsync();
+
+        Assert.Equal(failures, failed);
+        Assert.Empty(result.Left);
+        Assert.Equal("Test server", (string?)fake.Server["name"]);
+    }
+
+    /// <summary>A read that keeps failing stops the run, with nothing changed.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task An_opening_read_that_keeps_failing_stops_the_run()
+    {
+        var fake = new LiveRestoreFake();
+        fake.Handler.Override = _ => new HttpResponseMessage(HttpStatusCode.BadGateway);
+
+        var stopped = await Assert.ThrowsAsync<LiveRestoreException>(() => fake.RunAsync());
+
+        Assert.Equal("The restore stopped: HTTP 502", stopped.Message);
+        Assert.Equal(LiveRestore.Rounds, fake.Handler.Requests.Count);
     }
 
     /// <summary>A variable that holds something it cannot stops the run before Discord is asked anything.</summary>

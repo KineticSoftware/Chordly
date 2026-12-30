@@ -12,9 +12,9 @@ public class LiveRestoreValuesTests
         var values = Read(
             ("VERIFICATION_LEVEL", "very_high"), ("NOTIFICATIONS", "all_messages"), ("CONTENT_FILTER", "disabled"), ("AFK_TIMEOUT", "3600"),
             ("BOOST_BAR", "true"), ("SYSTEM_CHANNEL_FLAGS", "join_messages, setup_tips"), ("DESCRIPTION", "none"), ("LOCALE", "es-419"),
-            ("SYSTEM_CHANNEL", "#general"), ("AFK_CHANNEL", "none"), ("ICON", s_picture), ("SPLASH", s_picture[(s_picture.IndexOf(',') + 1)..]), ("BANNER", "none"),
+            ("SYSTEM_CHANNEL", "#general"), ("AFK_CHANNEL", "None"), ("ICON", s_picture), ("DISCOVERY_SPLASH", "NONE"),
             ("WELCOME_CHANNELS", "general | Say hello | 👋\n #rules | Read this \n"), ("ONBOARDING_CHANNELS", "general, #rules"), ("ONBOARDING_MODE", "advanced"),
-            ("BOT_NICKNAME", "none"), ("PAUSES", "none"), ("NAME", "  "));
+            ("BOT_NICKNAME", "none"), ("NAME", "  "));
 
         Assert.Equal(4, values.Numbers["verification_level"]);
         Assert.Equal(0, values.Numbers["default_message_notifications"]);
@@ -26,15 +26,12 @@ public class LiveRestoreValuesTests
         Assert.Equal("es-419", values.Texts["preferred_locale"]);
         Assert.Equal("general", values.Channels["system_channel_id"]);
         Assert.Null(values.Channels["afk_channel_id"]);
-        Assert.Equal(values.Pictures["icon"], values.Pictures["splash"]);
-        Assert.Equal("image/png", LiveRestoreValues.ImageType(values.Pictures["icon"]));
-        Assert.Equal(s_picture, LiveRestoreValues.DataUri(values.Pictures["icon"]));
-        Assert.Null(values.Pictures["banner"]);
+        Assert.Equal(Convert.FromBase64String(s_picture.Split(',')[1]), values.Icon!.Value);
+        Assert.Null(values.Texts["discovery_splash"]);
         Assert.Equal([new WantedWelcomeChannel("general", "Say hello", "👋"), new WantedWelcomeChannel("rules", "Read this", null)], values.WelcomeChannels!.Value);
         Assert.Equal(["general", "rules"], values.OnboardingChannels!.Value);
         Assert.Equal(1, values.OnboardingMode!.Value);
         Assert.Null(values.BotNickname!.Value);
-        Assert.True(values.LiftPauses);
 
         // A blank value is no value: the name is left alone.
         Assert.False(values.Texts.ContainsKey("name"));
@@ -50,11 +47,10 @@ public class LiveRestoreValuesTests
         Assert.Empty(values.Texts);
         Assert.Empty(values.Numbers);
         Assert.Empty(values.Channels);
-        Assert.Empty(values.Pictures);
+        Assert.Null(values.Icon);
         Assert.Null(values.BoostBar);
         Assert.Null(values.Widget);
         Assert.Null(values.WelcomeChannels);
-        Assert.False(values.LiftPauses);
         Assert.Equal(values.Variables, values.Unset);
     }
 
@@ -76,19 +72,53 @@ public class LiveRestoreValuesTests
     [InlineData("ONBOARDING", "enabled")]
     [InlineData("ONBOARDING_MODE", "simple")]
     [InlineData("WELCOME_CHANNELS", "secretchannel")]
-    [InlineData("PAUSES", "never")]
+    [InlineData("SYSTEM_CHANNEL_FLAGS", ",")]
+    [InlineData("ONBOARDING_CHANNELS", " , ")]
+    [InlineData("DISCOVERY_SPLASH", "bm90IGEgcGljdHVyZQ==")]
+    [InlineData("NAME", "None")]
     [InlineData("BOT_NICKNAME", "a nickname far too long for Discord to take")]
     [InlineData("ICON", "bm90IGEgcGljdHVyZQ==")]
-    [InlineData("HOME_HEADER", "picture.png")]
+    [InlineData("ICON", "data:image/png")]
     public void A_wrong_value_names_the_variable_and_not_the_value(string variable, string value)
     {
         var refused = Assert.Throws<LiveRestoreException>(() => Read((variable, value)));
 
         Assert.Contains(LiveRestoreValues.Prefix + variable, refused.Message, StringComparison.Ordinal);
-        if (value is not ("none" or "x" or "on" or "off" or "yes" or "61"))
+        if (value is not ("none" or "None" or "x" or "," or " , " or "on" or "off" or "yes" or "61"))
         {
             Assert.DoesNotContain(value, refused.Message, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary><c>none</c> empties a list, however it is written.</summary>
+    [Fact]
+    public void None_empties_a_list()
+    {
+        var values = Read(("SYSTEM_CHANNEL_FLAGS", "None"), ("ONBOARDING_CHANNELS", "NONE"), ("WELCOME_CHANNELS", "nOnE"), ("VERIFICATION_LEVEL", "None"), ("ICON", "None"));
+
+        Assert.Equal(0, values.Numbers["system_channel_flags"]);
+        Assert.Empty(values.OnboardingChannels!.Value);
+        Assert.Empty(values.WelcomeChannels!.Value);
+        Assert.Equal(0, values.Numbers["verification_level"]);
+        Assert.Null(values.Icon!.Value);
+    }
+
+    /// <summary>A picture is one that starts and ends as its type does, so one that was cut off is refused.</summary>
+    /// <param name="type">The type it is.</param>
+    /// <param name="file">The whole of a small file of that type, in hexadecimal.</param>
+    [Theory]
+    [InlineData("image/png", "89504E470D0A1A0A0000000049454E44AE426082")]
+    [InlineData("image/jpeg", "FFD8FFE000000000FFD9")]
+    [InlineData("image/gif", "47494638396100003B")]
+    public void A_picture_that_is_cut_off_is_not_taken(string type, string file)
+    {
+        var whole = Convert.FromHexString(file);
+
+        Assert.Equal(type, LiveRestoreValues.ImageType(whole));
+        Assert.Null(LiveRestoreValues.ImageType(whole.AsSpan(..^1)));
+        var refused = Assert.Throws<LiveRestoreException>(() => Read(("ICON", Convert.ToBase64String(whole[..^1]))));
+        Assert.Contains("CHORDLY_LIVE_SERVER_ICON ", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(whole, Read(("ICON", Convert.ToBase64String(whole))).Icon!.Value);
     }
 
     /// <summary>Every wrong variable is named at once.</summary>

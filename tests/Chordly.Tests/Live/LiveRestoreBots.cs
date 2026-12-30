@@ -29,22 +29,28 @@ internal sealed class LiveRestoreBots(LiveRestoreDiscord discord, ulong guild, u
     /// <summary>Discord's code for a voice change to a member who is in no voice channel.</summary>
     private const int NotInVoice = 40032;
 
-    private bool _cannotUnmute;
+    /// <summary>The accounts Discord would not unmute, as they are in no voice channel.</summary>
+    private readonly HashSet<ulong> _notInVoice = [];
 
-    /// <summary>The test bot's limited intents.</summary>
-    /// <returns>The part.</returns>
-    public IEnumerable<LivePart> IntentParts() => [new("the bot's intents", IntentsAsync)];
-
-    /// <summary>The test bot's nickname, pictures and commands.</summary>
-    /// <returns>The parts.</returns>
-    public IEnumerable<LivePart> ProfileParts() => [new("the bot's profile", ProfileAsync), new("the bot's commands", CommandsAsync)];
-
-    /// <summary>The member bot and the ban target, when they are named.</summary>
+    /// <summary>The test bot's intents, profile and commands, and the member bot and the ban target when they are named.</summary>
     /// <param name="member">User ID of the member bot, or null.</param>
     /// <param name="banTarget">User ID of the ban target, or null.</param>
     /// <returns>The parts.</returns>
-    public IEnumerable<LivePart> OtherBotParts(ulong? member, ulong? banTarget)
+    public IEnumerable<LivePart> Parts(ulong? member, ulong? banTarget)
     {
+        yield return new("the bot's intents", IntentsAsync);
+        yield return new("the bot's profile", ProfileAsync);
+        yield return new("the bot's commands", CommandsAsync);
+        if (member is null)
+        {
+            warnings.Add("CHORDLY_LIVE_MEMBER_TOKEN is not set, so the member bot was not looked at.");
+        }
+
+        if (banTarget is null)
+        {
+            warnings.Add("CHORDLY_LIVE_BAN_USER_ID is not set, so the ban target was not looked at.");
+        }
+
         if (member == bot || banTarget == bot || (banTarget is not null && banTarget == member))
         {
             warnings.Add("Two of the test bot, the member bot and the ban target are one account, so the other two were left alone.");
@@ -90,8 +96,9 @@ internal sealed class LiveRestoreBots(LiveRestoreDiscord discord, ulong guild, u
     }
 
     /// <summary>
-    /// The nickname, and the server avatar, banner and bio, which the live test takes away when it is done. Discord does not show a
-    /// bot's bio, so it is cleared along with a nickname or a picture that the test left.
+    /// The nickname, and the server avatar, banner and bio, which the live test takes away when it is done, and the server mute and
+    /// deafen it puts on the bot in voice. Discord does not show a bot's bio, so it is cleared along with a nickname or a picture
+    /// that the test left.
     /// </summary>
     /// <returns>The changes.</returns>
     private async Task<IReadOnlyList<LiveFix>> ProfileAsync()
@@ -120,6 +127,7 @@ internal sealed class LiveRestoreBots(LiveRestoreDiscord discord, ulong guild, u
             found.Add(new("the bot's server avatar or banner", () => ChangeSelfAsync(new() { ["avatar"] = null, ["banner"] = null, ["bio"] = string.Empty })));
         }
 
+        AddUnmute(found, me, bot, "bot");
         return found;
     }
 
@@ -170,36 +178,47 @@ internal sealed class LiveRestoreBots(LiveRestoreDiscord discord, ulong guild, u
             found.Add(new("the member bot's verification bypass", () => ChangeAsync(new() { ["flags"] = flags & ~(int)GuildUserFlags.BypassesVerification })));
         }
 
-        if ((bool?)now["mute"] == true || (bool?)now["deaf"] == true)
-        {
-            if (_cannotUnmute)
-            {
-                warnings.Add("The member bot is still server muted or deafened. Discord lifts that only while it is in a voice channel, which the live test joins.");
-            }
-            else
-            {
-                found.Add(new("the member bot's server mute or deafen", UnmuteAsync));
-            }
-        }
-
+        AddUnmute(found, now, member, "member bot");
         await AddRolesAsync(found, member, now["roles"] as JsonArray);
         return found;
 
         Task ChangeAsync(JsonObject body) => discord.SendAsync(HttpMethod.Patch, $"/guilds/{guild}/members/{member}", body);
+    }
 
-        async Task UnmuteAsync()
+    /// <summary>
+    /// Adds the lifting of a server mute or deafen. Discord lifts them only while the account is in a voice channel; when it has
+    /// said so, a warning stands in place of the change, so that it does not hold up every run after this one.
+    /// </summary>
+    /// <param name="found">Where the change goes.</param>
+    /// <param name="now">The member as Discord has it.</param>
+    /// <param name="user">ID of the member.</param>
+    /// <param name="who">What it is called in the report.</param>
+    private void AddUnmute(List<LiveFix> found, JsonObject now, ulong user, string who)
+    {
+        if ((bool?)now["mute"] != true && (bool?)now["deaf"] != true)
+        {
+            return;
+        }
+
+        if (_notInVoice.Contains(user))
+        {
+            warnings.Add($"The {who} is still server muted or deafened. Discord lifts that only while it is in a voice channel, which the live test joins.");
+            return;
+        }
+
+        found.Add(new($"the {who}'s server mute or deafen", async () =>
         {
             try
             {
-                await ChangeAsync(new() { ["mute"] = false, ["deaf"] = false });
+                await discord.SendAsync(HttpMethod.Patch, $"/guilds/{guild}/members/{user}", new JsonObject { ["mute"] = false, ["deaf"] = false });
             }
             catch (RestException e) when (e.Error?.Code == NotInVoice)
             {
                 // Not a change that was made, so it is thrown on; the next look warns in its place.
-                _cannotUnmute = true;
+                _notInVoice.Add(user);
                 throw;
             }
-        }
+        }));
     }
 
     /// <summary>Adds a change for each of the test's roles that the member bot holds.</summary>
