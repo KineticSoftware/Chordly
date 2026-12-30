@@ -23,8 +23,8 @@ internal static class ChannelDetails
         var channel = await ChannelDescriptions.GetInGuildAsync(rest, guildId, channelId, cancellationToken);
         var roles = HasRoleOverwrite(channel) ? await rest.GetGuildRolesAsync(guildId.Value, cancellationToken: cancellationToken) : [];
         var stage = channel is StageGuildChannel ? await ChannelOps.FindStageAsync(rest, channelId, cancellationToken) : null;
-        var members = channel is GuildThread ? await FindThreadMembersAsync(rest, channelId, cancellationToken) : null;
-        return Text(channel, roles, stage, members);
+        var (members, refused) = channel is GuildThread ? await FindThreadMembersAsync(rest, channelId, cancellationToken) : default;
+        return Text(channel, roles, stage, members, refused);
     }
 
     /// <summary>Builds the text from what was fetched.</summary>
@@ -32,8 +32,9 @@ internal static class ChannelDetails
     /// <param name="roles">The server's roles, or none when no role has an overwrite.</param>
     /// <param name="stage">The live stage of a stage channel, or null when none is live.</param>
     /// <param name="members">The first members of a thread, or null when they could not be listed.</param>
+    /// <param name="membersRefused">Whether Discord refused to list them.</param>
     /// <returns>The text.</returns>
-    internal static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members)
+    internal static string Text(IGuildChannel channel, IReadOnlyList<Role> roles, StageInstance? stage, List<ThreadUser>? members, bool membersRefused = false)
     {
         var sb = StringBuilders.Rent();
         ChannelDescriptions.AppendInfo(sb, channel);
@@ -64,7 +65,7 @@ internal static class ChannelDetails
 
         if (channel is GuildThread)
         {
-            AppendThreadMembers(sb, members);
+            AppendThreadMembers(sb, members, membersRefused);
         }
 
         return StringBuilders.ToStringAndReturn(sb);
@@ -90,27 +91,29 @@ internal static class ChannelDetails
     /// <param name="rest">The Discord REST client.</param>
     /// <param name="threadId">ID of the thread.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The members, or null when Discord does not let the bot list them.</returns>
-    private static async Task<List<ThreadUser>?> FindThreadMembersAsync(RestClient rest, ChannelId threadId, CancellationToken cancellationToken)
+    /// <returns>The members, or null when they could not be listed, and whether that is because Discord refused access.</returns>
+    private static async Task<(List<ThreadUser>? Members, bool Refused)> FindThreadMembersAsync(RestClient rest, ChannelId threadId, CancellationToken cancellationToken)
     {
         try
         {
-            return await rest.GetGuildThreadUsersAsync(threadId.Value).Take(MaxThreadMembersShown).ToListAsync(cancellationToken);
+            return (await rest.GetGuildThreadUsersAsync(threadId.Value).Take(MaxThreadMembersShown).ToListAsync(cancellationToken), false);
         }
-        catch (RestException)
+        catch (RestException ex)
         {
-            return null;
+            // 50001 is how Discord refuses a member list to a bot without the intent; other failures say nothing about it.
+            return (null, ex.Error?.Code == 50001);
         }
     }
 
     /// <summary>Adds the first members of a thread.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="members">The members, or null when they could not be listed.</param>
-    private static void AppendThreadMembers(StringBuilder sb, List<ThreadUser>? members)
+    /// <param name="refused">Whether Discord refused to list them.</param>
+    private static void AppendThreadMembers(StringBuilder sb, List<ThreadUser>? members, bool refused)
     {
         if (members is null)
         {
-            sb.Append("\n(Thread members could not be listed.)");
+            sb.Append("\n(Thread members could not be listed.").Append(refused ? " Listing them needs the Server Members intent.)" : ")");
             return;
         }
 

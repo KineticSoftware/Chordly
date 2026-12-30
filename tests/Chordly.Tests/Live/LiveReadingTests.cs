@@ -163,4 +163,15 @@ public class LiveReadingTests
 
         Assert.Equal("100000000000000002", LiveSmokeTests.ExceptionId().Match(answer).Groups[1].Value);
     }
+
+    [Theory]
+    [InlineData(true, "Discord error 50001. It needs the Server Members intent.", "Expected")]
+    [InlineData(true, "Discord error 50001. Check that the bot can view it.", "Failed")]
+    [InlineData(false, "Members (1): the Server Members intent, Discord error 50001", "Failed")]
+    public void A_refusal_the_run_caused_has_to_be_an_error_that_says_so(bool isError, string answer, string outcome)
+        => Assert.Equal(outcome, LiveRun.JudgeRefusal(isError, answer, "why", ["Discord error 50001", "Server Members intent"]).Outcome.ToString());
+
+    [Fact]
+    public void An_answer_that_should_have_been_refused_is_not_put_in_the_public_report()
+        => Assert.DoesNotContain("somebody", LiveRun.JudgeRefusal(false, "Members (1): somebody", "why", []).Note, StringComparison.Ordinal);
 }

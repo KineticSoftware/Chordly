@@ -74,7 +74,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
 
         if (role is { } wanted)
         {
-            return await DiscordErrors.RunAsync(() => RoleMembers.ListAsync(rest, guild, wanted, limit, after_, cancellationToken));
+            return await DiscordErrors.RunAsync(() => RoleMembers.ListAsync(rest, guild, wanted, limit, after_, cancellationToken), refusedNote: DiscordErrors.MembersIntentNote);
         }
 
         if (user is { } id)
@@ -84,7 +84,7 @@ public sealed class MemberTools(RestClient rest, GuildResolver guilds, BotUser b
 
         return text is not null
             ? await DiscordErrors.RunAsync(() => MemberLookup.SearchAsync(rest, guild, text, limit, cancellationToken))
-            : await DiscordErrors.RunAsync(() => MemberLookup.PageAsync(rest, guild, limit, after_, cancellationToken));
+            : await DiscordErrors.RunAsync(() => MemberLookup.PageAsync(rest, guild, limit, after_, cancellationToken), refusedNote: DiscordErrors.MembersIntentNote);
     }
 
     /// <summary>
