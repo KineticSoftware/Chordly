@@ -94,6 +94,16 @@ public class ChannelToolsTests
     }
 
     [Fact]
+    public async Task Creating_a_channel_passes_the_reason_on_for_the_audit_log()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), DefaultGuild, configure: options => options.Preview = true);
+
+        var (_, text) = await CallAsync(server, "save_channel", ("name", "x"), ("type", "text"), ("reason", "für später"));
+
+        Assert.Contains("Audit log reason: für später", text, StringComparison.Ordinal); // preview mode shows what would be sent
+    }
+
+    [Fact]
     public async Task Creating_a_voice_channel_sends_bitrate_and_user_limit()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Post, $"/guilds/{GuildId}/channels", Voice());

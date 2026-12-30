@@ -178,7 +178,7 @@ public sealed class ChannelTools(RestClient rest, GuildResolver guilds, IDiscord
         if (string.IsNullOrWhiteSpace(channelId))
         {
             var properties = settings.ToNewChannel();
-            var created = await DiscordErrors.RunAsync(() => ChannelOps.CreateAsync(rest, guild, properties, cancellationToken));
+            var created = await DiscordErrors.RunAsync(() => ChannelOps.CreateAsync(rest, guild, properties, reason, cancellationToken));
             return ChannelDescriptions.Created(created, properties.Type);
         }
 
