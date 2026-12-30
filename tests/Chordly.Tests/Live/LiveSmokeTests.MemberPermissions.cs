@@ -101,10 +101,10 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("send_message", "in a thread, without Send Messages", _text, View | Speak, Speak), ["Message sent successfully"], ("channelId", theirs), ("content", "in the thread"));
             await NeedsAsync(new("add_thread_member", "somebody else", _text, View | Speak, Speak), [$"Added user {_bot}"], ("threadId", theirs), ("userId", _bot));
             await NeedsAsync(new("remove_thread_member", "somebody else", _text, View | Manage, Manage), [$"Removed user {_bot}"], ("threadId", theirs), ("userId", _bot));
-            // Discord also wants one of three permissions to read or write there, whichever it is.
+            // Discord also wants the permission to write there. An edit that changes nothing is taken without it.
             // Not the name: Discord takes only two new names in ten minutes.
-            await WithoutAsync(new("save_channel", "somebody else's thread, and cannot read or write in it", _text, View | Manage | History, History), ("channelId", theirs), ("slowmode", 5));
-            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage | History, Manage), [theirs], ("channelId", theirs), ("slowmode", 5));
+            await WithoutAsync(new("save_channel", "somebody else's thread, and cannot write in it", _text, View | Manage | Speak, Speak), ("channelId", theirs), ("slowmode", 5));
+            await NeedsAsync(new("save_channel", "somebody else's thread", _text, View | Manage | Speak, Manage), [theirs], ("channelId", theirs), ("slowmode", 5));
 
             // Who started a thread may remove others from it only when it is private.
             await OnlyInAsync(_text, View | Speak | Permissions.CreatePublicThreads | Permissions.CreatePrivateThreads);
@@ -141,7 +141,7 @@ public partial class LiveSmokeTests
             await NeedsAsync(new("edit_invite_targets", "of somebody else's invite", null, Permissions.ManageGuild, Permissions.ManageGuild), ["added 1 and removed 0 users"], ("inviteCode", theirs), ("addUserIds", _bot));
             await HoldAsync(0);
             await NeedsAsync(new("get_invites", "of a channel", _text, View | Manage, Manage), [theirs], ("channelId", _text));
-            // One that is for some people only is the server's to manage. The step before took everything else away in the channel.
+            // Discord does not show one that is for some people only to this bot, so it has to be found in the server's list.
             await FreeAsync(_text, View);
             await NeedsAsync(new("delete_invite", "somebody else's that is for some people", null, Permissions.ManageGuild, Permissions.ManageGuild), ["Successfully deleted invite"], ("inviteCode", theirs));
             var open = (string)(await RawRest.SendAsync(stage.BotRest, HttpMethod.Post, $"/channels/{_text}/invites", new JsonObject { ["max_age"] = 600, ["unique"] = true }, null, LiveStop.Token))!["code"]!;

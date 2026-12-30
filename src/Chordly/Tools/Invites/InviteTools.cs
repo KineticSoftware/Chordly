@@ -84,7 +84,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_invites", Title = "Get invites", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Optional = Permissions.ManageGuild | Permissions.ViewAuditLog | Permissions.ViewChannel | Permissions.ManageChannels,
-        When = "Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite")]
+        When = "Listing needs Manage Server or View Audit Log for the whole server's invites, or View Channels and Manage Channels with a channelId. Looking up one inviteCode needs no permission and works for any public invite, but not for one that only some people may use, unless the bot made it or is one of them")]
     [Description("Look up one invite (give inviteCode: a code or discord.gg link; works for any public invite), or list the active invites of the server with their statistics, or only those of one channel (channelId)")]
     public async Task<string> GetInvites(
         [Description("Discord server ID (optional if a default server is configured)")] string? guildId = null,

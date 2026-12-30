@@ -92,8 +92,7 @@ internal sealed partial class LiveMembersFake
         }
 
         // Without Connect, Discord takes Manage Channels away on a voice or stage channel as well.
-        const Permissions ReadsOrWrites = Permissions.SendMessages | Permissions.SendMessagesInThreads | Permissions.ReadMessageHistory;
-        if (isThread && method == "PATCH" && (may & ReadsOrWrites) == 0)
+        if (isThread && method == "PATCH" && !may.HasFlag(Permissions.SendMessagesInThreads))
         {
             return Denied(50001);
         }
@@ -339,6 +338,12 @@ internal sealed partial class LiveMembersFake
         {
             if (request.Method == HttpMethod.Get)
             {
+                // One that is for some people only is not shown to anybody else.
+                if (users.Count > 0 && !users.Contains(by) && _inviters[path[1]] != by)
+                {
+                    return Denied();
+                }
+
                 return Json(Parse(FakeDiscordHandler.InviteJson(path[1], Number(_inviteChannels[path[1]]))));
             }
 
