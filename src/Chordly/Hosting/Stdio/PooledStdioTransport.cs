@@ -46,7 +46,8 @@ internal sealed partial class PooledStdioTransport(Stream input, Stream output, 
         await _sendLock.WaitAsync(cancellationToken);
         try
         {
-            _writer ??= new Utf8JsonWriter(_buffer);
+            // As deep as the library's serializer goes; a writer on its own would go much further.
+            _writer ??= new Utf8JsonWriter(_buffer, new JsonWriterOptions { MaxDepth = 64 });
             _writer.Reset(_buffer);
             JsonSerializer.Serialize(_writer, message, s_message);
             if (_logger.IsEnabled(LogLevel.Trace))

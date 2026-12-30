@@ -583,13 +583,19 @@ public class ProgramTests
             await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
             await process.StandardInput.FlushAsync(timeout.Token);
 
-            using var initialized = System.Text.Json.JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
-            using var tools = System.Text.Json.JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+            // The server answers requests side by side, so the two answers can come in either order.
+            var answers = new Dictionary<int, System.Text.Json.JsonElement>();
+            while (answers.Count < 2)
+            {
+                using var line = System.Text.Json.JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(timeout.Token))!);
+                answers.Add(line.RootElement.GetProperty("id").GetInt32(), line.RootElement.GetProperty("result").Clone());
+            }
+
             process.StandardInput.Close();
             await process.WaitForExitAsync(timeout.Token);
 
-            Assert.Equal(1, initialized.RootElement.GetProperty("id").GetInt32());
-            Assert.Equal(ExpectedTools.Count, tools.RootElement.GetProperty("result").GetProperty("tools").GetArrayLength());
+            Assert.True(answers[1].TryGetProperty("serverInfo", out _));
+            Assert.Equal(ExpectedTools.Count, answers[2].GetProperty("tools").GetArrayLength());
             Assert.Equal(0, process.ExitCode);
             Assert.DoesNotContain("PooledStdioTransport", await error, StringComparison.Ordinal);
         }

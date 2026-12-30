@@ -1,3 +1,4 @@
+using System.Reflection;
 using Chordly.Access;
 using Chordly.Common;
 using Chordly.Configuration;
@@ -115,9 +116,15 @@ internal static class ServiceCollectionExtensions
     /// <param name="builder">The MCP server builder.</param>
     /// <returns>The same builder.</returns>
     internal static IMcpServerBuilder WithChordlyStdio(this IMcpServerBuilder builder)
-        => builder.WithChordlyStdio(
-            () => new CancellableStdinStream(Console.OpenStandardInput()),
-            () => new BufferedStream(Console.OpenStandardOutput()));
+        => builder.WithChordlyStdio(StandardInput, StandardOutput);
+
+    /// <summary>The process's input. A console read cannot be cancelled, so the stream stops waiting for it when the server stops.</summary>
+    /// <returns>The stream.</returns>
+    internal static Stream StandardInput() => new CancellableStdinStream(Console.OpenStandardInput());
+
+    /// <summary>The process's output, buffered; the transport flushes it after every message.</summary>
+    /// <returns>The stream.</returns>
+    internal static Stream StandardOutput() => new BufferedStream(Console.OpenStandardOutput());
 
     /// <summary>Adds the stdio transport over two streams. Tests and benchmarks use this too, so they run the server's own transport.</summary>
     /// <param name="builder">The MCP server builder.</param>
@@ -128,10 +135,11 @@ internal static class ServiceCollectionExtensions
     {
         // This adds what runs a session over a transport. It adds the library's own transport too, which is replaced before it is made.
         builder.WithStdioServerTransport();
+        // The name it logs is the one the library's transport would: the server's, or else the program's.
         builder.Services.Replace(ServiceDescriptor.Singleton<ITransport>(services => new PooledStdioTransport(
             input(),
             output(),
-            services.GetRequiredService<IOptions<McpServerOptions>>().Value.ServerInfo?.Name,
+            services.GetRequiredService<IOptions<McpServerOptions>>().Value.ServerInfo?.Name ?? Assembly.GetEntryAssembly()?.GetName().Name,
             services.GetService<ILoggerFactory>())));
         return builder;
     }

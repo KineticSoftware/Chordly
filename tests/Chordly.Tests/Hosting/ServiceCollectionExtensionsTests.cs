@@ -88,4 +88,14 @@ public class ServiceCollectionExtensionsTests
         Assert.IsType<PooledStdioTransport>(transport);
         Assert.Equal(2, opened);
     }
+
+    [Fact]
+    public void The_processs_input_can_be_stopped_and_its_output_is_buffered()
+    {
+        using var input = ServiceCollectionExtensions.StandardInput();
+        using var output = ServiceCollectionExtensions.StandardOutput();
+
+        Assert.IsType<CancellableStdinStream>(input);
+        Assert.IsType<BufferedStream>(output);
+    }
 }

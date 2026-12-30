@@ -13,6 +13,8 @@ namespace Chordly.Tests.Hosting.Stdio;
 /// <summary>Chordly's stdio transport against the MCP library's, which it stands in for.</summary>
 public class PooledStdioTransportTests
 {
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     /// <summary>Input that says nothing until the transport is disposed.</summary>
@@ -58,12 +60,35 @@ public class PooledStdioTransportTests
     }
 
     [Fact]
+    public async Task A_message_is_flushed_when_it_is_sent()
+    {
+        using var written = new MemoryStream();
+        // As in production: a short answer stays in the buffer unless it is flushed, and the client waits for it.
+        await using var transport = new PooledStdioTransport(Silence(), new BufferedStream(written, 4096));
+
+        await transport.SendMessageAsync(Answer(15, "short"), Token);
+
+        Assert.EndsWith("\n", Encoding.UTF8.GetString(written.ToArray()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_message_nested_deeper_than_the_library_writes_is_refused_as_the_library_refuses_it()
+    {
+        var deep = new string('[', 100) + new string(']', 100);
+        var message = new JsonRpcResponse { Id = new RequestId(16), Result = JsonNode.Parse(deep, documentOptions: new JsonDocumentOptions { MaxDepth = 200 }) };
+
+        await Assert.ThrowsAsync<IOException>(() => SentBy((input, output) => new StreamServerTransport(input, output), message));
+        await Assert.ThrowsAsync<IOException>(() => SentBy((input, output) => new PooledStdioTransport(input, output), message));
+    }
+
+    [Fact]
     public async Task Messages_sent_at_the_same_time_do_not_mix()
     {
         using var written = new MemoryStream();
         await using var transport = new PooledStdioTransport(Silence(), new SlowStream(written));
 
-        await Task.WhenAll(Enumerable.Range(1, 40).Select(i => transport.SendMessageAsync(Answer(i, new string((char)('a' + (i % 26)), 20_000 + i)), Token)));
+        await Task.WhenAll(Enumerable.Range(1, 40).Select(i => transport.SendMessageAsync(Answer(i, new string((char)('a' + (i % 26)), 20_000 + i)), Token)))
+            .WaitAsync(Patience, Token);
 
         var lines = Encoding.UTF8.GetString(written.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var texts = lines.Select(line => JsonNode.Parse(line)!).ToDictionary(node => (int)node["id"]!, node => (string)node["result"]!["content"]![0]!["text"]!);
@@ -82,7 +107,7 @@ public class PooledStdioTransportTests
 
         await input.Writer.WriteAsync("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":5}\n"u8.ToArray(), Token);
         using var reader = new StreamReader(output.Reader.AsStream());
-        var answer = await reader.ReadLineAsync(Token);
+        var answer = await reader.ReadLineAsync(Token).AsTask().WaitAsync(Patience, Token); // a lost answer fails, rather than hangs
 
         Assert.Equal(7, (int)JsonNode.Parse(answer!)!["id"]!);
         Assert.NotNull(JsonNode.Parse(answer!)!["error"]);
@@ -118,7 +143,9 @@ public class PooledStdioTransportTests
         using var written = new MemoryStream();
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var output = new SlowStream(written) { OnWrite = cancel.Cancel };
-        await using var transport = new PooledStdioTransport(Silence(), output);
+        var logs = new CapturedLogs();
+        using var factory = LoggerFactory.Create(logging => logging.AddProvider(logs));
+        await using var transport = new PooledStdioTransport(Silence(), output, loggerFactory: factory);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.SendMessageAsync(Answer(10, "stopped"), cancel.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transport.SendMessageAsync(Answer(11, "never begun"), cancel.Token));
@@ -126,6 +153,7 @@ public class PooledStdioTransportTests
         await transport.SendMessageAsync(Answer(12, "after"), Token);
 
         Assert.Equal(12, (int)JsonNode.Parse(written.ToArray())!["id"]!);
+        Assert.DoesNotContain(logs.Lines, line => line.Level >= LogLevel.Warning);
     }
 
     [Fact]

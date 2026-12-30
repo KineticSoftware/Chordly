@@ -142,6 +142,7 @@ A few settings have no `CHORDLY_` name. They are .NET configuration keys, and yo
 | `Discord__ToolCallTimeoutSeconds` | The time limit of one tool call. The default is `120`. `0` turns the limit off. A call that reaches it returns a retryable error instead of hanging. |
 | `Logging__LogLevel__NetCord` | `Debug` shows every request to Discord. |
 | `Logging__LogLevel__Chordly.Tools` | `Warning` shows only failed tool calls. |
+| `Logging__LogLevel__Chordly.Hosting.Stdio` | `Trace` shows every message read and sent over stdio, with what is in it. |
 
 ## A starter file
 
