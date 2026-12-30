@@ -66,6 +66,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
 
     private string _guildId = string.Empty;
+    private HashSet<string>? _takeServer;
 
     /// <summary>
     /// The bot's answer about the servers it is in, from a process of its own with no server allow-list, which would leave the other
@@ -452,13 +453,33 @@ internal sealed partial class LiveRun : IAsyncDisposable
     {
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
         await Task.Delay(_betweenCalls, TestContext.Current.CancellationToken);
+        arguments = await WithServerAsync(tool, arguments);
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
-        if (result.IsError != true)
+        // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.
+        if (result.IsError != true && (client != _preview || _preview == _live))
         {
             Coverage.Used(tool, arguments);
         }
 
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
+    }
+
+    /// <summary>
+    /// Adds the server's ID to a call until one that named it has worked for the tool. Every tool that takes one is so tried both
+    /// with it and, from then on, with the default server.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="arguments">The arguments it is to be called with.</param>
+    /// <returns>The arguments to call it with.</returns>
+    internal async Task<(string Name, object? Value)[]> WithServerAsync(string tool, (string Name, object? Value)[] arguments)
+    {
+        const string Server = "guildId";
+        _takeServer ??= [.. (await _live.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken))
+            .Where(each => LiveCoverage.Parameters(each.Name, each.JsonSchema).Contains($"{each.Name}.{Server}"))
+            .Select(each => each.Name)];
+        return !_takeServer.Contains(tool) || Coverage.IsUsed($"{tool}.{Server}") || arguments.Any(argument => argument.Name == Server)
+            ? arguments
+            : [.. arguments, (Server, _guildId)];
     }
 
     private void Record(string tool, string step, Outcome outcome, string note)

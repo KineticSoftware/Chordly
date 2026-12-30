@@ -26,7 +26,13 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
     public async Task<(bool IsError, string Text)> CallAsync(string tool, params (string Name, object? Value)[] arguments)
     {
         await Task.Delay(pause / 4, TestContext.Current.CancellationToken);
+        arguments = await run.WithServerAsync(tool, arguments);
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: TestContext.Current.CancellationToken);
+        if (result.IsError != true)
+        {
+            run.Coverage.Used(tool, arguments);
+        }
+
         return (result.IsError == true, string.Join('\n', result.Content.OfType<TextContentBlock>().Select(block => block.Text)));
     }
 

@@ -65,6 +65,37 @@ public class LiveRunServerTests
         Assert.Null(LiveSmokeTests.NotHeld(null, ["1", "3"]));
     }
 
+    [Fact]
+    public async Task The_server_is_named_until_a_call_that_did_so_has_worked()
+    {
+        const string One = "111111111111111111";
+        (string, object?)[] bare = [("userId", One)], named = [.. bare, ("guildId", GuildId.ToString())], other = [("guildId", "5")];
+        await RunAsync(new LiveServerFake(), async run =>
+        {
+            Assert.Equal(named, await run.WithServerAsync("get_bans", bare));
+            Assert.Equal(other, await run.WithServerAsync("get_bans", other));
+            Assert.Equal(bare, await run.WithServerAsync("read_messages", bare)); // takes no server
+
+            await run.ShowsAsync("get_bans", "a user", ["is not banned"], ("userId", One));
+
+            Assert.Equal(bare, await run.WithServerAsync("get_bans", bare));
+        });
+    }
+
+    [Fact]
+    public async Task What_either_bot_uses_counts_and_what_is_only_previewed_does_not()
+    {
+        await using var server = await TestMcpServer.StartAsync(new LiveServerFake().Discord, GuildId.ToString());
+        await using var preview = await TestMcpServer.StartAsync(new LiveServerFake().Discord, GuildId.ToString());
+        var run = LiveRun.Rehearse(server.Client, preview.Client, GuildId.ToString());
+
+        await run.TestBot(TimeSpan.Zero).ShowsAsync("get_bans", "a user", ["is not banned"], ("userId", "111111111111111111"));
+        await run.PreviewAsync("list_roles", "previewed");
+
+        Assert.True(run.Coverage.IsUsed("get_bans.userId"));
+        Assert.False(run.Coverage.IsUsed("list_roles"));
+    }
+
     private static async Task<LiveRun> RunAsync(LiveServerFake fake, Func<LiveRun, Task> steps)
     {
         await using var server = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString());

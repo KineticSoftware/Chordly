@@ -9,12 +9,28 @@ namespace Chordly.Tests.Live;
 internal sealed class LiveCoverage
 {
     private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+    private const string AboutDirectMessages = "A bot can write only to a person, not to another bot, and no person should get messages from every run.";
+    private const string AboutPurchases = "It needs the ID of something that is sold, and the test bot's application sells nothing.";
 
     /// <summary>
     /// What no run can use, by tool or by parameter, and why. An entry that a run does use is an error too, so that the list cannot
     /// go on excusing what is covered by now.
     /// </summary>
-    internal static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal);
+    internal static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
+    {
+        ["consume_entitlement"] = "It uses up a purchase, and the test bot's application sells nothing.",
+        ["delete_message.userId"] = AboutDirectMessages,
+        ["edit_message.userId"] = AboutDirectMessages,
+        ["get_monetization.entitlementId"] = AboutPurchases,
+        ["get_monetization.skuId"] = AboutPurchases,
+        ["get_monetization.subscriptionId"] = AboutPurchases,
+        ["kick_member"] = "Only a person can add a bot again, so the member bot would be gone from every later run.",
+        ["leave_server"] = "Only a person can add a bot again, so the test bot would be gone from every later run.",
+        ["read_messages.userId"] = AboutDirectMessages,
+        ["remove_integration"] = "It would remove one of the server's bots, and only a person can add it again.",
+        ["review_join_request"] = "It needs a person who asks to join the test server.",
+        ["send_message.userId"] = AboutDirectMessages,
+    };
 
     /// <summary>Keeps the parameters of a call that was answered without an error.</summary>
     /// <param name="tool">The tool.</param>
@@ -27,6 +43,11 @@ internal sealed class LiveCoverage
             Add($"{tool}.{name}", JsonSerializer.SerializeToElement(value));
         }
     }
+
+    /// <summary>Whether a call that passed a parameter was answered without an error.</summary>
+    /// <param name="path">The parameter, as "tool.parameter".</param>
+    /// <returns>True when one was.</returns>
+    public bool IsUsed(string path) => _used.Contains(path);
 
     /// <summary>What is wrong with a run's use of the parameters, by parameter: not used and not excused, or excused and used.</summary>
     /// <param name="tools">The name and input schema of every tool.</param>

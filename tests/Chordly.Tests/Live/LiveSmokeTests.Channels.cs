@@ -552,7 +552,8 @@ public partial class LiveSmokeTests
 
             await run.ExpectAsync("set_stage_instance", "change the topic of a live stage", ["Updated the stage in channel " + stage, "Second topic (GuildOnly)"], here, ("topic", "Second topic"));
             await run.ExpectAsync("get_channel", "a live stage with its new topic", ["Live stage: Second topic (GuildOnly)"], here);
-            await run.CallAsync("end_stage_instance", "end a stage", here);
+            await run.CallAsync("end_stage_instance", "end a stage", here, ("reason", Reason));
+            await LoggedAsync("why a stage was ended", "StageInstanceDelete", null);
             await run.ExpectAsync("get_channel", "a stage that has ended", ["No live stage."], here);
         }
 
