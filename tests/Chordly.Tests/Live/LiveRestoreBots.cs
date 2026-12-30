@@ -1,6 +1,4 @@
-using System.Buffers.Text;
 using System.Globalization;
-using System.Text;
 using System.Text.Json.Nodes;
 using NetCord;
 using NetCord.Rest;
@@ -66,19 +64,6 @@ internal sealed class LiveRestoreBots(LiveRestoreDiscord discord, ulong guild, u
         {
             yield return new("the ban target", () => BanAsync(target));
         }
-    }
-
-    /// <summary>The user ID in a bot token: its first part, in Base64.</summary>
-    /// <param name="token">The token.</param>
-    /// <returns>The ID, or null when this is not a bot token.</returns>
-    internal static ulong? IdOf(string? token)
-    {
-        if (token?.Trim().Split('.') is not [var first, _, _] || !Base64Url.IsValid(first))
-        {
-            return null;
-        }
-
-        return ulong.TryParse(Encoding.UTF8.GetString(Base64Url.DecodeFromChars(first)), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
     }
 
     /// <summary>Server Members and Message Content on, Presence off. Discord takes no other flag in an edit and keeps the rest.</summary>

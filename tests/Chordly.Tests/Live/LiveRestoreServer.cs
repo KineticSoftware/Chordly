@@ -17,9 +17,6 @@ namespace Chordly.Tests.Live;
 /// <param name="warnings">Where warnings go.</param>
 internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild, ulong bot, LiveRestoreValues values, ISet<string> warnings)
 {
-    /// <summary>What the live test adds to the end of the server's name and description.</summary>
-    internal const string Mark = "chordly-live";
-
     private const int TextType = 0, VoiceType = 2, CategoryType = 4, NewsType = 5;
 
     private const string SendMessages = "2048";
@@ -42,14 +39,6 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
         yield return new("the pauses", PausesAsync);
         yield return new("the rules channel's permissions", RulesPermissionAsync);
     }
-
-    /// <summary>A name or description without what a live run left at its end.</summary>
-    /// <param name="text">The text, or null.</param>
-    /// <returns>The text, or null when nothing else is left of it.</returns>
-    internal static string? Unmarked(string? text)
-        => text == Mark ? null
-            : text is not null && text.EndsWith(" " + Mark, StringComparison.Ordinal) ? text[..^Mark.Length].TrimEnd()
-            : text;
 
     /// <summary>Whether a time Discord gave is still to come.</summary>
     /// <param name="time">The time, or null.</param>
@@ -80,7 +69,7 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
         foreach (var field in (string[])["name", "description"])
         {
             var text = (string?)server[field];
-            var unmarked = Unmarked(text);
+            var unmarked = LiveServerSettings.Unmarked(text);
 
             // A server cannot be without a name, so one that is the mark alone stays.
             if (!values.Texts.ContainsKey(field) && text != unmarked && (unmarked is not null || field != "name"))

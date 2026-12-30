@@ -317,13 +317,4 @@ public class LiveRestoreServerTests
         Assert.Empty(result.Left);
         Assert.Equal(sent, fake.Writes.Count);
     }
-
-    /// <summary>The mark comes off the end of a text only.</summary>
-    [Fact]
-    public void Unmarked_keeps_what_is_not_the_mark()
-    {
-        Assert.Null(LiveRestoreServer.Unmarked(null));
-        Assert.Equal("Name", LiveRestoreServer.Unmarked("Name chordly-live"));
-        Assert.Equal("Namechordly-live", LiveRestoreServer.Unmarked("Namechordly-live"));
-    }
 }

@@ -11,6 +11,8 @@ public class LiveServerSettingsTests
     [InlineData("Test server", "Test server")]
     [InlineData("Test server chordly-live", "Test server")]
     [InlineData("chordly-live", null)]
+    [InlineData(" chordly-live", null)]
+    [InlineData("Testchordly-live", "Testchordly-live")]
     [InlineData(null, null)]
     public void What_a_killed_run_left_at_the_end_is_taken_off(string? text, string? expected)
         => Assert.Equal(expected, LiveServerSettings.Unmarked(text));

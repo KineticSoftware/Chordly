@@ -64,11 +64,8 @@ public class LiveRestoreJob
                 throw new LiveRestoreException("Nothing was changed. The test bot's token is not set.");
             }
 
-            var member = Optional(environment, "CHORDLY_LIVE_MEMBER_TOKEN", LiveRestoreBots.IdOf);
-            var banTarget = Optional(
-                environment,
-                "CHORDLY_LIVE_BAN_USER_ID",
-                text => ulong.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null);
+            var member = Optional(environment, "CHORDLY_LIVE_MEMBER_TOKEN", token => LiveAccounts.IdOf(token.Trim()));
+            var banTarget = Optional(environment, "CHORDLY_LIVE_BAN_USER_ID", text => text.Trim());
             using var rest = client(token);
             return await new LiveRestore(new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)), guild, values, member, banTarget).RunAsync(pause);
         }
@@ -81,10 +78,10 @@ public class LiveRestoreJob
     /// <summary>The ID of one of the other bots, from a variable that may be left out.</summary>
     /// <param name="environment">Reads an environment variable.</param>
     /// <param name="variable">The variable.</param>
-    /// <param name="read">Gets the ID from its text.</param>
+    /// <param name="read">Gets the ID, as text, from what it holds.</param>
     /// <returns>The ID, or null when the variable is not set.</returns>
     /// <exception cref="LiveRestoreException">The variable is set to something else.</exception>
-    private static ulong? Optional(Func<string, string?> environment, string variable, Func<string, ulong?> read)
+    private static ulong? Optional(Func<string, string?> environment, string variable, Func<string, string?> read)
         => environment(variable) is not { } text || string.IsNullOrWhiteSpace(text) ? null
-            : read(text) ?? throw new LiveRestoreException($"Nothing was changed. {variable} is set, but not to what it should be.");
+            : ulong.TryParse(read(text), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : throw new LiveRestoreException($"Nothing was changed. {variable} is set, but not to what it should be.");
 }

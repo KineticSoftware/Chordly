@@ -209,15 +209,4 @@ public class LiveRestoreBotsTests
         Assert.Empty(fake.Writes);
         Assert.Single(result.Warnings);
     }
-
-    /// <summary>The ID is the first part of a bot token.</summary>
-    [Fact]
-    public void The_id_is_read_from_a_token()
-    {
-        Assert.Equal(LiveRestoreFake.Member, LiveRestoreBots.IdOf(LiveRestoreFake.TokenOf(LiveRestoreFake.Member)));
-        Assert.Null(LiveRestoreBots.IdOf(null));
-        Assert.Null(LiveRestoreBots.IdOf("a.b"));
-        Assert.Null(LiveRestoreBots.IdOf("!!.b.c"));
-        Assert.Null(LiveRestoreBots.IdOf("aGVsbG8.b.c"));
-    }
 }
