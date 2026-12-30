@@ -295,6 +295,7 @@ Smaller items that were already open. Each is its own change.
 - Done: typed IDs (`GuildId`, `ChannelId` and so on) in place of bare `ulong` values, so a swapped ID does not compile. Still `ulong`: lists of IDs that go straight to Discord, IDs that can name more than one kind of thing, and kinds used in only one place (entitlement, SKU, subscription, rule, integration, join request, forum tag).
 - Done: no `!` operators are left in the server's code. The tests still use them.
 - A live check of `review_join_request`.
+- Probably not for 0.3.0 (owner, 2026-12-30): after PR 82, consider `Utf8JsonReader` in place of `JsonDocument` for the large answers that are only read, such as the server and a page of members. Measured on parsing alone with a throwaway harness: with an empty buffer pool a server answer took 132 KB instead of 526 KB and 1,000 members 1.21 MB instead of 2.26 MB; with a warm pool the two parsers allocate the same. Understand it much better first: the code smell of hand-written parsing, and how often a running server has an empty pool.
 - Done: `.gitleaks.toml` lets through the made-up tokens and server ID in the tests.
 
 ### Decided by the owner (2026-12-22)
