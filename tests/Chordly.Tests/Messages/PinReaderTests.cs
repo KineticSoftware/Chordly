@@ -32,6 +32,46 @@ public class PinReaderTests
         Assert.Equal(requests, discord.Requests.Count);
     }
 
+    [Fact]
+    public async Task More_than_a_page_from_one_second_does_not_end_the_reading()
+    {
+        // 60 pins from one second, then 5 from the second before it.
+        var newest = new DateTimeOffset(2026, 12, 30, 12, 0, 0, 900, TimeSpan.Zero);
+        var pinned = Enumerable.Range(0, 65).Select(i => (Id: 1000 - i, At: i < 60 ? newest.AddMilliseconds(-10 * i) : newest.AddSeconds(-1).AddMilliseconds(-i))).ToList();
+        var discord = new FakeDiscordHandler { Override = request => Page(request, pinned) };
+        using var rest = discord.CreateClient();
+
+        var pins = await PinReader.ReadAsync(rest, new Snowflake<ChannelKind>(Channel), 100, TestContext.Current.CancellationToken);
+
+        Assert.Equal(pinned.Take(50).Concat(pinned.Skip(60)).Select(pin => (ulong)pin.Id), pins.Select(pin => pin.Message.Id));
+        Assert.Equal(3, discord.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_cancelled_reading_stops_waiting_for_the_rate_limit()
+    {
+        var pinned = Enumerable.Range(0, 120).Select(i => (Id: 1000 - i, At: new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero).AddSeconds(-i))).ToList();
+        var discord = new FakeDiscordHandler
+        {
+            Override = request =>
+            {
+                // The last request Discord allows for an hour, so the second page has to wait.
+                var response = FakeDiscordHandler.LimitUsedUp();
+                response.Content = Page(request, pinned).Content;
+                return response;
+            },
+        };
+        using var rest = discord.CreateClient();
+        using var stop = new CancellationTokenSource();
+
+        var read = PinReader.ReadAsync(rest, new Snowflake<ChannelKind>(Channel), 100, stop.Token);
+        Assert.False(read.IsCompleted);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        Assert.Single(discord.Requests);
+    }
+
     /// <summary>Answers as Discord does: up to 50 pins that are older than <c>before</c>.</summary>
     private static HttpResponseMessage Page(FakeDiscordHandler.Recorded request, List<(int Id, DateTimeOffset At)> pinned)
     {

@@ -57,6 +57,10 @@ internal sealed record NewThread(
             "private" => ChannelType.PrivateGuildThread,
             _ => throw new McpException("visibility must be 'public' or 'private'."),
         };
+        if (message is not null && kind == ChannelType.PrivateGuildThread)
+        {
+            throw new McpException("A thread started from a message is always public; leave visibility or messageId out.");
+        }
 
         if (content is not null)
         {

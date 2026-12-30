@@ -367,7 +367,9 @@ public class InviteToolsTests
     [Fact]
     public async Task An_invite_discord_calls_unknown_may_be_one_the_bot_may_not_delete()
     {
-        var discord = new FakeDiscordHandler().On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.Error(10006, "Unknown Invite"), System.Net.HttpStatusCode.NotFound);
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, "/invites/abc123", FakeDiscordHandler.InviteJson("abc123", ChannelId))
+            .On(HttpMethod.Delete, "/invites/abc123", FakeDiscordHandler.Error(10006, "Unknown Invite"), System.Net.HttpStatusCode.NotFound);
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild);
 
         var (isError, text) = await CallAsync(server, "delete_invite", ("inviteCode", "abc123"));

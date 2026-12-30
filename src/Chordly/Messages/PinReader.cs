@@ -25,7 +25,8 @@ internal static class PinReader
         while (true)
         {
             var (read, known) = (0, pins.Count);
-            await foreach (var pin in rest.GetChannelPinsAsync(channel.Value, next, cancellationToken: cancellationToken))
+            // NetCord heeds the token only when the enumeration gets it too.
+            await foreach (var pin in rest.GetChannelPinsAsync(channel.Value, next, cancellationToken: cancellationToken).WithCancellation(cancellationToken))
             {
                 if (!IsAmong(pins, known, pin.Message.Id))
                 {
@@ -38,12 +39,14 @@ internal static class PinReader
                 }
             }
 
-            if (read < PageSize || pins.Count == count || pins.Count == known)
+            if (read < PageSize || pins.Count == count)
             {
                 return pins;
             }
 
-            next = new PaginationProperties<DateTimeOffset> { From = pins[^1].PinnedAt.AddSeconds(1) };
+            // A page with nothing new is a second with more than 50 pins. Discord gives no way to the rest of them, so go on before it.
+            var last = pins[^1].PinnedAt;
+            next = new PaginationProperties<DateTimeOffset> { From = pins.Count == known ? last : last.AddSeconds(1) };
         }
     }
 
