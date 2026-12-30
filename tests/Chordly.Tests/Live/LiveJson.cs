@@ -63,4 +63,55 @@ internal static class LiveJson
     /// <returns>The item, or null.</returns>
     public static JsonNode? WithId(JsonNode? list, string id)
         => (list as JsonArray)?.FirstOrDefault(item => Text(item, "id") == id);
+
+    /// <summary>
+    /// The first field that is not as it should be, or null when all are. Only the expected fields are looked at. An expected null is
+    /// met by a field that is null, empty text or left out: that is how Discord writes a setting that is not set.
+    /// </summary>
+    /// <param name="actual">Discord's answer.</param>
+    /// <param name="expected">The fields to look at, with their values.</param>
+    /// <param name="path">Where in the answer this is; empty at the top.</param>
+    /// <returns>For example <c>user_limit is 0, not 5</c>, or null.</returns>
+    public static string? Difference(JsonNode? actual, JsonNode? expected, string path = "")
+    {
+        switch (expected)
+        {
+            case null:
+                return actual is null || (actual is JsonValue value && value.TryGetValue<string>(out var text) && text.Length == 0) ? null : Differs();
+            case JsonObject fields:
+                if (actual is not JsonObject given)
+                {
+                    return Differs();
+                }
+
+                foreach (var (name, wanted) in fields)
+                {
+                    if (Difference(given[name], wanted, path.Length == 0 ? name : $"{path}.{name}") is { } difference)
+                    {
+                        return difference;
+                    }
+                }
+
+                return null;
+            case JsonArray items:
+                if (actual is not JsonArray list || list.Count != items.Count)
+                {
+                    return Differs();
+                }
+
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (Difference(list[i], items[i], $"{path}[{i}]") is { } difference)
+                    {
+                        return difference;
+                    }
+                }
+
+                return null;
+            default:
+                return JsonNode.DeepEquals(actual, expected) ? null : Differs();
+        }
+
+        string Differs() => $"{(path.Length == 0 ? "the answer" : path)} is {actual?.ToJsonString() ?? "null"}, not {expected?.ToJsonString() ?? "null"}";
+    }
 }

@@ -32,4 +32,25 @@ public class LiveJsonTests
         Assert.Null(LiveJson.WithId(s_answer["list"], "8"));
         Assert.Null(LiveJson.WithId(null, "7"));
     }
+
+    [Theory]
+    [InlineData("""{"a":1,"b":"x"}""", """{"a":1}""", null)]
+    [InlineData("""{"a":1}""", """{"a":2}""", "a is 1, not 2")]
+    [InlineData("""{}""", """{"a":2}""", "a is null, not 2")]
+    [InlineData("""{"a":{"b":true}}""", """{"a":{"b":false}}""", "a.b is true, not false")]
+    [InlineData("""{"a":[{"b":1,"id":"7"}]}""", """{"a":[{"b":1}]}""", null)]
+    [InlineData("""{"a":[{"b":1}]}""", """{"a":[{"b":2}]}""", "a[0].b is 1, not 2")]
+    [InlineData("""{"a":[1,2]}""", """{"a":[1]}""", "a is [1,2], not [1]")]
+    [InlineData("""{"a":""}""", """{"a":null}""", null)]
+    [InlineData("""{"a":null}""", """{"a":null}""", null)]
+    [InlineData("""{}""", """{"a":null}""", null)]
+    [InlineData("""{"a":"x"}""", """{"a":null}""", "a is \"x\", not null")]
+    [InlineData("""{"a":0}""", """{"a":null}""", "a is 0, not null")]
+    [InlineData("null", """{"a":1}""", "the answer is null, not {\"a\":1}")]
+    public void The_first_field_that_differs_is_named(string actual, string expected, string? difference)
+        => Assert.Equal(difference, LiveJson.Difference(JsonNode.Parse(actual), JsonNode.Parse(expected)));
+
+    [Fact]
+    public void Text_outside_ASCII_is_compared_as_text()
+        => Assert.Null(LiveJson.Difference(JsonNode.Parse("""{"emoji_name":"\ud83d\udc4d"}"""), new JsonObject { ["emoji_name"] = "👍" }));
 }
