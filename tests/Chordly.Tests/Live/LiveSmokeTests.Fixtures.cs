@@ -29,6 +29,10 @@ public partial class LiveSmokeTests
         var person = $"(ID: {found.Person})";
         await HoldsAsync("get_poll_voters", "a person's vote", ["Retrieved 1 voters for answer 1", person], ("channelId", found.Channel), ("messageId", found.Poll), ("answerId", 1));
         await HoldsAsync("get_poll_voters", "an answer nobody chose", ["Nobody"], ("channelId", found.Channel), ("messageId", found.Poll), ("answerId", 2));
+        string[] polled = [$"Poll: `{LiveFixtures.PollText}", "\n    1. `This one`: 1 vote\n", "\n    2. `Not this one`: 0 votes"];
+        await HoldsAsync("read_messages", "the votes of a poll", polled, ("channelId", found.Channel), ("messageId", found.Poll));
+        await HoldsAsync("read_messages", "the votes of a poll, in a list", polled, ("channelId", found.Channel));
+        await HoldsAsync("search_messages", "a poll, by its question", polled, ("searchText", LiveFixtures.PollText), ("has", "poll"));
         await HoldsAsync("get_reactions", "a person's reaction", [person], ("channelId", found.Channel), ("messageId", found.Message), ("emoji", LiveFixtures.Reaction));
         await HoldsAsync("get_events", "who is interested", ["Retrieved 1 interested users", person], ("eventId", eventId), ("users", true));
         await HoldsAsync("get_events", "how many are interested", ["Interested: 1"], ("eventId", eventId), ("withUserCount", true));

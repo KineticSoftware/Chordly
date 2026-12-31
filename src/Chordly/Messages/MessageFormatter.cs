@@ -50,7 +50,7 @@ internal static class MessageFormatter
     // Direct appends and span formatting on purpose: an interpolated string handler boxes its arguments when the code is not
     // optimised (Debug builds, tests), and this runs once per message.
     /// <summary>
-    /// Adds one message: ID, author, time and text, then its attachments and embeds, then what it forwards with that message's attachments
+    /// Adds one message: ID, author, time and text, then its poll, attachments and embeds, then what it forwards with that message's attachments
     /// and embeds, and last its reactions.
     /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
@@ -69,6 +69,7 @@ internal static class MessageFormatter
 
         sb.Append(": ");
         AppendFenced(sb, message.Content);
+        PollText.Append(sb, message.Poll);
         AppendAttachments(sb, message.Attachments);
         EmbedText.Append(sb, message.Embeds, full);
 
@@ -135,6 +136,7 @@ internal static class MessageFormatter
 
             sb.Append(": ");
             AppendFenced(sb, TextOr(message.Field("content"u8), buffer, string.Empty));
+            PollText.AppendJson(sb, message.Field("poll"u8), buffer);
             AppendJsonAttachments(sb, message.Field("attachments"u8), buffer);
             EmbedText.AppendJson(sb, message.Field("embeds"u8), buffer);
 

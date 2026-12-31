@@ -119,12 +119,12 @@ internal sealed class ChannelSearch(string searchText) : IDisposable
         }
     }
 
-    /// <summary>Whether a message, or what it forwards, has the text.</summary>
+    /// <summary>Whether a message, its poll or what it forwards has the text.</summary>
     /// <param name="message">The message as Discord sent it.</param>
     /// <returns>True when it has.</returns>
     private bool Matches(JsonElement message)
     {
-        if (message.Field("content"u8).ContainsText(searchText))
+        if (message.Field("content"u8).ContainsText(searchText) || PollText.Contains(message.Field("poll"u8), searchText))
         {
             return true;
         }

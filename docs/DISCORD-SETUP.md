@@ -13,7 +13,7 @@ The token is a password for the bot. Keep it out of git, and never paste it into
 
 ## Message Content intent
 
-To read what other people wrote, switch on *Message Content Intent* on the Bot page. Without it, Discord blanks the text, embeds and attachments of other people's messages. The message tools add a notice saying so, and Discord refuses the server-wide search altogether.
+To read what other people wrote, switch on *Message Content Intent* on the Bot page. Without it, Discord blanks the text, embeds, polls and attachments of other people's messages. The message tools add a notice saying so, and Discord refuses the server-wide search altogether.
 
 ## Invite the bot with the least permissions
 

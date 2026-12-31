@@ -473,6 +473,9 @@ public partial class LiveSmokeTests
                 $"a poll of {what}",
                 sent.Poll?.AllowMultiselect == multiple && lasts is { } time && Math.Abs((time - TimeSpan.FromHours(hours)).TotalMinutes) < 5,
                 $"It lasts {lasts}; several answers: {sent.Poll?.AllowMultiselect}.");
+            string[] shown = [multiple ? "several answers allowed)" : "one answer each)", "\n    1. `Yes`: 0 votes", "\n    2. `No`: 0 votes"];
+            await run.ExpectAsync("read_messages", $"a poll of {what}", shown, ("channelId", channel), ("messageId", message));
+            await run.ExpectAsync("search_messages", $"a poll of {what}, by its question, in its channel", ["Found 1 matching", .. shown], ("channelId", channel), ("searchText", multiple ? "two hours?" : "a day?"));
         }
 
         if (asked is not null)
@@ -482,6 +485,7 @@ public partial class LiveSmokeTests
             if (await run.CallAsync("end_poll", "a poll of two hours", poll) is not null)
             {
                 run.Check("end_poll", "the poll is over", await UntilAsync(async () => HasEnded(await MessageAsync(at, channel, asked))), "Discord still takes votes.");
+                await run.ExpectSoonAsync("read_messages", "a poll that is over", ["Poll: `Two hours?` (ended ", "final votes)"], poll);
             }
         }
 
