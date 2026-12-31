@@ -75,7 +75,7 @@ public partial class LiveSmokeTests
             await run.PreviewAsync("prune_members", "remove, with a role", ("days", 30), ("dryRun", false), ("includeRoleIds", upper), ("reason", LiveReason));
         }
 
-        return new ServerThings(upper, category, text, other, voice, forum);
+        return new ServerThings(upper, category, text, other, voice, forum, await ReadSettingsAsync(scene));
 
         async Task<string?> ChannelAsync(string type, string suffix = "")
             => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
@@ -85,7 +85,7 @@ public partial class LiveSmokeTests
     /// <returns>What the audit log is asked about later.</returns>
     private static async Task<ServerLog> CoverServerBesideAsync(ServerScene scene, ServerThings things)
     {
-        var (upper, _, text, other, voice, forum) = things;
+        var (upper, _, text, other, voice, forum, _) = things;
         string? rule = null;
         if (upper is not null && text is not null && other is not null)
         {
@@ -95,7 +95,7 @@ public partial class LiveSmokeTests
         var hook = text is null || other is null ? null : await WebhooksAsync(scene, text, other, forum);
         if (text is not null && other is not null && voice is not null)
         {
-            await WithSettingsAsync(scene, async settings =>
+            await WithSettingsAsync(scene, things, async settings =>
             {
                 await PlainSettingsAsync(scene, settings);
                 await ChannelSettingsAsync(scene, text, other, voice);
@@ -121,7 +121,7 @@ public partial class LiveSmokeTests
             await TemplatesAsync(scene, upper);
         }
 
-        await WithSettingsAsync(scene, _ => PausesAsync(scene));
+        await WithSettingsAsync(scene, things, _ => PausesAsync(scene));
     }
 
     /// <summary>The audit log of all of this, the total of the role, which Discord seldom tells, and the end of what was made.</summary>
@@ -153,7 +153,8 @@ public partial class LiveSmokeTests
     /// <param name="Other">Another text channel.</param>
     /// <param name="Voice">A voice channel.</param>
     /// <param name="Forum">A forum.</param>
-    private sealed record ServerThings(string? Upper, string? Category, string? Text, string? Other, string? Voice, string? Forum);
+    /// <param name="Settings">The server's settings as they were before any step.</param>
+    private sealed record ServerThings(string? Upper, string? Category, string? Text, string? Other, string? Voice, string? Forum, LiveServerSettings? Settings);
 
     /// <summary>What was made and deleted, for the audit log.</summary>
     /// <param name="Rule">ID of an auto moderation rule, or null.</param>
@@ -737,29 +738,40 @@ public partial class LiveSmokeTests
             "save_template", "a second one", "a server has at most one template.", ["Discord error 30031"], ("name", ServerPrefix + "-second"));
     }
 
-    /// <summary>Does steps that change the server's own settings, and puts all of them back as they were.</summary>
-    /// <param name="scene">What the steps share.</param>
-    /// <param name="steps">The steps. They are given the settings as they were.</param>
-    private static async Task WithSettingsAsync(ServerScene scene, Func<LiveServerSettings, Task> steps)
+    /// <summary>Reads the server's own settings, once, so that what they are put back to is never what a step left.</summary>
+    /// <returns>The settings, or null when they cannot be read or the server is not fit for the steps on them.</returns>
+    private static async Task<LiveServerSettings?> ReadSettingsAsync(ServerScene scene)
     {
-        var run = scene.Run;
-        LiveServerSettings settings;
         try
         {
-            settings = await LiveServerSettings.ReadAsync(scene.Rest, scene.Guild);
+            var settings = await LiveServerSettings.ReadAsync(scene.Rest, scene.Guild);
+            if (settings.Has("COMMUNITY"))
+            {
+                return settings;
+            }
+
+            scene.Run.Fail("edit_server", "read the settings", "Nothing was changed: the test server has to be a Community server.");
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
-            run.Fail("edit_server", "read the settings", "Nothing was changed, because the settings could not be read first: " + e.Message);
-            return;
+            scene.Run.Fail("edit_server", "read the settings", "Nothing was changed, because the settings could not be read first: " + e.Message);
         }
 
-        if (!settings.Has("COMMUNITY"))
+        return null;
+    }
+
+    /// <summary>Does steps that change the server's own settings, and puts all of them back as they were.</summary>
+    /// <param name="scene">What the steps share.</param>
+    /// <param name="things">What holds the settings as they were. Without them no step is done, and the report says so already.</param>
+    /// <param name="steps">The steps. They are given the settings as they were.</param>
+    private static async Task WithSettingsAsync(ServerScene scene, ServerThings things, Func<LiveServerSettings, Task> steps)
+    {
+        if (things.Settings is not { } settings)
         {
-            run.Fail("edit_server", "read the settings", "Nothing was changed: the test server has to be a Community server.");
             return;
         }
 
+        var run = scene.Run;
         try
         {
             await steps(settings);

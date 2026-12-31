@@ -73,4 +73,68 @@ public class LiveRunLanesTests
         var times = run.Times.Report();
         Assert.All(["| Outer |", "| Inner one |", "| Inner two |", "| list_roles: two |"], row => Assert.Contains(row, times, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public async Task Parts_take_turns_at_the_gateway_and_at_searches_of_the_server()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+        var run = LiveRun.ForUnitTest(server.Client);
+        List<LiveRun> all = [run, run.Through(server.Client)];
+
+        await run.SideBySideAsync(("Outer", OuterAsync));
+
+        Assert.Equal(4, all.Count);
+        Assert.Single(all.Select(each => each.Gateway).Distinct());
+        Assert.Single(all.Select(each => each.SearchTurn).Distinct());
+
+        Task OuterAsync(LiveRun lane)
+        {
+            all.Add(lane);
+            return lane.SideBySideAsync(("Inner", InnerAsync));
+        }
+
+        Task InnerAsync(LiveRun lane)
+        {
+            all.Add(lane);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task Only_a_search_of_the_whole_server_waits_for_its_turn()
+    {
+        var discord = new FakeDiscordHandler();
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+        var run = LiveRun.Rehearse(server.Client, server.Client, GuildId.ToString());
+        await run.SearchTurn.WaitAsync(TestContext.Current.CancellationToken);
+
+        var waiting = run.QuietAsync("search_messages", ("searchText", "word"));
+        await run.QuietAsync("search_messages", ("searchText", "word"), ("channelId", ChannelId.ToString()));
+
+        Assert.False(waiting.IsCompleted);
+        Assert.DoesNotContain(discord.Requests, IsSearch);
+        run.SearchTurn.Release();
+        await waiting;
+        Assert.Contains(discord.Requests, IsSearch);
+        Assert.Equal(1, run.SearchTurn.CurrentCount);
+
+        static bool IsSearch(FakeDiscordHandler.Recorded request) => request.PathAndQuery.Contains("/messages/search", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_run_that_is_cancelled_ends_with_the_lines_it_has()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+        var run = LiveRun.ForUnitTest(server.Client);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => run.SideBySideAsync(new CancellationToken(canceled: true), ("Stopped", StoppedAsync)));
+
+        Assert.Equal("before", Assert.Single(run.Steps).Note);
+
+        static Task StoppedAsync(LiveRun lane)
+        {
+            lane.Skip("a", "before");
+            throw new OperationCanceledException();
+        }
+    }
 }

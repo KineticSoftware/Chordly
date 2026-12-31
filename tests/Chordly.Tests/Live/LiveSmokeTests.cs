@@ -58,7 +58,7 @@ public partial class LiveSmokeTests
                 ("Reading everything", lane => ReadingPartAsync(lane, bot)),
                 ("Channels", lane => ChannelsPartAsync(lane, bot)),
                 ("Members", lane => CoverMembersAsync(lane, bot)),
-                ("Messages", async lane => messages = await CoverMessagesAsync(lane, bot)),
+                ("Messages", async lane => messages = await CoverMessagesAsync(lane, rest, bot)),
                 ("Server", async lane => log = await CoverServerBesideAsync(scene with { Run = lane }, things)),
                 ("Community", lane => CoverCommunityAsync(lane, bot)));
 

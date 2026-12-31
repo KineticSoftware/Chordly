@@ -400,6 +400,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         await _live.DisposeAsync();
         await _preview.DisposeAsync();
         Gateway.Dispose();
+        SearchTurn.Dispose();
         if (Directory.Exists(_dataDirectory))
         {
             Directory.Delete(_dataDirectory, recursive: true);
@@ -513,6 +514,24 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
+        if (!SearchesServer(tool, arguments))
+        {
+            return await SendAsync(client, tool, arguments);
+        }
+
+        await SearchTurn.WaitAsync(LiveStop.Token);
+        try
+        {
+            return await SendAsync(client, tool, arguments);
+        }
+        finally
+        {
+            SearchTurn.Release();
+        }
+    }
+
+    private async Task<(bool IsError, string Text)> SendAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
+    {
         // No pause between calls: the server itself waits when Discord's rate limits ask for it.
         var from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);

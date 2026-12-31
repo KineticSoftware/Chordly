@@ -63,7 +63,7 @@ public partial class LiveSmokeTests
 
     /// <summary>Every message step but those with the Message Content intent off, which come when nothing else reads messages.</summary>
     /// <returns>What those steps need and what is to be deleted after them, or null when the checks could not be made.</returns>
-    private static async Task<MessagesLeft?> CoverMessagesAsync(LiveRun run, string bot)
+    private static async Task<MessagesLeft?> CoverMessagesAsync(LiveRun run, RestClient rest, string bot)
     {
         var category = IdIn(await run.CallAsync("save_channel", "a category for the message checks", ("name", MessagesPrefix + "-category"), ("type", "category")));
         var main = await MessageChannelAsync(run, category, "main");
@@ -77,7 +77,6 @@ public partial class LiveSmokeTests
             return null; // the sweep removes what there is
         }
 
-        var rest = LiveBot.CreateClient(); // disposed of with what is left
         var at = new MessagePlace(run, rest, bot, category, main, hook, role, sticker, LiveMessages.NewWord());
 
         // Discord takes about one message a second in a channel, so this one is filled while the other checks go on.
@@ -88,7 +87,7 @@ public partial class LiveSmokeTests
             NewsPost? news = null;
             await SectionAsync(run, "search_messages", "messages to search for", async () => seeds = await SeedSearchAsync(at));
 
-            // Discord allows one server-wide search in about twelve seconds, so those go on by themselves.
+            // Discord allows one server-wide search in about twelve seconds, so the many of them go on beside the rest.
             await run.SideBySideAsync(
                 ("Messages, server-wide search", lane => seeds is null ? Task.CompletedTask : SectionAsync(lane, "search_messages", "server-wide", () => SearchingAsync(at with { Run = lane }, seeds))),
                 ("Messages, the rest", async lane => news = await EachChannelAsync(at with { Run = lane }, many, filling)));
@@ -122,7 +121,6 @@ public partial class LiveSmokeTests
     private static async Task RemoveMessagesAsync(MessagesLeft left)
     {
         var (run, category, main, role, sticker) = (left.At.Run, left.At.Category, left.At.Main, left.At.Role, left.At.Sticker);
-        using var _ = left.At.Rest;
         if (left.News is { } news)
         {
             await run.RemoveAsync("delete_channel", "the channel that follows", ("channelId", news.Channel));
