@@ -680,8 +680,9 @@ public partial class LiveSmokeTests
         Task<bool> Lists(string step, string[] expected, params (string, object?)[] filters)
             => Asks(step, answer => LiveMessages.OrderProblem(answer, expected), 4, [("searchText", seeds.Word), .. filters]);
 
-        // With nothing in the index, every search below would wait in vain.
-        if (await Asks("every message with a word", answer => LiveMessages.Problem(answer, all, [seeds.AgeRestricted]), 30, ("searchText", seeds.Word), ("limit", 100)))
+        // With nothing in the index, every search below would wait in vain. The index took 31 to 69 seconds in three runs of 2026-12-31 and
+        // over 90 in a fourth, so this lasts up to three minutes; it ends as soon as every message is found.
+        if (await Asks("every message with a word", answer => LiveMessages.Problem(answer, all, [seeds.AgeRestricted]), 61, ("searchText", seeds.Word), ("limit", 100)))
         {
             await Finds("with age-restricted channels", [plain, seeds.AgeRestricted], [], ("includeNsfw", true), ("limit", 100));
             await Finds("in a named server", [plain], [], ("guildId", Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")), ("limit", 100));
