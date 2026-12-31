@@ -79,6 +79,7 @@ public class LiveLimitsTests
 
     [Theory]
     [InlineData("0.1", "0", "user")] // the reset is over sooner than Discord asks to wait
+    [InlineData("0.6", "0", "user")]
     [InlineData("0.5", "3", "user")] // some are left, so the library sees nothing to wait for
     [InlineData("86400", "3", "user")]
     [InlineData("86400", "3", "shared")] // the bot's own long limit is not what refused it
