@@ -82,6 +82,51 @@ public class LiveRunServerTests
     }
 
     [Fact]
+    public async Task What_was_just_removed_may_be_found_for_a_moment_and_a_change_let_through_is_not_made_again()
+    {
+        var fake = new LiveServerFake();
+        var asked = 0;
+        var usual = fake.Discord.Override;
+        fake.Discord.Override = request => !request.PathAndQuery.Contains("/channels/7", StringComparison.Ordinal) ? usual?.Invoke(request)
+            : ++asked == 1 ? new(HttpStatusCode.OK) { Content = new StringContent(FakeDiscordHandler.ChannelJson(7, 0, GuildId, "gone"), null, "application/json") }
+            : new(HttpStatusCode.NotFound) { Content = new StringContent(FakeDiscordHandler.Error(10003, "Unknown Channel"), null, "application/json") };
+
+        var run = await RunAsync(fake, async run =>
+        {
+            await run.RefusalAsync("get_channel", "gone", "it was deleted.", ["Discord error 10003"], ("channelId", "7"));
+            await run.RefusalAsync("save_role", "let through", "it is not allowed.", ["Discord error 50013"], ("name", "once"));
+        });
+
+        Assert.Equal([Outcome.Expected, Outcome.Failed], run.Steps.Select(step => step.Outcome));
+        Assert.Equal(1, fake.Discord.Requests.Count(request => request.Method == HttpMethod.Post));
+    }
+
+    [Fact]
+    public async Task What_the_member_bot_and_another_process_do_counts_in_the_same_times()
+    {
+        await using var server = await TestMcpServer.StartAsync(new LiveServerFake().Discord, GuildId.ToString());
+        var run = LiveRun.Rehearse(server.Client, server.Client, GuildId.ToString());
+
+        await run.TestBot(TimeSpan.Zero).CallAsync("list_roles");
+        await run.Through(server.Client).QuietAsync("list_roles");
+
+        Assert.Equal("2", run.Times.Report().Split("**The whole run**")[1].Split('|')[2].Trim());
+    }
+
+    [Fact]
+    public async Task Every_try_of_a_read_names_the_same_server()
+    {
+        var fake = new LiveServerFake();
+        await using var server = await TestMcpServer.StartAsync(fake.Discord, "5"); // which is where a try that names none would go
+        var run = LiveRun.Rehearse(server.Client, server.Client, GuildId.ToString());
+
+        await run.ExpectAsync("list_roles", "wrong", ["not in the answer"]);
+
+        Assert.All(fake.Discord.Requests, request => Assert.DoesNotContain("/guilds/5", request.PathAndQuery, StringComparison.Ordinal));
+        Assert.Equal(3, fake.Discord.Requests.Count(request => request.PathAndQuery.StartsWith($"/guilds/{GuildId}/roles", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task The_tools_taken_for_reading_ones_are_those_that_say_so()
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");

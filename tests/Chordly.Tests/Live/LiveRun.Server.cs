@@ -55,6 +55,7 @@ internal sealed partial class LiveRun
     /// <returns>The answer, or null when the call failed.</returns>
     public async Task<string?> ShowsAsync(string tool, string step, (string What, string Text)[] expected, int tries, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
         var patience = PatienceFor(tool, tries);
         while (true)
         {

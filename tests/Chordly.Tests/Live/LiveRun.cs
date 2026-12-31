@@ -110,7 +110,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await SettledAsync(tool, answer => Missing(answer, expected) is null, arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => isError || Missing(answer, expected) is null, arguments);
         if (isError)
         {
             Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
@@ -140,7 +140,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task LacksAsync(string tool, string step, string[] unwanted, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await SettledAsync(tool, answer => !Array.Exists(unwanted, part => answer.Contains(part, StringComparison.Ordinal)), arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => isError || !Array.Exists(unwanted, part => answer.Contains(part, StringComparison.Ordinal)), arguments);
         if (isError)
         {
             Record(tool, step, Judge(text), text);
@@ -165,6 +165,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
         LivePatience patience = new(20, _beforeAnotherTry);
         do
         {
@@ -204,7 +205,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task RefusalAsync(string tool, string step, string why, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => JudgeRefusal(isError, answer, why, expected).Outcome == Outcome.Expected, arguments);
         var (outcome, note) = JudgeRefusal(isError, text, why, expected);
         Record(tool, step, outcome, note);
     }
@@ -477,16 +478,17 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// change that was just made. A tool that changes something is called once.
     /// </summary>
     /// <param name="tool">The tool.</param>
-    /// <param name="right">Whether an answer is as it should be.</param>
+    /// <param name="right">Whether an answer is as it should be, or one that asking again would not help. It is told whether the call ended in an error.</param>
     /// <param name="arguments">The tool's arguments.</param>
-    /// <returns>The last answer. An error ends it at once.</returns>
-    private async Task<(bool IsError, string Text)> SettledAsync(string tool, Predicate<string> right, (string Name, object? Value)[] arguments)
+    /// <returns>The last answer.</returns>
+    private async Task<(bool IsError, string Text)> SettledAsync(string tool, Func<bool, string, bool> right, (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments); // once, so that every try is the same call
         var patience = PatienceFor(tool, tries: 1);
         while (true)
         {
             var answer = await RawAsync(_live, tool, arguments);
-            if (answer.IsError || right(answer.Text) || !await patience.WaitAsync())
+            if (right(answer.IsError, answer.Text) || !await patience.WaitAsync())
             {
                 return answer;
             }

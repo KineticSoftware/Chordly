@@ -402,7 +402,7 @@ public partial class LiveSmokeTests
         {
             await run.CallAsync("get_invites", "one", ("inviteCode", code), ("withCounts", true));
             await run.TryAsync("edit_invite_targets", "name the bot", ("inviteCode", code), ("addUserIds", bot));
-            await run.TryAsync("get_invites", "one, with who it is for", ("inviteCode", code), ("withTargetUsers", true));
+            await run.ExpectHiddenAsync("get_invites", "one, with who it is for", new([("the bot", bot)]), ("inviteCode", code), ("withTargetUsers", true));
             await run.RemoveAsync("delete_invite", "the test invite", ("inviteCode", code));
         }
         else

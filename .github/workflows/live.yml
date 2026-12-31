@@ -149,7 +149,7 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/live-times.md" ]; then
             cat "$RUNNER_TEMP/live-times.md" >> "$GITHUB_STEP_SUMMARY"
-            echo >> "$GITHUB_STEP_SUMMARY"
+            printf '\n### Every step\n\n' >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ -f "$RUNNER_TEMP/live.md" ]; then
             awk -F'|' '

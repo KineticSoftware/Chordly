@@ -71,6 +71,7 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
     /// <returns>The answer, or null when it was never as expected.</returns>
     public async Task<string?> SoonAsync(string tool, string step, string[] expected, string[] unwanted, params (string Name, object? Value)[] arguments)
     {
+        arguments = await run.WithServerAsync(tool, arguments); // once, so that every try is the same call
         LivePatience patience = new(Waits, pause * 2);
         while (true)
         {

@@ -20,6 +20,7 @@ internal sealed partial class LiveRun
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectHiddenAsync(string tool, string step, HiddenTexts texts, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
         LivePatience patience = new(7, _beforeAnotherTry);
         while (true)
         {

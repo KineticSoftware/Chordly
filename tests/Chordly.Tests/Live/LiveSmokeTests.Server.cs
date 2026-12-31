@@ -185,11 +185,11 @@ public partial class LiveSmokeTests
             foreach (var (first, second) in new[] { (upper, lower), (lower, upper) })
             {
                 await run.CallAsync("reorder_roles", "two roles", ("moves", new[] { new { roleId = first, position = 2 }, new { roleId = second, position = 1 } }), ("reason", LiveReason));
-                var listed = await run.CallAsync("list_roles", "in their new order") ?? string.Empty;
-                run.Check(
-                    "reorder_roles", "the order it leaves",
-                    listed.IndexOf($"(ID: {first})", StringComparison.Ordinal) is >= 0 and var above && listed.IndexOf($"(ID: {second})", StringComparison.Ordinal) > above,
-                    "The role that was placed higher is not listed first.");
+                await run.JudgeAsync(
+                    "list_roles", "in their new order",
+                    listed => listed.IndexOf($"(ID: {first})", StringComparison.Ordinal) is >= 0 and var above && listed.IndexOf($"(ID: {second})", StringComparison.Ordinal) > above
+                        ? null : "The role that was placed higher is not listed first.",
+                    tries: 1);
             }
         }
 

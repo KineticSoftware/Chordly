@@ -22,6 +22,7 @@ internal sealed partial class LiveRun
     /// <returns>Whether the answer was right.</returns>
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
         var patience = PatienceFor(tool, tries);
         while (true)
         {
@@ -46,6 +47,11 @@ internal sealed partial class LiveRun
         }
     }
 
+    /// <summary>A run through another server process, which counts as part of this one. Its lines are its own.</summary>
+    /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
+    /// <returns>The run, which is not to be disposed of.</returns>
+    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage, Times = Times };
+
     /// <summary>
     /// Makes some calls to a server process that has just started, which remembers nothing of what Discord said before. Their lines go
     /// in this run's report.
@@ -54,7 +60,7 @@ internal sealed partial class LiveRun
     public async Task WithNewServerAsync(Func<LiveRun, Task> steps)
     {
         await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, TokenFile));
-        var run = new LiveRun(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage, Times = Times }; // not disposed of: only the client is its own
+        var run = Through(client);
         try
         {
             await steps(run);

@@ -118,9 +118,8 @@ public partial class LiveSmokeTests
         /// <summary>The order was compared by hand with Discord's own app on 2026-12-30, and matched.</summary>
         private async Task ListedAsync(Layout on)
         {
-            var all = await run.CallAsync("list_channels", "all, with the channel steps' own") ?? string.Empty;
             string[] sidebar = [on.LooseText, on.LooseVoice, on.First, on.News, on.Forum, on.Text, on.Voice, on.Stage, on.Second, on.Other];
-            run.Check("list_channels", "the order of Discord's sidebar", InOrder(all, sidebar), "The channels are not all listed, or not in the order of the sidebar.");
+            await run.JudgeAsync("list_channels", "the order of Discord's sidebar", all => InOrder(all, sidebar) ? null : "The channels are not all listed, or not in the order of the sidebar.", tries: 1);
 
             foreach (var (type, label, name, id) in new[]
             {
@@ -647,8 +646,7 @@ public partial class LiveSmokeTests
 
             await run.ExpectAsync(
                 "reorder_channels", "two channels change places", ["Moved 2 channels."], ("moves", new object[] { new { channelId = on.News, position = 4 }, new { channelId = on.Forum, position = 0 } }));
-            var moved = await run.CallAsync("list_channels", "the category after that", ("parentId", on.First)) ?? string.Empty;
-            run.Check("reorder_channels", "the two have changed places", InOrder(moved, on.Forum, on.News), "The channels are in the order they were in.");
+            await run.JudgeAsync("list_channels", "the two have changed places", moved => InOrder(moved, on.Forum, on.News) ? null : "The channels are in the order they were in.", tries: 1, ("parentId", on.First));
 
             await run.RefusalAsync(
                 "reorder_channels", "two channels into another category at once", "Discord moves one channel to another category per call.", ["Discord error 40009"],
@@ -698,14 +696,9 @@ public partial class LiveSmokeTests
         private Task LoggedAsync(string step, string action, string? target)
             => run.ExpectSoonAsync("get_audit_log", step, [Logged], ("actionType", action), ("userId", bot), ("targetId", target), ("limit", 25));
 
-        private async Task PermissionsAsync(string step, ulong has, ulong lacks, params (string Name, object? Value)[] arguments)
-        {
-            if (await run.CallAsync("get_permissions", step, arguments) is { } answer)
-            {
-                var bits = Bits(answer);
-                run.Check("get_permissions", "the answer for that", (bits & has) == has && (bits & lacks) == 0, $"It should hold {has} and not {lacks}: {bits}");
-            }
-        }
+        private Task<bool> PermissionsAsync(string step, ulong has, ulong lacks, params (string Name, object? Value)[] arguments)
+            => run.JudgeAsync(
+                "get_permissions", step, answer => Bits(answer) is { } bits && (bits & has) == has && (bits & lacks) == 0 ? null : $"It should hold {has} and not {lacks}: {Bits(answer)}", tries: 1, arguments);
 
         private (string Name, object? Value)[] Me(params (string Name, object? Value)[] arguments) => [("userId", bot), .. arguments];
 
