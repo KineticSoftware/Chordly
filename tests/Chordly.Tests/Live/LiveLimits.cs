@@ -75,7 +75,8 @@ internal sealed class LiveLimits(IRestRequestHandler inner) : IRestRequestHandle
 
         if (own && retry > usedUp)
         {
-            await Task.Delay(retry - usedUp, cancellationToken);
+            // All of it, not what the library would leave: it counts the reset from before the request, so the two waits overlap.
+            await Task.Delay(retry, cancellationToken);
         }
     }
 

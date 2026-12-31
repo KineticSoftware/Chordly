@@ -406,7 +406,7 @@ public partial class LiveSmokeTests
                 await GuardedAsync(_run, "edit_member", "in voice and stage channels", VoiceAsync);
                 await GuardedAsync(_run, "get_permissions", "what each tool needs", PermissionsAsync);
                 await GuardedAsync(_run, "get_bot_identity", "the doctor", DoctorAsync);
-                await GuardedAsync(_run, "get_bot_identity", "the status it is shown with", PresenceAsync);
+                await GuardedAsync(_run, "get_bot_identity", "the status it is shown with", () => _run.Turns.TakeAsync(LiveTurns.Connection, PresenceAsync));
                 await GuardedAsync(_run, "save_automod_rule", "a rule that acts", AutoModAsync);
             }
             finally
@@ -737,6 +737,9 @@ public partial class LiveSmokeTests
             finally
             {
                 await LivePresence.SwitchAsync(stage.BotRest, was);
+
+                // The gateway can be a little behind this too, and the next connection is not to be ended by it.
+                await Task.Delay(stage.Pause * 8, CancellationToken.None);
             }
 
             // The gateway can be a little behind the change of the intent.

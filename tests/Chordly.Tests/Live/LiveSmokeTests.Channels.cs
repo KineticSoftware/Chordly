@@ -65,7 +65,7 @@ public partial class LiveSmokeTests
 
             await UnknownThingsAsync(on);
             await ThreadsAsync(on);
-            await VoiceAsync(on);
+            await run.Turns.TakeAsync(LiveTurns.Connection, () => VoiceAsync(on));
             if (posts is not null)
             {
                 await SearchedAsync(on.Forum, posts);
