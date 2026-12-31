@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Chordly.Hosting;
@@ -46,6 +47,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     }
 
     public List<LiveStep> Steps { get; } = [];
+
+    /// <summary>Where the time goes. A run that is part of another one counts in the same place.</summary>
+    public LiveTimes Times { get; private init; } = new(TimeProvider.System);
 
     /// <summary>Which parameters the calls that worked have used.</summary>
     public LiveCoverage Coverage { get; private init; } = new();
@@ -471,9 +475,13 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
+        var from = Stopwatch.GetTimestamp();
         await Task.Delay(_betweenCalls, LiveStop.Token);
+        Times.Paused(Stopwatch.GetElapsedTime(from));
         arguments = await WithServerAsync(tool, arguments);
+        from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
+        Times.Called(Stopwatch.GetElapsedTime(from));
         // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.
         if (result.IsError != true && (client != _preview || _preview == _live))
         {
@@ -511,6 +519,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
 
         Steps.Add(new LiveStep(tool, step, outcome, Shown(LiveAccounts.Current.Hide(note), _guildId)));
+        Times.Step(tool, step);
     }
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]

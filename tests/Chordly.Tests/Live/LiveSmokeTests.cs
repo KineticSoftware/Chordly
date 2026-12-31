@@ -33,6 +33,7 @@ public partial class LiveSmokeTests
         Assert.SkipWhen(string.IsNullOrWhiteSpace(guild), "Set CHORDLY_LIVE_GUILD_ID to a server set aside for testing, and CHORDLY_DISCORD_TOKEN_FILE, to run this.");
 
         await using var run = await LiveRun.StartAsync(guild);
+        run.Times.Section("Before the steps");
         await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         using var intent = LiveIntent.ForTestBot();
         await intent.SetAsync(on: true); // a run that was killed may have left either off
@@ -40,18 +41,31 @@ public partial class LiveSmokeTests
         await SweepAsync(run);
         try
         {
+            run.Times.Section("Reading everything");
             var bot = await ReadEverythingAsync(run);
+            run.Times.Section("Fixtures");
             await CoverFixturesAsync(run, bot);
+            run.Times.Section("Channels and roles, the basics");
             await ChannelsAndRolesAsync(run, intent, bot);
+            run.Times.Section("Channels");
             await CoverChannelsAsync(run, bot);
+            run.Times.Section("Members");
             await CoverMembersAsync(run, bot);
+            run.Times.Section("Guards");
             await CoverGuardsAsync(run, bot);
+            run.Times.Section("Messages");
             await CoverMessagesAsync(run, bot);
+            run.Times.Section("Server");
             await CoverServerAsync(run, bot);
+            run.Times.Section("Community");
             await CoverCommunityAsync(run, bot);
+            run.Times.Section("Expressions");
             await ExpressionsAsync(run);
+            run.Times.Section("Events");
             await EventsAsync(run);
+            run.Times.Section("Moderation, rules and templates");
             await ModerationRulesAndTemplatesAsync(run);
+            run.Times.Section("What is only previewed");
             await DangerousAsync(run, bot);
             await run.CheckParametersAsync();
         }
@@ -59,6 +73,7 @@ public partial class LiveSmokeTests
         {
             try
             {
+                run.Times.Section("Tidying up");
                 await LiveStop.PutBackAsync(() => SweepAsync(run));
             }
             finally
@@ -67,6 +82,11 @@ public partial class LiveSmokeTests
                 if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_REPORT") is { Length: > 0 } path)
                 {
                     await File.WriteAllTextAsync(path, report, CancellationToken.None);
+                }
+
+                if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_TIMES") is { Length: > 0 } times)
+                {
+                    await File.WriteAllTextAsync(times, run.Times.Report(), CancellationToken.None);
                 }
 
                 TestContext.Current.TestOutputHelper?.WriteLine(report);
