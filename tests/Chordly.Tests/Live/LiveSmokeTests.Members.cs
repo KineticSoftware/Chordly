@@ -737,6 +737,9 @@ public partial class LiveSmokeTests
             finally
             {
                 await LivePresence.SwitchAsync(stage.BotRest, was);
+
+                // The gateway can be a little behind this too, and the next connection is not to be ended by it.
+                await Task.Delay(stage.Pause * 8, CancellationToken.None);
             }
 
             // The gateway can be a little behind the change of the intent.
