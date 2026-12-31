@@ -163,7 +163,7 @@ public sealed class MessageTools(RestClient rest, GuildResolver guilds, MessageC
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "read_messages", Title = "Read messages", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory, When = "A direct message needs no permission")]
-    [Description("Read messages, newest first. Default: the latest `count` messages; page with before, after or around (at most one). Other modes: messageId (one message, with attachments and the message it replies to), repliesToMessageId (scans the messages after it for replies), pinned (the pinned messages). Messages show attachments, forwarded content, reaction counts and embeds; long embed text is cut except with messageId. " + Target + ", or webhookUrl with messageId for a webhook message")]
+    [Description("Read messages, newest first. Default: the latest `count` messages; page with before, after or around (at most one). Other modes: messageId (one message, with attachments and the message it replies to), repliesToMessageId (scans the messages after it for replies), pinned (the pinned messages). Messages show attachments, polls with their votes, forwarded content, reaction counts and embeds; long embed text is cut except with messageId. " + Target + ", or webhookUrl with messageId for a webhook message")]
     public async Task<string> ReadMessages(
         [Description("Channel or thread ID")] string? channelId = null,
         [Description("Discord user ID of the direct-message partner")] string? userId = null,

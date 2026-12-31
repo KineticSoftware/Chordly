@@ -119,6 +119,26 @@ public class ChannelSearchTests
     }
 
     [Fact]
+    public void The_question_and_the_answers_of_a_poll_match_and_the_poll_is_shown()
+    {
+        using var search = new ChannelSearch("apple");
+
+        search.Add(
+            JsonElement.Parse("""
+                [{"id":"3","content":"","poll":{"question":{"text":"An APPLE?"},"answers":[]}},
+                 {"id":"2","content":"","poll":{"question":{"text":"What?"},"answers":[{"answer_id":1,"poll_media":{"text":"Pear"}},{"answer_id":2,"poll_media":{"text":"Apple"}}]}},
+                 {"id":"1","content":"","poll":{"question":{"text":"What?"},"answers":[{"answer_id":1,"poll_media":{"text":"Pear"}}]}}]
+                """),
+            500);
+
+        Assert.Equal(2, search.Found);
+        var text = search.ToText();
+        Assert.Contains("(ID: 3)", text, StringComparison.Ordinal);
+        Assert.Contains("Poll: `An APPLE?`", text, StringComparison.Ordinal);
+        Assert.Contains("\n    2. `Apple`", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_time_shown_is_the_one_in_the_message_id()
     {
         var sent = new DateTimeOffset(2026, 12, 15, 12, 30, 15, 250, TimeSpan.Zero);

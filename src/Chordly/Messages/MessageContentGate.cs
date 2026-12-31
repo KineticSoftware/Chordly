@@ -12,7 +12,7 @@ namespace Chordly.Messages;
 public sealed class MessageContentGate(RestClient rest)
 {
     internal const string Notice =
-        "Note: the Message Content intent is switched off for this bot, so Discord hides the text, embeds and attachments of other people's messages " +
+        "Note: the Message Content intent is switched off for this bot, so Discord hides the text, embeds, polls and attachments of other people's messages " +
         "(the bot's own messages, direct messages and messages that mention the bot are not affected). Results here may look empty or incomplete. " +
         "Enable \"Message Content Intent\" on the Bot page of the Discord Developer Portal.";
 
