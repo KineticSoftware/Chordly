@@ -22,27 +22,48 @@ internal sealed partial class LiveRun
     /// <returns>Whether the answer was right.</returns>
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
+        var (isError, text, wrong) = await JudgedAsync(tool, problem, tries, arguments);
+        if (isError)
+        {
+            Record(tool, step, Judge(text), text);
+            return false;
+        }
+
+        if (wrong is not null)
+        {
+            Record(tool, step, Outcome.Failed, wrong);
+            return false;
+        }
+
+        RecordAnswer(tool, step, text);
+        return true;
+    }
+
+    /// <summary>As <see cref="JudgeAsync"/>, without a line in the report, for what the run can still do something about.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="problem">What is wrong with an answer, or null when it is right.</param>
+    /// <param name="tries">How long to go on asking, as for <see cref="JudgeAsync"/>.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    /// <returns>What was still wrong at the end, or null when the answer was right.</returns>
+    public async Task<string?> SettlesAsync(string tool, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text, wrong) = await JudgedAsync(tool, problem, tries, arguments);
+        return isError ? text : wrong;
+    }
+
+    /// <summary>Calls a tool until its answer is right, an error comes or the time is over.</summary>
+    /// <returns>Whether it ended with an error, the last answer, and what is wrong with it.</returns>
+    private async Task<(bool IsError, string Text, string? Wrong)> JudgedAsync(string tool, Func<string, string?> problem, int tries, (string Name, object? Value)[] arguments)
+    {
         arguments = await WithServerAsync(tool, arguments);
         var patience = PatienceFor(tool, tries, arguments, _beforeAnotherTry);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
-            if (isError)
+            var wrong = isError ? null : problem(text);
+            if (isError || wrong is null || !await patience.WaitAsync())
             {
-                Record(tool, step, Judge(text), text);
-                return false;
-            }
-
-            if (problem(text) is not { } wrong)
-            {
-                RecordAnswer(tool, step, text);
-                return true;
-            }
-
-            if (!await patience.WaitAsync())
-            {
-                Record(tool, step, Outcome.Failed, wrong);
-                return false;
+                return (isError, text, wrong);
             }
         }
     }

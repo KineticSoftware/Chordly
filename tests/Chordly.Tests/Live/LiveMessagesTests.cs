@@ -145,13 +145,16 @@ public class LiveMessagesTests
         var run = LiveRun.ForUnitTest(server.Client);
 
         Assert.True(await run.JudgeAsync("read_messages", "late", answer => LiveMessages.Problem(answer, ["70"], []), 2, ("channelId", s_channel)));
+        Assert.Equal("it is wrong", await run.SettlesAsync("read_messages", _ => "it is wrong", 1, ("channelId", s_channel)));
+        Assert.Null(await run.SettlesAsync("read_messages", _ => null, 1, ("channelId", s_channel)));
+        Assert.NotNull(await run.SettlesAsync("read_messages", _ => null, 5, ("channelId", "not an ID")));
         Assert.False(await run.JudgeAsync("read_messages", "wrong", _ => "it is wrong", 1, ("channelId", s_channel)));
         Assert.False(await run.JudgeAsync("read_messages", "an error", _ => null, 5, ("channelId", "not an ID")));
 
         Assert.Equal(["late", "wrong", "an error"], run.Steps.Select(step => step.Step));
         Assert.Equal([false, true, true], run.Steps.Select(LiveRun.Fails));
         Assert.Equal("it is wrong", run.Steps[1].Note);
-        Assert.Equal(5, asked); // two, and then three for a read that is given a moment
+        Assert.Equal(9, asked); // two, then three for each read that stays wrong, as it is given a moment, and one that is right at once
     }
 
     [Fact]
