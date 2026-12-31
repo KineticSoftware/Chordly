@@ -10,6 +10,7 @@ namespace Chordly.Tests.Live;
 internal sealed class LiveCoverage
 {
     private readonly ConcurrentDictionary<string, bool> _used = new(StringComparer.Ordinal); // parts of a run can call tools at the same time
+    private readonly ConcurrentDictionary<string, bool> _leftOut = new(StringComparer.Ordinal);
     private const string AboutDirectMessages = "A bot can write only to a person, not to another bot, and no person should get messages from every run.";
     private const string AboutBoosts = "The test server has no boosts. A run checks the refusal; gradients were tried by hand on a boosted server (finding F-039).";
     private const string AboutMentionRule = "A server can have one mention rule, and the test server has the one Discord makes, which a bot cannot change (finding F-059).";
@@ -55,6 +56,10 @@ internal sealed class LiveCoverage
         }
     }
 
+    /// <summary>Says that this run had to leave out the steps on a parameter, which the report has a line for. Not using it is then no problem.</summary>
+    /// <param name="path">The parameter, as "tool.parameter"; what is inside it is left out too.</param>
+    public void LeaveOut(string path) => _leftOut.TryAdd(path, true);
+
     /// <summary>Whether a call that passed a parameter was answered without an error.</summary>
     /// <param name="path">The parameter, as "tool.parameter".</param>
     /// <returns>True when one was.</returns>
@@ -74,7 +79,7 @@ internal sealed class LiveCoverage
         }
 
         var unused = known
-            .Where(path => !_used.ContainsKey(path) && !Excused(path, exceptions))
+            .Where(path => !_used.ContainsKey(path) && !Excused(path, exceptions) && !_leftOut.Keys.Any(left => path == left || path.StartsWith(left + ".", StringComparison.Ordinal) || path.StartsWith(left + "[]", StringComparison.Ordinal)))
             .Select(path => (path, "No call that worked used it."));
         var stale = exceptions.Keys
             .Where(path => _used.ContainsKey(path) || !known.Contains(path))

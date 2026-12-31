@@ -15,6 +15,10 @@ public class LivePatienceTests
     }
 
     [Fact]
+    public void With_a_length_for_every_wait_none_is_shorter_but_the_last()
+        => Assert.Equal([6, 6, 3], Waits(new LivePatience(5, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6))).Select(wait => wait.TotalSeconds));
+
+    [Fact]
     public void With_no_waits_nothing_is_tried_again() => Assert.Empty(Waits(new LivePatience(0, TimeSpan.FromSeconds(4))));
 
     [Fact]

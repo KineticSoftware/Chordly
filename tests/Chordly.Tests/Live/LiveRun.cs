@@ -400,7 +400,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         await _live.DisposeAsync();
         await _preview.DisposeAsync();
         Gateway.Dispose();
-        SearchTurn.Dispose();
+        Turns.Dispose();
         if (Directory.Exists(_dataDirectory))
         {
             Directory.Delete(_dataDirectory, recursive: true);
@@ -487,7 +487,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> SettledAsync(string tool, Func<bool, string, bool> right, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments); // once, so that every try is the same call
-        var patience = PatienceFor(tool, tries: 1);
+        var patience = PatienceFor(tool, tries: 1, arguments);
         while (true)
         {
             var answer = await RawAsync(_live, tool, arguments);
@@ -501,8 +501,13 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <summary>How long to go on asking for an answer that is not right yet.</summary>
     /// <param name="tool">The tool. One that only reads is given a moment even when a single try was asked for.</param>
     /// <param name="tries">How many tries with the usual wait in between it is to last for.</param>
-    /// <returns>The waits.</returns>
-    private LivePatience PatienceFor(string tool, int tries) => new(Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1, _beforeAnotherTry);
+    /// <param name="arguments">Its arguments.</param>
+    /// <returns>The waits. Between searches they are longer from the start, as every try is one that a later search has to wait for.</returns>
+    private LivePatience PatienceFor(string tool, int tries, (string Name, object? Value)[] arguments)
+    {
+        var waits = Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1;
+        return LiveTurns.LimitOf(tool, arguments) == "search" ? new(waits, _beforeAnotherTry, 2 * _beforeAnotherTry) : new(waits, _beforeAnotherTry);
+    }
 
     /// <summary>Whether a tool only reads, so that calling it again changes nothing. Chordly names its reading tools for it.</summary>
     /// <param name="tool">The tool.</param>
@@ -514,20 +519,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        if (!SearchesServer(tool, arguments))
-        {
-            return await SendAsync(client, tool, arguments);
-        }
-
-        await SearchTurn.WaitAsync(LiveStop.Token);
-        try
-        {
-            return await SendAsync(client, tool, arguments);
-        }
-        finally
-        {
-            SearchTurn.Release();
-        }
+        var sameBot = client == _live || client == _preview; // another bot has limits of its own
+        return await Turns.TakeAsync(sameBot ? LiveTurns.LimitOf(tool, arguments) : null, () => SendAsync(client, tool, arguments));
     }
 
     private async Task<(bool IsError, string Text)> SendAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)

@@ -35,9 +35,10 @@ public partial class LiveSmokeTests
     /// <param name="bot">ID of the bot.</param>
     /// <param name="server">ID of the server.</param>
     /// <param name="rest">A client for the same bot, for what no tool shows.</param>
-    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest)
+    /// <param name="limits">What Discord said of its limits, or null.</param>
+    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, LiveLimits? limits = null)
     {
-        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false);
+        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false, limits);
         var things = await CoverServerFirstAsync(scene);
         var log = await CoverServerBesideAsync(scene, things);
         await CoverServerAloneAsync(scene, things);
@@ -101,7 +102,7 @@ public partial class LiveSmokeTests
                 await ChannelSettingsAsync(scene, text, other, voice);
                 await RulesChannelAsync(scene, settings, text, other);
                 await PictureSettingsAsync(scene, settings);
-                await WidgetAsync(scene, text);
+                await WidgetAsync(scene, settings, text);
                 await WelcomeScreenAsync(scene, settings, text, other);
                 await OnboardingAsync(scene, settings, text);
             });
@@ -167,7 +168,8 @@ public partial class LiveSmokeTests
     /// <param name="Bot">ID of the bot.</param>
     /// <param name="Guild">ID of the server.</param>
     /// <param name="Download">Whether Chordly may fetch a picture from an address.</param>
-    private sealed record ServerScene(LiveRun Run, RestClient Rest, string Bot, ulong Guild, bool Download)
+    /// <param name="Limits">What Discord said of its limits, or null when nobody listens.</param>
+    private sealed record ServerScene(LiveRun Run, RestClient Rest, string Bot, ulong Guild, bool Download, LiveLimits? Limits = null)
     {
         /// <summary>ID of the server as text.</summary>
         public string Server => Guild.ToString(CultureInfo.InvariantCulture);
@@ -245,6 +247,9 @@ public partial class LiveSmokeTests
             }
         }
 
+        // Placing roles numbers all of them anew, the bot's own included, so its place is read again.
+        top = await TopRoleAsync(scene, await run.AskDiscordAsync("reorder_roles", "the roles in their new order", scene.Get($"/guilds/{scene.Guild}/roles"))) ?? top;
+        highest = int.Parse(LiveJson.Text(top, "position")!, CultureInfo.InvariantCulture);
         await run.RefusalAsync(
             "reorder_roles", "above the bot's own role", "a bot can only place roles below its own highest one.", ["Discord error 50013"],
             ("moves", new[] { new { roleId = lower, position = highest + 1 } }));
@@ -998,17 +1003,42 @@ public partial class LiveSmokeTests
         await run.LeftBehindAsync("edit_server", "that no picture was kept", kept, ("splash", null), ("banner", null), ("home_header", null));
     }
 
-    /// <summary>The widget. Discord limits how often its settings change, so there are no more edits than needed.</summary>
-    private static async Task WidgetAsync(ServerScene scene, string channel)
+    /// <summary>
+    /// The widget. Discord takes ten edits of it an hour, so there are no more than needed, and none when they cannot all be made:
+    /// one that waits for the next hour ends in a time-out, and the way back to the old settings would wait as well.
+    /// </summary>
+    private static async Task WidgetAsync(ServerScene scene, LiveServerSettings settings, string channel)
     {
+        const int Edits = 4; // three here and one to put it back
         var run = scene.Run;
+        if (!await TakesWidgetEditsAsync(scene, settings, Edits))
+        {
+            run.Skip("edit_server", "the widget: Discord takes ten edits of it an hour, and earlier runs used them up");
+            run.Coverage.LeaveOut("edit_server.widget");
+            return;
+        }
+
         await run.ShowsAsync("edit_server", "widget on, with a channel", [": widget."], ("widget", new { enabled = true, channelId = channel }));
         await run.ShowsSoonAsync("get_server", "the widget that is on", [$"Widget:\n - Enabled: True, invite channel: {channel}\n - Online: "], ("include", "widget"));
+        await run.ShowsAsync("edit_server", "the widget without a channel", [": widget."], ("widget", new { channelId = "" }));
+        await run.ShowsAsync("get_server", "the widget without a channel, still on", ["Widget:\n - Enabled: True, invite channel: none"], ("include", "widget"));
         await run.ShowsAsync("edit_server", "widget off", [": widget."], ("widget", new { enabled = false }));
-        await run.CallAsync("edit_server", "the widget's channel only", ("widget", new { channelId = channel }));
-        await run.ShowsAsync("get_server", "the widget with its channel, still off", [$"Widget:\n - Enabled: False, invite channel: {channel}"], ("include", "widget"));
-        await run.CallAsync("edit_server", "the widget without a channel", ("widget", new { channelId = "" }));
         await run.ShowsAsync("get_server", "the widget that is off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
+    }
+
+    /// <summary>Whether Discord takes some more edits of the widget. Only an edit tells, so this sends the settings it has already.</summary>
+    private static async Task<bool> TakesWidgetEditsAsync(ServerScene scene, LiveServerSettings settings, int edits)
+    {
+        try
+        {
+            RestRequestProperties noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
+            await RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}/widget", (JsonObject)settings.Before.Widget.DeepClone(), noWait, LiveStop.Token);
+            return scene.Limits?.Left(HttpMethod.Patch, "/widget") is not { } left || left >= edits;
+        }
+        catch (RestRateLimitedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The welcome screen: all of it, then one part, which must leave the others as they are.</summary>

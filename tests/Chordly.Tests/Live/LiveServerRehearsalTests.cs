@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Chordly.Tests.Support;
+using NetCord;
+using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Live;
@@ -41,6 +43,24 @@ public class LiveServerRehearsalTests
         Assert.Equal(0, fake.Left);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, 0)]
+    [InlineData(HttpStatusCode.OK, 3)]
+    public async Task The_widget_is_left_out_when_discord_takes_too_few_edits_of_it(HttpStatusCode status, int left)
+    {
+        var fake = new LiveServerFake();
+        var before = Settings(fake);
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith("/widget", StringComparison.Ordinal) ? WidgetEdited(status, left) : answer(request);
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Empty(run.Steps.Where(LiveRun.Fails).Select(step => step.Step));
+        Assert.Contains("ten edits", Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
+        Assert.Single(fake.Discord.Requests, request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith("/widget", StringComparison.Ordinal));
+        Assert.Equal(before, Settings(fake));
+    }
+
     [Fact]
     public async Task Nothing_is_changed_when_a_setting_cannot_be_read_first()
     {
@@ -78,13 +98,32 @@ public class LiveServerRehearsalTests
         return copy;
     }
 
+    /// <summary>Discord's answer to an edit of the widget, with how many more it takes this hour.</summary>
+    private static HttpResponseMessage WidgetEdited(HttpStatusCode status, int left)
+    {
+        HttpResponseMessage answer = new(status) { Content = new StringContent("""{"message":"You are being rate limited.","retry_after":3600,"global":false}""") };
+        answer.Headers.Add("X-RateLimit-Bucket", "widget");
+        answer.Headers.Add("X-RateLimit-Limit", "10");
+        answer.Headers.Add("X-RateLimit-Remaining", left.ToString());
+        answer.Headers.Add("X-RateLimit-Reset-After", "3600");
+        answer.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString());
+        if (status == HttpStatusCode.TooManyRequests)
+        {
+            answer.Headers.Add("Retry-After", "3600");
+            answer.Headers.Add("X-RateLimit-Scope", "user");
+        }
+
+        return answer;
+    }
+
     private static async Task<LiveRun> RehearseAsync(LiveServerFake fake)
     {
         await using var live = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString());
         await using var preview = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString(), configure: options => options.Preview = true);
-        using var rest = fake.Discord.CreateClient();
+        using LiveLimits limits = new(fake.Discord);
+        using RestClient rest = new(new BotToken(FakeDiscordHandler.Token), new RestClientConfiguration { RequestHandler = limits });
         var run = LiveRun.Rehearse(live.Client, preview.Client, GuildId.ToString());
-        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest);
+        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, limits);
         return run;
     }
 }

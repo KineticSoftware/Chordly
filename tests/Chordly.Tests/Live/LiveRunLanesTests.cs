@@ -85,7 +85,7 @@ public class LiveRunLanesTests
 
         Assert.Equal(4, all.Count);
         Assert.Single(all.Select(each => each.Gateway).Distinct());
-        Assert.Single(all.Select(each => each.SearchTurn).Distinct());
+        Assert.Single(all.Select(each => each.Turns).Distinct());
 
         Task OuterAsync(LiveRun lane)
         {
@@ -101,22 +101,23 @@ public class LiveRunLanesTests
     }
 
     [Fact]
-    public async Task Only_a_search_of_the_whole_server_waits_for_its_turn()
+    public async Task A_search_of_the_whole_server_waits_for_its_turn_and_one_of_a_channel_does_not()
     {
         var discord = new FakeDiscordHandler();
         await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
         var run = LiveRun.Rehearse(server.Client, server.Client, GuildId.ToString());
-        await run.SearchTurn.WaitAsync(TestContext.Current.CancellationToken);
+        TaskCompletionSource<bool> turn = new();
+        var held = run.Turns.TakeAsync("search", () => turn.Task);
 
         var waiting = run.QuietAsync("search_messages", ("searchText", "word"));
         await run.QuietAsync("search_messages", ("searchText", "word"), ("channelId", ChannelId.ToString()));
 
         Assert.False(waiting.IsCompleted);
         Assert.DoesNotContain(discord.Requests, IsSearch);
-        run.SearchTurn.Release();
+        turn.SetResult(true);
+        await held;
         await waiting;
         Assert.Contains(discord.Requests, IsSearch);
-        Assert.Equal(1, run.SearchTurn.CurrentCount);
 
         static bool IsSearch(FakeDiscordHandler.Recorded request) => request.PathAndQuery.Contains("/messages/search", StringComparison.Ordinal);
     }

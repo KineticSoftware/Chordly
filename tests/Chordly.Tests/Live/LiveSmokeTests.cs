@@ -36,7 +36,8 @@ public partial class LiveSmokeTests
         run.Times.Section("Before the steps");
         var bot = await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         using var intent = LiveIntent.ForTestBot();
-        using var rest = LiveBot.CreateClient();
+        using var limits = new LiveLimits(new RestRequestHandler());
+        using var rest = LiveBot.CreateClient(limits);
         await intent.SetAsync(on: true); // a run that was killed may have left either off
         await intent.SetContentAsync(on: true);
         await SweepAsync(run);
@@ -48,7 +49,7 @@ public partial class LiveSmokeTests
                 ("Channels and roles, the basics", lane => ChannelsAndRolesAsync(lane, intent, bot)),
                 ("Shown online", ShownOnlineAsync));
             run.Times.Section("Server, what is counted");
-            var scene = new ServerScene(run, rest, bot, ulong.Parse(guild, CultureInfo.InvariantCulture), Download: true);
+            var scene = new ServerScene(run, rest, bot, ulong.Parse(guild, CultureInfo.InvariantCulture), Download: true, limits);
             var things = await CoverServerFirstAsync(scene);
 
             // Then what does not disturb each other. Each part has channels and roles of its own.

@@ -87,7 +87,7 @@ public partial class LiveSmokeTests
             NewsPost? news = null;
             await SectionAsync(run, "search_messages", "messages to search for", async () => seeds = await SeedSearchAsync(at));
 
-            // Discord allows one server-wide search in about twelve seconds, so the many of them go on beside the rest.
+            // Discord slows server-wide searches down after about twenty, so the many of them go on beside the rest.
             await run.SideBySideAsync(
                 ("Messages, server-wide search", lane => seeds is null ? Task.CompletedTask : SectionAsync(lane, "search_messages", "server-wide", () => SearchingAsync(at with { Run = lane }, seeds))),
                 ("Messages, the rest", async lane => news = await EachChannelAsync(at with { Run = lane }, many, filling)));

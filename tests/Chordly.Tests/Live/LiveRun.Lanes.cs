@@ -6,11 +6,8 @@ internal sealed partial class LiveRun
     /// <summary>Whose turn it is to connect the test bot to the gateway.</summary>
     public LiveGateway Gateway { get; private init; } = new(TimeProvider.System, LiveGateway.BetweenConnections);
 
-    /// <summary>
-    /// Held during a search of the whole server. Discord allows one in about twelve seconds, and of several calls that wait for that
-    /// the client library lets any one go first, so an unlucky one could reach Chordly's time limit. Here they go in the order they came.
-    /// </summary>
-    internal SemaphoreSlim SearchTurn { get; private init; } = new(1, 1);
+    /// <summary>Whose turn it is at each of the limits that the whole server shares.</summary>
+    internal LiveTurns Turns { get; private init; } = new();
 
     /// <summary>
     /// Runs some parts of the run at the same time, each on a run of its own, and waits for all of them. Their lines and times then
@@ -34,7 +31,7 @@ internal sealed partial class LiveRun
             _takeServer = _takeServer,
             Coverage = Coverage,
             Gateway = Gateway,
-            SearchTurn = SearchTurn,
+            Turns = Turns,
             Times = Times.Beside(),
         });
         try
@@ -48,10 +45,6 @@ internal sealed partial class LiveRun
         }
     }
 
-    /// <summary>Whether a call searches the whole server and not one channel, whose messages Chordly reads instead.</summary>
-    private static bool SearchesServer(string tool, (string Name, object? Value)[] arguments)
-        => tool == "search_messages" && !Array.Exists(arguments, argument => argument is { Name: "channelId", Value: not null });
-
     private async Task LaneAsync(string name, Func<LiveRun, Task> steps, CancellationToken stop)
     {
         Times.Section(name);
@@ -62,6 +55,10 @@ internal sealed partial class LiveRun
         catch (Exception e) when (!stop.IsCancellationRequested)
         {
             Fail(name, "the rest of this part", "It stopped here: " + LiveGuards.Note(e));
+        }
+        finally
+        {
+            Times.EndSection(); // the other parts can go on for much longer
         }
     }
 }

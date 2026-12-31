@@ -110,7 +110,8 @@ internal sealed class LiveTimes
         }
     }
 
-    private void EndSection()
+    /// <summary>Ends the section, if there is one.</summary>
+    public void EndSection()
     {
         if (_sectionName is { } name)
         {
