@@ -14,7 +14,10 @@ internal sealed class SearchPage(int wanted) : IDisposable
     /// <summary>The messages, as Discord sent them.</summary>
     public List<JsonElement> Messages { get; } = new(wanted);
 
-    /// <summary>How many messages match in all, when Discord said.</summary>
+    /// <summary>
+    /// How many messages match in all, when Discord said: the highest number of all answers. While Discord indexes new messages, one
+    /// answer can know fewer of them than the one before, and going by that would end the search too early.
+    /// </summary>
     public int? Total { get; private set; }
 
     /// <summary>True when Discord has no index for the server yet.</summary>
@@ -41,7 +44,7 @@ internal sealed class SearchPage(int wanted) : IDisposable
 
         if (answer!.Root.Field("total_results"u8) is var total && total.HasValue())
         {
-            Total = total.GetInt32();
+            Total = Math.Max(Total ?? 0, total.GetInt32());
         }
 
         foreach (var group in groups.EnumerateArray())

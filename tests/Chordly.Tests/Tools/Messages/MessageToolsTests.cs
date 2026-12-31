@@ -996,6 +996,26 @@ public class MessageToolsTests
     }
 
     [Fact]
+    public async Task Server_wide_search_goes_on_when_a_later_page_has_a_lower_total()
+    {
+        // While Discord indexes new messages, some answers know fewer of them: the second page counts 45 where the first counted 60.
+        (int Hits, int Total)[] pages = [(25, 60), (20, 45), (15, 60)];
+        var asked = 0;
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", _ =>
+        {
+            var hits = string.Join(",", Enumerable.Range(0, pages[asked].Hits).Select(i => $"[{SearchHit((ulong)(1000 + (100 * asked) + i), "hit")}]"));
+            return (HttpStatusCode.OK, $$"""{"total_results":{{pages[asked++].Total}},"messages":[{{hits}}]}""");
+        });
+        await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("limit", 100));
+
+        Assert.False(isError, text);
+        Assert.Contains("**Found 60 messages", text, StringComparison.Ordinal);
+        Assert.Equal(3, discord.Requests.Count(IsSearch));
+    }
+
+    [Fact]
     public async Task Server_wide_search_starts_after_the_offset_and_counts_it_in_the_total()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", $$"""{"total_results":3,"messages":[[{{SearchHit(60, "third")}}]]}""");
