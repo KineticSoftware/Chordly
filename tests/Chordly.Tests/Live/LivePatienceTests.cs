@@ -1,0 +1,43 @@
+namespace Chordly.Tests.Live;
+
+/// <summary>How the live run waits for what Discord shows only after a moment.</summary>
+public class LivePatienceTests
+{
+    [Theory]
+    [InlineData(1, new[] { 0.25, 0.5, 1, 2, 0.25 })]
+    [InlineData(3, new[] { 0.25, 0.5, 1, 2, 4, 4, 0.25 })]
+    public void It_starts_short_and_lasts_as_long_as_the_usual_waits(int waits, double[] seconds)
+    {
+        var all = Waits(new LivePatience(waits, TimeSpan.FromSeconds(4)));
+
+        Assert.Equal(seconds, all.Select(wait => wait.TotalSeconds));
+        Assert.Equal(waits * 4, all.Sum(wait => wait.TotalSeconds));
+    }
+
+    [Fact]
+    public void With_no_waits_nothing_is_tried_again() => Assert.Empty(Waits(new LivePatience(0, TimeSpan.FromSeconds(4))));
+
+    [Fact]
+    public void A_rehearsal_tries_again_as_often_without_waiting()
+        => Assert.Equal([TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero], Waits(new LivePatience(3, TimeSpan.Zero)));
+
+    [Fact]
+    public async Task Waiting_says_whether_there_is_a_next_try()
+    {
+        LivePatience patience = new(1, TimeSpan.Zero);
+
+        Assert.True(await patience.WaitAsync());
+        Assert.False(await patience.WaitAsync());
+    }
+
+    private static List<TimeSpan> Waits(LivePatience patience)
+    {
+        List<TimeSpan> waits = [];
+        while (patience.Next() is { } wait)
+        {
+            waits.Add(wait);
+        }
+
+        return waits;
+    }
+}

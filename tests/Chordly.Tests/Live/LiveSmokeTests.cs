@@ -382,15 +382,15 @@ public partial class LiveSmokeTests
     /// <returns>Whether it did.</returns>
     private static async Task<bool> UntilAsync(Func<Task<bool>> done)
     {
-        for (var tries = 0; tries < 15; tries++)
+        LivePatience patience = new(15, TimeSpan.FromSeconds(2));
+        do
         {
             if (await done())
             {
                 return true;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(2), LiveStop.Token);
         }
+        while (await patience.WaitAsync());
 
         return false;
     }

@@ -17,11 +17,12 @@ internal sealed partial class LiveRun
     /// <param name="tool">The tool.</param>
     /// <param name="step">What was tried.</param>
     /// <param name="problem">What is wrong with an answer, or null when it is right.</param>
-    /// <param name="tries">How often to ask, with three seconds in between.</param>
+    /// <param name="tries">How long to go on asking: as long as this many tries three seconds apart. With one, it asks once.</param>
     /// <param name="arguments">The tool's arguments.</param>
     /// <returns>Whether the answer was right.</returns>
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
+        LivePatience patience = new(tries - 1, _beforeAnotherTry);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
@@ -37,13 +38,11 @@ internal sealed partial class LiveRun
                 return true;
             }
 
-            if (--tries <= 0)
+            if (!await patience.WaitAsync())
             {
                 Record(tool, step, Outcome.Failed, wrong);
                 return false;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
     }
 

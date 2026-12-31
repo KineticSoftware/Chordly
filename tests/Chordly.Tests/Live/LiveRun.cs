@@ -165,7 +165,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        for (var tries = 0; tries < 20; tries++)
+        LivePatience patience = new(20, _beforeAnotherTry);
+        do
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
             if (!isError && Missing(text, expected) is null)
@@ -173,9 +174,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
                 RecordAnswer(tool, step, text);
                 return;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
+        while (await patience.WaitAsync());
 
         await ExpectAsync(tool, step, expected, arguments); // the line that says what is missing
     }

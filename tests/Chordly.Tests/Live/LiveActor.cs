@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -11,13 +12,13 @@ namespace Chordly.Tests.Live;
 /// <param name="run">Keeps the lines of the report.</param>
 /// <param name="client">A Chordly server that runs with the bot's token.</param>
 /// <param name="pause">
-/// The measure of every wait: a quarter of it before each call, because Discord's rate limits are tight on some routes, and twice as
-/// long before a call is made again. A rehearsal needs none.
+/// The measure of every wait: a quarter of it before each call, because Discord's rate limits are tight on some routes, and at most twice
+/// as long before a call is made again. A rehearsal needs none.
 /// </param>
 internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan pause)
 {
-    /// <summary>How often a read is tried again for what Discord shows only after a moment.</summary>
-    private const int Tries = 15;
+    /// <summary>How many waits of twice the pause a read goes on for, for what Discord shows only after a moment.</summary>
+    private const int Waits = 14;
 
     /// <summary>Calls a tool without a line in the report.</summary>
     /// <param name="tool">The tool.</param>
@@ -25,9 +26,13 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
     /// <returns>Whether it ended in an error, and the text.</returns>
     public async Task<(bool IsError, string Text)> CallAsync(string tool, params (string Name, object? Value)[] arguments)
     {
+        var from = Stopwatch.GetTimestamp();
         await Task.Delay(pause / 4, LiveStop.Token);
+        run.Times.Paused(Stopwatch.GetElapsedTime(from));
         arguments = await run.WithServerAsync(tool, arguments);
+        from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
+        run.Times.Called(Stopwatch.GetElapsedTime(from));
         if (result.IsError != true)
         {
             run.Coverage.Used(tool, arguments);
@@ -66,16 +71,15 @@ internal sealed partial class LiveActor(LiveRun run, McpClient client, TimeSpan 
     /// <returns>The answer, or null when it was never as expected.</returns>
     public async Task<string?> SoonAsync(string tool, string step, string[] expected, string[] unwanted, params (string Name, object? Value)[] arguments)
     {
-        for (var tries = 1; ; tries++)
+        LivePatience patience = new(Waits, pause * 2);
+        while (true)
         {
             var (isError, text) = await CallAsync(tool, arguments);
             var judged = JudgeAnswer(isError, text, expected, unwanted);
-            if (judged.Outcome == Outcome.Passed || tries == Tries)
+            if (judged.Outcome == Outcome.Passed || !await patience.WaitAsync())
             {
                 return Keep(tool, step, judged, text);
             }
-
-            await Task.Delay(pause * 2, LiveStop.Token);
         }
     }
 
