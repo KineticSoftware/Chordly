@@ -3,9 +3,9 @@
 A .NET 10 / C# 14 MCP server for Discord.
 Goal: run locally with **no Docker**, installable with one command (`dnx`), and also as a long-lived container, following current MCP server guidance.
 
-> Status (2026-12-28): **phases 1 to 5 are done and 0.2.1 is released**: 70 tools, stdio and HTTP transports,
+> Status (2026-12-31): **phases 1 to 5 are done and 0.3.0 is released**: 70 tools, stdio and HTTP transports,
 > a least-privilege permission matrix, a container image with CI, presence, persona, token files, a `/tools` page, full coverage of
-> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1, 0.1.2, 0.2.0 and 0.2.1 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. 0.2.0 adds the limits, preview mode and setup help of phase 6 (§17). 0.2.1 makes large reads allocate far less memory. Next: change plans (stage 6).
+> Discord's API, and a public repository with its protections. 0.1.0, 0.1.1, 0.1.2, 0.2.0, 0.2.1 and 0.3.0 are on NuGet and in the MCP registry, and the container image is on GHCR (`ghcr.io/kineticsoftware/chordly`) from 0.1.1. `docker-compose.yml` runs that image. 0.2.0 adds the limits, preview mode and setup help of phase 6 (§17). 0.2.1 makes large reads allocate far less memory. 0.3.0 shows embeds, reactions, polls and forwarded messages in reads, and fixes what a live test of every tool found. Next: change plans (stage 6).
 >
 > Living inventories (update these as work proceeds; this plan links to them by ID):
 > - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): what must be true (`R-xxx`), where each came from, and how it is verified.

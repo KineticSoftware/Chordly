@@ -10,7 +10,7 @@ Each release is pushed to GitHub's container registry, from version 0.1.1 on. Th
 docker pull ghcr.io/kineticsoftware/chordly:latest
 ```
 
-Use `ghcr.io/kineticsoftware/chordly:0.2.1` to pin a version. To update later, take the newest `docker-compose.yml`, run `docker compose pull`, then `docker compose up -d`. A new release can add settings that only the new file passes to the container.
+Use `ghcr.io/kineticsoftware/chordly:0.3.0` to pin a version. To update later, take the newest `docker-compose.yml`, run `docker compose pull`, then `docker compose up -d`. A new release can add settings that only the new file passes to the container.
 
 ## Or build it yourself
 
