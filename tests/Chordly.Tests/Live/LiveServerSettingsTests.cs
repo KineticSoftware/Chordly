@@ -69,6 +69,57 @@ public class LiveServerSettingsTests
         Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
     }
 
+    [Fact]
+    public async Task An_edit_with_a_limit_that_lasts_for_hours_is_not_waited_for_and_the_rest_is_put_back()
+    {
+        var fake = new LiveServerFake();
+        using var rest = fake.Discord.CreateClient();
+        var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
+        settings.Patience = TimeSpan.FromSeconds(1);
+        fake.Welcome["description"] = "Changed";
+        fake.Onboarding["mode"] = 1;
+
+        var left = await RestoreWithLimitAsync(fake, settings, HttpMethod.Patch, "/welcome-screen");
+
+        Assert.Contains("welcome screen description", left);
+        Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
+    }
+
+    [Fact]
+    public async Task A_read_with_a_limit_that_lasts_for_hours_is_not_waited_for()
+    {
+        var fake = new LiveServerFake();
+        using var rest = fake.Discord.CreateClient();
+        var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
+        settings.Patience = TimeSpan.FromSeconds(1);
+
+        var left = await RestoreWithLimitAsync(fake, settings, HttpMethod.Get, "/onboarding");
+
+        Assert.Contains("could not be read", Assert.Single(left), StringComparison.Ordinal);
+    }
+
+    /// <summary>Puts the settings back while Discord takes no more of one request for an hour, and checks that it was asked only once.</summary>
+    private static async Task<List<string>> RestoreWithLimitAsync(LiveServerFake fake, LiveServerSettings settings, HttpMethod method, string part)
+    {
+        var answer = fake.Discord.Override!;
+        var asked = 0;
+        fake.Discord.Override = request =>
+        {
+            if (request.Method != method || !request.PathAndQuery.EndsWith(part, StringComparison.Ordinal))
+            {
+                return answer(request);
+            }
+
+            asked++;
+            return LiveServerFake.Limited(HttpStatusCode.TooManyRequests, left: 0);
+        };
+
+        var left = await settings.RestoreAsync(TimeSpan.Zero).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, asked);
+        return left;
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

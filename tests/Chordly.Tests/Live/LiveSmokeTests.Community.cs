@@ -19,9 +19,7 @@ public partial class LiveSmokeTests
         using var rest = LiveBot.CreateClient();
         var guild = ulong.Parse(Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")!, CultureInfo.InvariantCulture);
 
-        // The audit log keeps what earlier runs wrote, so each run has reasons of its own. They are not ASCII, as they travel in a header.
-        var tag = Guid.NewGuid().ToString("N")[..8];
-        string Reason(string what) => $"chordly-live {tag} {what}: déjà vu ✓ 音";
+        var reason = NewReasons();
 
         var category = IdIn(await run.CallAsync("save_channel", "a category for events and invites", ("name", CommunityPrefix), ("type", "category")));
         var voice = IdIn(await run.CallAsync("save_channel", "a voice channel for events", ("name", CommunityPrefix + "-voice"), ("type", "voice"), ("categoryId", category)));
@@ -30,11 +28,11 @@ public partial class LiveSmokeTests
         var role = IdIn(await run.CallAsync("save_role", "a role for emoji and invites", ("name", CommunityPrefix + "-role")));
 
         await StandardExpressionsAsync(run);
-        await EmojiFormatsAsync(run, rest, role, bot, Reason);
-        await StickerFormatsAsync(run, bot, Reason);
+        await EmojiFormatsAsync(run, rest, role, bot, reason);
+        await StickerFormatsAsync(run, bot, reason);
 
         var start = EventStart(DateTimeOffset.UtcNow);
-        await OutsideEventAsync(run, rest, guild, start, bot, Reason);
+        await OutsideEventAsync(run, rest, guild, start, bot, reason);
         if (voice is not null && other is not null)
         {
             await VoiceEventAsync(run, rest, guild, start, voice, other);
@@ -45,16 +43,15 @@ public partial class LiveSmokeTests
             await StageEventAsync(run, rest, guild, start, stage);
         }
 
-        await RepeatingEventsAsync(run, rest, guild, start, bot, Reason);
+        await RepeatingEventsAsync(run, rest, guild, start, bot, reason);
 
         if (voice is not null)
         {
-            await InviteOptionsAsync(run, rest, voice, start, bot, Reason);
+            await InviteOptionsAsync(run, rest, voice, start, bot, reason);
             await RestrictedInviteAsync(run, rest, guild, voice, role, bot);
         }
 
         await AnotherServersInviteAsync(run, bot);
-        await IdentityAsync(run, rest, guild, bot, Reason);
 
         if (role is not null)
         {
@@ -68,6 +65,20 @@ public partial class LiveSmokeTests
                 await run.RemoveAsync("delete_channel", "a channel for events and invites", ("channelId", channel));
             }
         }
+    }
+
+    /// <summary>Makes reasons no earlier run gave, as the audit log keeps theirs. They are not ASCII, as they travel in a header.</summary>
+    /// <returns>What gives the reason for a change.</returns>
+    private static Func<string, string> NewReasons()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        return what => $"chordly-live {tag} {what}: déjà vu ✓ 音";
+    }
+
+    private static async Task CoverIdentityAsync(LiveRun run, string bot)
+    {
+        using var rest = LiveBot.CreateClient();
+        await IdentityAsync(run, rest, ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture), bot, NewReasons());
     }
 
     /// <summary>Asks Discord directly for what no tool shows. A failure is kept as one line, so that the run goes on.</summary>
@@ -92,7 +103,7 @@ public partial class LiveSmokeTests
     /// <param name="what">What the entries are, for the report.</param>
     /// <param name="reasons">The reasons.</param>
     private static Task ReasonsArriveAsync(LiveRun run, string bot, string action, string what, params string[] reasons)
-        => run.ExpectSoonAsync("get_audit_log", "the reason of " + what, [.. reasons.Select(reason => "| reason: " + reason)], ("userId", bot), ("actionType", action), ("limit", 25));
+        => run.ExpectSoonAsync("get_audit_log", "the reason of " + what, [.. reasons.Select(reason => "| reason: " + reason)], ("userId", bot), ("actionType", action), ("limit", 100));
 
     // ---- emojis, stickers and sounds ----
 

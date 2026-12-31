@@ -9,21 +9,15 @@ namespace Chordly.Tests.Live;
 internal sealed partial class LiveRun
 {
     /// <summary>The usual wait before a read is tried again (see <see cref="LivePatience"/>).</summary>
-    private readonly TimeSpan _beforeAnotherTry = TimeSpan.FromSeconds(3);
-
-    private LiveRun(McpClient live, McpClient preview, string guildId, TimeSpan pause)
-        : this(live, preview, dataDirectory: string.Empty)
-    {
-        _guildId = guildId;
-        _beforeAnotherTry = pause;
-    }
+    private readonly TimeSpan _beforeAnotherTry;
 
     /// <summary>A run against servers that are already there and do not reach Discord, to try the steps themselves.</summary>
     /// <param name="live">A client of the server that changes things.</param>
     /// <param name="preview">A client of the one in preview mode.</param>
     /// <param name="guildId">ID of the made-up server.</param>
     /// <returns>The run. The clients stay the caller's to dispose of.</returns>
-    internal static LiveRun Rehearse(McpClient live, McpClient preview, string guildId) => new(live, preview, guildId, TimeSpan.Zero);
+    internal static LiveRun Rehearse(McpClient live, McpClient preview, string guildId)
+        => new(live, preview, dataDirectory: string.Empty, TimeSpan.Zero) { _guildId = guildId, Gateway = new(TimeProvider.System, TimeSpan.Zero) };
 
     /// <summary>
     /// Calls a tool whose answer must hold some texts, and returns the answer. Unlike <see cref="ExpectAsync"/>, a miss names only
@@ -56,7 +50,7 @@ internal sealed partial class LiveRun
     public async Task<string?> ShowsAsync(string tool, string step, (string What, string Text)[] expected, int tries, params (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        var patience = PatienceFor(tool, tries);
+        var patience = PatienceFor(tool, tries, arguments, _beforeAnotherTry);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);

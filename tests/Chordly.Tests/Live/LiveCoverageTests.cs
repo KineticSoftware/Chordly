@@ -27,6 +27,16 @@ public class LiveCoverageTests
             LiveCoverage.Parameters("save_thing", s_tools[0].Schema));
 
     [Fact]
+    public void What_a_run_left_out_and_what_is_inside_it_is_no_problem()
+    {
+        LiveCoverage coverage = new();
+        coverage.Used("save_thing", [("name", "a")]);
+        coverage.LeaveOut("save_thing.tags");
+
+        Assert.Empty(coverage.Problems(s_tools, s_none));
+    }
+
+    [Fact]
     public void Nothing_is_wrong_when_every_parameter_was_used()
     {
         var coverage = new LiveCoverage();

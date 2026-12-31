@@ -21,12 +21,16 @@ internal sealed class LiveVoice : IAsyncDisposable
     private readonly GatewayClient _client;
     private readonly ulong _guild;
     private readonly ConcurrentDictionary<string, string> _statuses = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<string> _losses = new();
 
     private LiveVoice(GatewayClient client, ulong guild)
     {
         _client = client;
         _guild = guild;
     }
+
+    /// <summary>When the bot was out of voice or its connection ended, in the order it was told; empty when it never was.</summary>
+    public string Losses => string.Join("; ", _losses);
 
     /// <summary>Opens the connection and waits until Discord says it is ready.</summary>
     /// <param name="gateways">Makes the client.</param>
@@ -40,6 +44,20 @@ internal sealed class LiveVoice : IAsyncDisposable
         client.UnknownEvent += dispatch =>
         {
             voice.Hear(dispatch.Name, dispatch.Data);
+            return default;
+        };
+        client.VoiceStateUpdate += state =>
+        {
+            if (state.UserId == client.Id && state.ChannelId is null)
+            {
+                voice.Lose("in no voice channel");
+            }
+
+            return default;
+        };
+        client.Disconnect += end =>
+        {
+            voice.Lose(string.Create(CultureInfo.InvariantCulture, $"connection ended with code {end.CloseStatus}"));
             return default;
         };
         await OpenAsync(client);
@@ -120,6 +138,8 @@ internal sealed class LiveVoice : IAsyncDisposable
 
         await GatewayFactory.CloseAsync(_client, limit.Token);
     }
+
+    private void Lose(string what) => _losses.Enqueue(string.Create(CultureInfo.InvariantCulture, $"{DateTimeOffset.UtcNow:HH:mm:ss} {what}"));
 
     private void Hear(string name, JsonElement data)
     {

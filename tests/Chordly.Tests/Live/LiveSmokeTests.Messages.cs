@@ -36,6 +36,21 @@ public partial class LiveSmokeTests
         public string Reason => "Prüfung ✓ 確認 " + Word;
     }
 
+    /// <summary>What the message steps leave for the end.</summary>
+    /// <param name="At">What they share.</param>
+    /// <param name="News">The post to read without the Message Content intent, or null when none arrived.</param>
+    private sealed record MessagesLeft(MessagePlace At, NewsPost? News);
+
+    /// <summary>A post that a followed channel published, and what was sent after it.</summary>
+    /// <param name="Source">The channel it was posted in.</param>
+    /// <param name="Channel">The channel it was published to.</param>
+    /// <param name="Message">The copy there, which the bot did not write.</param>
+    /// <param name="Word">A word it has.</param>
+    /// <param name="Content">Texts from its text, file and embed.</param>
+    /// <param name="Webhook">A webhook's message in the main channel, or null when it could not be sent.</param>
+    /// <param name="Mention">Another there, which mentions the bot, or null.</param>
+    private sealed record NewsPost(string Source, string Channel, string Message, string Word, string[] Content, string? Webhook, string? Mention);
+
     /// <summary>The messages a search looks for, by what they are, in the order they were sent.</summary>
     /// <param name="Channel">The channel they are in.</param>
     /// <param name="Word">The word all of them but the forward have.</param>
@@ -46,7 +61,9 @@ public partial class LiveSmokeTests
     /// <param name="AgeRestrictedChannel">That channel.</param>
     private sealed record SearchSeeds(string Channel, string Word, string Near, OrderedDictionary<string, string> Ids, string Forward, string AgeRestricted, string AgeRestrictedChannel);
 
-    private static async Task CoverMessagesAsync(LiveRun run, string bot)
+    /// <summary>Every message step but those with the Message Content intent off, which come when nothing else reads messages.</summary>
+    /// <returns>What those steps need and what is to be deleted after them, or null when the checks could not be made.</returns>
+    private static async Task<MessagesLeft?> CoverMessagesAsync(LiveRun run, RestClient rest, string bot)
     {
         var category = IdIn(await run.CallAsync("save_channel", "a category for the message checks", ("name", MessagesPrefix + "-category"), ("type", "category")));
         var main = await MessageChannelAsync(run, category, "main");
@@ -57,10 +74,9 @@ public partial class LiveSmokeTests
         if (category is null || main is null || many is null || role is null || hook is null)
         {
             run.Fail("send_message", "the message checks", "They were not made: a channel, the role or the webhook they need is missing.");
-            return; // the sweep removes what there is
+            return null; // the sweep removes what there is
         }
 
-        using var rest = LiveBot.CreateClient();
         var at = new MessagePlace(run, rest, bot, category, main, hook, role, sticker, LiveMessages.NewWord());
 
         // Discord takes about one message a second in a channel, so this one is filled while the other checks go on.
@@ -68,25 +84,47 @@ public partial class LiveSmokeTests
         try
         {
             SearchSeeds? seeds = null;
+            NewsPost? news = null;
             await SectionAsync(run, "search_messages", "messages to search for", async () => seeds = await SeedSearchAsync(at));
-            await SectionAsync(run, "send_message", "the options of a message", () => SendingAsync(at));
-            await SectionAsync(run, "edit_message", "embeds and other people's messages", () => EditingAsync(at));
-            await SectionAsync(run, "delete_message", "in bulk and other people's", () => DeletingAsync(at));
-            await SectionAsync(run, "read_messages", "its modes", () => ReadingAsync(at));
-            await SectionAsync(run, "read_messages", "webhook messages", () => WebhookMessagesAsync(at));
-            await SectionAsync(run, "add_reaction", "custom emoji and removing", () => ReactionsAsync(at));
-            await SectionAsync(run, "end_poll", "polls", () => PollsAsync(at));
-            await SectionAsync(run, "follow_announcement_channel", "following, publishing and the Message Content intent", () => NewsAsync(at));
-            if (seeds is not null)
-            {
-                await SectionAsync(run, "search_messages", "server-wide", () => SearchingAsync(at, seeds));
-            }
 
-            await SectionAsync(run, "pin_message", "more than 50 pins", () => ManyAsync(at, many, filling));
+            // Discord slows server-wide searches down after about twenty, so the many of them go on beside the rest.
+            await run.SideBySideAsync(
+                ("Messages, server-wide search", lane => seeds is null ? Task.CompletedTask : SectionAsync(lane, "search_messages", "server-wide", () => SearchingAsync(at with { Run = lane }, seeds))),
+                ("Messages, the rest", async lane => news = await EachChannelAsync(at with { Run = lane }, many, filling)));
+            return new MessagesLeft(at, news);
         }
         finally
         {
             await filling;
+        }
+    }
+
+    /// <summary>The steps that stay within a channel, and the post that a followed channel gets.</summary>
+    /// <returns>That post, or null when none arrived.</returns>
+    private static async Task<NewsPost?> EachChannelAsync(MessagePlace at, string many, Task<(string? Last, string Problem)> filling)
+    {
+        var run = at.Run;
+        NewsPost? news = null;
+        await SectionAsync(run, "send_message", "the options of a message", () => SendingAsync(at));
+        await SectionAsync(run, "edit_message", "embeds and other people's messages", () => EditingAsync(at));
+        await SectionAsync(run, "delete_message", "in bulk and other people's", () => DeletingAsync(at));
+        await SectionAsync(run, "read_messages", "its modes", () => ReadingAsync(at));
+        await SectionAsync(run, "read_messages", "webhook messages", () => WebhookMessagesAsync(at));
+        await SectionAsync(run, "add_reaction", "custom emoji and removing", () => ReactionsAsync(at));
+        await SectionAsync(run, "end_poll", "polls", () => PollsAsync(at));
+        await SectionAsync(run, "follow_announcement_channel", "following and publishing", async () => news = await NewsAsync(at));
+        await SectionAsync(run, "pin_message", "more than 50 pins", () => ManyAsync(at, many, filling));
+        return news;
+    }
+
+    /// <summary>Deletes what the message steps still had to keep.</summary>
+    private static async Task RemoveMessagesAsync(MessagesLeft left)
+    {
+        var (run, category, main, role, sticker) = (left.At.Run, left.At.Category, left.At.Main, left.At.Role, left.At.Sticker);
+        if (left.News is { } news)
+        {
+            await run.RemoveAsync("delete_channel", "the channel that follows", ("channelId", news.Channel));
+            await run.RemoveAsync("delete_channel", "the channel with news", ("channelId", news.Source));
         }
 
         await run.RemoveAsync("delete_channel", "the main channel of the message checks", ("channelId", main));
@@ -462,14 +500,15 @@ public partial class LiveSmokeTests
     /// Follows an announcement channel and waits for what it publishes. That message is one the bot did not write, so it is also what
     /// the Message Content intent is checked with.
     /// </summary>
-    private static async Task NewsAsync(MessagePlace at)
+    /// <returns>The post that arrived, or null.</returns>
+    private static async Task<NewsPost?> NewsAsync(MessagePlace at)
     {
         var run = at.Run;
         var source = await MessageChannelAsync(run, at.Category, "news", "announcement");
         var target = await MessageChannelAsync(run, at.Category, "followed");
         if (source is null || target is null)
         {
-            return;
+            return null;
         }
 
         (string, object?)[] follow = [("channelId", source), ("targetChannelId", target)];
@@ -496,31 +535,33 @@ public partial class LiveSmokeTests
 
         await run.ExpectAsync("follow_announcement_channel", "a second time", [LiveMessages.Followed], follow);
         await run.ExpectAsync("get_webhooks", "one for each follow", [LiveMessages.TwoWebhooks], ("channelId", target));
-        if (arrived is not null)
+        if (arrived is null)
         {
-            await ContentIntentAsync(at, target, arrived, word, [word, FileName, Title]);
+            await run.RemoveAsync("delete_channel", "the channel that follows", ("channelId", target));
+            await run.RemoveAsync("delete_channel", "the channel with news", ("channelId", source));
+            return null;
         }
 
-        await run.RemoveAsync("delete_channel", "the channel that follows", ("channelId", target));
-        await run.RemoveAsync("delete_channel", "the channel with news", ("channelId", source));
+        await SendAsync(run, "the bot's own, for the intent checks", target, ("content", BotsOwn));
+        var webhook = await HookAsync(run, "a webhook's, for the intent checks", at.Hook, ("message", "from a webhook"));
+        var mention = await HookAsync(run, "one that mentions the bot, for the intent checks", at.Hook, ("message", $"<@{at.Bot}> {Mentioning}"));
+
+        // Searched for with the intent on first: a message Discord has not indexed yet is not found either way.
+        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 30, ("searchText", word));
+        return new NewsPost(source, target, arrived, word, [word, FileName, Title], webhook, mention);
     }
+
+    /// <summary>Texts of messages that show with the Message Content intent off too.</summary>
+    private const string BotsOwn = "written by the bot itself", Mentioning = "for the bot to see";
 
     /// <summary>What Discord hides, and what Chordly says about it, without the Message Content intent.</summary>
     /// <param name="at">What the checks share.</param>
-    /// <param name="channel">The channel of the message.</param>
-    /// <param name="message">A message that the bot did not write.</param>
-    /// <param name="word">A word it has.</param>
-    /// <param name="content">Texts from its text, file and embed.</param>
-    private static async Task ContentIntentAsync(MessagePlace at, string channel, string message, string word, string[] content)
+    /// <param name="news">The messages.</param>
+    private static async Task ContentIntentAsync(MessagePlace at, NewsPost news)
     {
-        const string Notice = LiveMessages.ContentHidden, Own = "written by the bot itself", Mention = "for the bot to see";
+        const string Notice = LiveMessages.ContentHidden;
         var run = at.Run;
-        await SendAsync(run, "the bot's own, for the intent checks", channel, ("content", Own));
-        var webhooks = await HookAsync(run, "a webhook's, for the intent checks", at.Hook, ("message", "from a webhook"));
-        var mention = await HookAsync(run, "one that mentions the bot, for the intent checks", at.Hook, ("message", $"<@{at.Bot}> {Mention}"));
-
-        // Searched for with the intent on first: a message Discord has not indexed yet is not found either way.
-        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [message], []), tries: 30, ("searchText", word));
+        var (_, channel, message, word, content, webhooks, mention) = news;
 
         async Task<bool> HiddenAsync(string where, string id) => (await MessageAsync(at, where, id)).Content.Length == 0;
 
@@ -535,7 +576,7 @@ public partial class LiveSmokeTests
             // The servers already running remember for some minutes that the intent is on.
             await run.WithNewServerAsync(async fresh =>
             {
-                await fresh.ExpectAsync("read_messages", "a list, content intent off", [Own, Notice], ("channelId", channel), ("count", 5));
+                await fresh.ExpectAsync("read_messages", "a list, content intent off", [BotsOwn, Notice], ("channelId", channel), ("count", 5));
                 await fresh.LacksAsync("read_messages", "others' text in a list, content intent off", content, ("channelId", channel), ("count", 5));
                 await fresh.ExpectAsync("read_messages", "one, content intent off", [Notice], ("channelId", channel), ("messageId", message));
                 await fresh.LacksAsync("read_messages", "others' text in one, content intent off", content, ("channelId", channel), ("messageId", message));
@@ -543,7 +584,7 @@ public partial class LiveSmokeTests
                 await fresh.RefusalAsync("search_messages", "server-wide, content intent off", "Discord refuses the server-wide search without the Message Content intent.", ["Discord error 50001", DiscordErrors.SearchIntentNote], ("searchText", word));
                 if (mention is not null)
                 {
-                    await fresh.ExpectAsync("read_messages", "one that mentions the bot, content intent off", [Mention, Notice], ("channelId", at.Main), ("messageId", mention));
+                    await fresh.ExpectAsync("read_messages", "one that mentions the bot, content intent off", [Mentioning, Notice], ("channelId", at.Main), ("messageId", mention));
                 }
             });
         }

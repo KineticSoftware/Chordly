@@ -15,6 +15,16 @@ public class LivePatienceTests
     }
 
     [Fact]
+    public void With_a_length_for_every_wait_none_is_shorter_but_the_last()
+        => Assert.Equal([6, 6, 3], Waits(new LivePatience(5, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6))).Select(wait => wait.TotalSeconds));
+
+    [Theory]
+    [InlineData("searchText", new double[] { 6, 6 })]
+    [InlineData("channelId", new[] { 0.1875, 0.375, 0.75, 1.5, 3, 3, 3, 0.1875 })]
+    public void Between_searches_of_the_server_every_wait_is_long(string argument, double[] seconds)
+        => Assert.Equal(seconds, Waits(LiveRun.PatienceFor("search_messages", tries: 5, [(argument, "1")], TimeSpan.FromSeconds(3))).Select(wait => wait.TotalSeconds));
+
+    [Fact]
     public void With_no_waits_nothing_is_tried_again() => Assert.Empty(Waits(new LivePatience(0, TimeSpan.FromSeconds(4))));
 
     [Fact]

@@ -7,10 +7,11 @@ namespace Chordly.Tests.Live;
 /// </summary>
 /// <param name="waits">How many of the usual waits to last. With none, nothing is asked twice.</param>
 /// <param name="usual">The usual wait. A rehearsal has none, and then asks again as often as there would be waits.</param>
-internal sealed class LivePatience(int waits, TimeSpan usual)
+/// <param name="every">The length of every wait, or null to start short and grow to the usual one.</param>
+internal sealed class LivePatience(int waits, TimeSpan usual, TimeSpan? every = null)
 {
     private TimeSpan _left = waits * usual;
-    private TimeSpan _next = usual / 16;
+    private TimeSpan _next = every ?? usual / 16;
     private int _waits = waits;
 
     /// <summary>Waits before the next try.</summary>
@@ -42,7 +43,7 @@ internal sealed class LivePatience(int waits, TimeSpan usual)
 
         var wait = _next < _left ? _next : _left;
         _left -= wait;
-        _next = _next * 2 < usual ? _next * 2 : usual;
+        _next = every ?? (_next * 2 < usual ? _next * 2 : usual);
         return wait;
     }
 }

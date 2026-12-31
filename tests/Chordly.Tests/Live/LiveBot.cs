@@ -8,8 +8,10 @@ namespace Chordly.Tests.Live;
 internal static class LiveBot
 {
     /// <summary>A client for the bot the server processes use.</summary>
+    /// <param name="limits">Sends the requests and remembers Discord's limits, or null for the library's own way.</param>
     /// <returns>The client; the caller disposes of it.</returns>
-    public static RestClient CreateClient() => new(new BotToken(Token(Environment.GetEnvironmentVariable)));
+    public static RestClient CreateClient(LiveLimits? limits = null)
+        => limits is null ? new(new BotToken(Token(Environment.GetEnvironmentVariable))) : new(new BotToken(Token(Environment.GetEnvironmentVariable)), new RestClientConfiguration { RequestHandler = limits });
 
     /// <summary>The test bot's token, from the token file when one is set.</summary>
     /// <param name="environment">Reads an environment variable.</param>

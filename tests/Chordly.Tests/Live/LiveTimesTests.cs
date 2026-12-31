@@ -57,6 +57,37 @@ public class LiveTimesTests
     }
 
     [Fact]
+    public void Parts_that_ran_together_are_added_up_apart_from_the_time_that_passed()
+    {
+        LiveTimes times = new(_clock);
+        times.Section("Before");
+        Call(times, 1);
+        var (first, second) = (times.Beside(), times.Beside());
+        first.Section("First");
+        second.Section("Second");
+        _clock.Advance(TimeSpan.FromSeconds(4)); // in which both make a call
+        first.Called(TimeSpan.FromSeconds(4));
+        first.Step("get_server", "long");
+        second.Called(TimeSpan.FromSeconds(3));
+
+        times.Join([first, second]);
+        _clock.Advance(TimeSpan.FromSeconds(9)); // in no section, and before no line
+        times.Section("After");
+        Call(times, 2);
+        times.Step("list_roles", "last");
+
+        var rows = Rows(times.Report());
+
+        Assert.Equal(
+            [
+                "| Before | 1.0 | 1 | 1.0 | 0.0 | 0.0 |", "| First | 4.0 | 1 | 4.0 | 0.0 | 0.0 |", "| Second | 4.0 | 1 | 3.0 | 0.0 | 1.0 |", "| After | 2.0 | 1 | 2.0 | 0.0 | 0.0 |",
+                "| All sections, one after the other | 11.0 | | | | |", "| **The whole run** | 16.0 | 4 | | | |",
+                "| get_server: long | 4.0 | 1 | 4.0 | 0.0 | 0.0 |", "| list_roles: last | 2.0 | 1 | 2.0 | 0.0 | 0.0 |",
+            ],
+            rows);
+    }
+
+    [Fact]
     public async Task A_run_counts_its_calls_and_gives_each_line_its_time()
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");

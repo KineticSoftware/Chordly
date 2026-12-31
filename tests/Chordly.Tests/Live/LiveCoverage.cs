@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace Chordly.Tests.Live;
@@ -8,7 +9,8 @@ namespace Chordly.Tests.Live;
 /// </summary>
 internal sealed class LiveCoverage
 {
-    private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _used = new(StringComparer.Ordinal); // parts of a run can call tools at the same time
+    private readonly ConcurrentDictionary<string, bool> _leftOut = new(StringComparer.Ordinal);
     private const string AboutDirectMessages = "A bot can write only to a person, not to another bot, and no person should get messages from every run.";
     private const string AboutBoosts = "The test server has no boosts. A run checks the refusal; gradients were tried by hand on a boosted server (finding F-039).";
     private const string AboutMentionRule = "A server can have one mention rule, and the test server has the one Discord makes, which a bot cannot change (finding F-059).";
@@ -47,17 +49,21 @@ internal sealed class LiveCoverage
     /// <param name="arguments">The arguments it was called with. One with no value was not used.</param>
     public void Used(string tool, IEnumerable<(string Name, object? Value)> arguments)
     {
-        _used.Add(tool);
+        _used.TryAdd(tool, true);
         foreach (var (name, value) in arguments)
         {
             Add($"{tool}.{name}", JsonSerializer.SerializeToElement(value));
         }
     }
 
+    /// <summary>Says that this run had to leave out the steps on a parameter, which the report has a line for. Not using it is then no problem.</summary>
+    /// <param name="path">The parameter, as "tool.parameter"; what is inside it is left out too.</param>
+    public void LeaveOut(string path) => _leftOut.TryAdd(path, true);
+
     /// <summary>Whether a call that passed a parameter was answered without an error.</summary>
     /// <param name="path">The parameter, as "tool.parameter".</param>
     /// <returns>True when one was.</returns>
-    public bool IsUsed(string path) => _used.Contains(path);
+    public bool IsUsed(string path) => _used.ContainsKey(path);
 
     /// <summary>What is wrong with a run's use of the parameters, by parameter: not used and not excused, or excused and used.</summary>
     /// <param name="tools">The name and input schema of every tool.</param>
@@ -73,10 +79,10 @@ internal sealed class LiveCoverage
         }
 
         var unused = known
-            .Where(path => !_used.Contains(path) && !Excused(path, exceptions))
+            .Where(path => !_used.ContainsKey(path) && !Excused(path, exceptions) && !_leftOut.Keys.Any(left => path == left || path.StartsWith(left + ".", StringComparison.Ordinal) || path.StartsWith(left + "[]", StringComparison.Ordinal)))
             .Select(path => (path, "No call that worked used it."));
         var stale = exceptions.Keys
-            .Where(path => _used.Contains(path) || !known.Contains(path))
+            .Where(path => _used.ContainsKey(path) || !known.Contains(path))
             .Select(path => (path, known.Contains(path) ? "It is used, so it needs no exception." : "It has an exception and does not exist."));
         return [.. unused.Concat(stale).OrderBy(problem => problem.path, StringComparer.Ordinal)];
     }
@@ -138,7 +144,7 @@ internal sealed class LiveCoverage
                 break;
         }
 
-        _used.Add(path);
+        _used.TryAdd(path, true);
     }
 
     /// <summary>Whether a parameter, or the tool or parameter it belongs to, has an exception.</summary>

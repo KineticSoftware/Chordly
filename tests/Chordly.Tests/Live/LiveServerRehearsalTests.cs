@@ -1,6 +1,9 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Chordly.Tests.Support;
+using NetCord;
+using NetCord.Rest;
 using static Chordly.Tests.Support.McpTestHelpers;
 
 namespace Chordly.Tests.Live;
@@ -41,6 +44,72 @@ public class LiveServerRehearsalTests
         Assert.Equal(0, fake.Left);
     }
 
+    [Theory]
+    [InlineData("/widget", "ten edits", HttpStatusCode.TooManyRequests, 0)]
+    [InlineData("/widget", "ten edits", HttpStatusCode.OK, 3)]
+    [InlineData("/welcome-screen", "100 edits", HttpStatusCode.TooManyRequests, 0)]
+    [InlineData("/welcome-screen", "100 edits", HttpStatusCode.OK, 7)]
+    public async Task What_discord_takes_too_few_edits_of_is_left_out(string part, string limit, HttpStatusCode status, int left)
+    {
+        var fake = new LiveServerFake();
+        var before = Settings(fake);
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal) ? LiveServerFake.Limited(status, left) : answer(request);
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Empty(run.Steps.Where(LiveRun.Fails).Select(step => step.Step));
+        Assert.Contains(limit, Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
+        Assert.Single(fake.Discord.Requests, request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal));
+        AssertExcused(run, part == "/widget" ? "widget" : "welcomeScreen");
+        Assert.Equal(before, Settings(fake));
+    }
+
+    [Fact]
+    public async Task Taking_the_rules_channels_permission_away_does_not_wait_for_hours()
+    {
+        var fake = new LiveServerFake();
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request => IsTakenAway(request.Method, request.PathAndQuery) ? LiveServerFake.Limited(HttpStatusCode.TooManyRequests, left: 0) : answer(request);
+
+        var run = await RehearseAsync(fake, TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Contains("could not be taken away", Assert.Single(run.Steps, LiveRun.Fails).Note, StringComparison.Ordinal);
+        Assert.Single(fake.Discord.Requests, request => IsTakenAway(request.Method, request.PathAndQuery));
+
+        static bool IsTakenAway(HttpMethod method, string path)
+            => method == HttpMethod.Delete && path.EndsWith($"/channels/555000000000000001/permissions/{LiveServerFake.BotId}", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Parts_are_edited_when_discord_takes_just_enough_edits_of_them()
+    {
+        var fake = new LiveServerFake();
+        FirstEdit(fake, "/widget", () => LiveServerFake.Limited(HttpStatusCode.OK, left: 4));
+        FirstEdit(fake, "/welcome-screen", () => LiveServerFake.Limited(HttpStatusCode.OK, left: 8));
+
+        var run = await RehearseAsync(fake);
+
+        Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Skipped);
+        Assert.Contains(run.Steps, step => step is { Step: "widget off", Outcome: Outcome.Passed });
+        Assert.Contains(run.Steps, step => step is { Step: "the welcome screen off", Outcome: Outcome.Passed });
+    }
+
+    [Fact]
+    public async Task A_widget_that_cannot_be_edited_is_one_failure_and_the_steps_after_it_are_made()
+    {
+        var fake = new LiveServerFake();
+        var before = Settings(fake);
+        FirstEdit(fake, "/widget", () => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") });
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Contains("left out", Assert.Single(run.Steps, LiveRun.Fails).Note, StringComparison.Ordinal);
+        Assert.Contains(fake.Discord.Requests, request => request.Method == HttpMethod.Put && request.PathAndQuery.EndsWith("/onboarding", StringComparison.Ordinal));
+        AssertExcused(run, "widget");
+        Assert.Equal(before, Settings(fake));
+    }
+
     [Fact]
     public async Task Nothing_is_changed_when_a_setting_cannot_be_read_first()
     {
@@ -78,13 +147,38 @@ public class LiveServerRehearsalTests
         return copy;
     }
 
-    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake)
+    /// <summary>Has the first edit of a part answered in another way than the made-up server would.</summary>
+    private static void FirstEdit(LiveServerFake fake, string part, Func<HttpResponseMessage> respond)
+    {
+        var answer = fake.Discord.Override!;
+        var edited = false;
+        fake.Discord.Override = request =>
+        {
+            if (edited || request.Method != HttpMethod.Patch || !request.PathAndQuery.EndsWith(part, StringComparison.Ordinal))
+            {
+                return answer(request);
+            }
+
+            edited = true;
+            return respond();
+        };
+    }
+
+    /// <summary>That a run which left a part out is not told off for parameters it did not use.</summary>
+    private static void AssertExcused(LiveRun run, string parameter)
+    {
+        var schema = JsonElement.Parse($$"""{"type":"object","properties":{"{{parameter}}":{"type":"object","properties":{"enabled":{"type":"boolean"} } } } }""");
+        Assert.Empty(run.Coverage.Problems([("edit_server", schema)], new Dictionary<string, string>()));
+    }
+
+    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake, TimeSpan? patience = null)
     {
         await using var live = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString());
         await using var preview = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString(), configure: options => options.Preview = true);
-        using var rest = fake.Discord.CreateClient();
+        using LiveLimits limits = new(fake.Discord);
+        using RestClient rest = new(new BotToken(FakeDiscordHandler.Token), new RestClientConfiguration { RequestHandler = limits });
         var run = LiveRun.Rehearse(live.Client, preview.Client, GuildId.ToString());
-        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, download: false);
+        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, limits, patience);
         return run;
     }
 }

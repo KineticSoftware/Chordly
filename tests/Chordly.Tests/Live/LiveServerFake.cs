@@ -41,6 +41,27 @@ internal sealed partial class LiveServerFake
         }
     }
 
+    /// <summary>Discord's answer to a request whose limit starts again in an hour.</summary>
+    /// <param name="status">Whether it was taken.</param>
+    /// <param name="left">How many more Discord takes until then.</param>
+    /// <returns>The answer.</returns>
+    public static HttpResponseMessage Limited(HttpStatusCode status, int left)
+    {
+        HttpResponseMessage answer = new(status) { Content = new StringContent("""{"message":"You are being rate limited.","retry_after":3600,"global":false}""") };
+        answer.Headers.Add("X-RateLimit-Bucket", "edits");
+        answer.Headers.Add("X-RateLimit-Limit", "10");
+        answer.Headers.Add("X-RateLimit-Remaining", left.ToString(CultureInfo.InvariantCulture));
+        answer.Headers.Add("X-RateLimit-Reset-After", "3600");
+        answer.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        if (status == HttpStatusCode.TooManyRequests)
+        {
+            answer.Headers.Add("Retry-After", "3600");
+            answer.Headers.Add("X-RateLimit-Scope", "user");
+        }
+
+        return answer;
+    }
+
     /// <summary>The fake's HTTP layer.</summary>
     public FakeDiscordHandler Discord { get; }
 

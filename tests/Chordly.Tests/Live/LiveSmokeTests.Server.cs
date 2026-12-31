@@ -30,22 +30,29 @@ public partial class LiveSmokeTests
 
     private const string ViewAndSend = "3072", ViewOnly = "1024";
 
-    private static async Task CoverServerAsync(LiveRun run, string bot)
-    {
-        using var rest = LiveBot.CreateClient();
-        await ServerStepsAsync(run, bot, Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")!.Trim(), rest, download: true);
-    }
-
-    /// <summary>All the steps, against whatever Discord the run and the client reach.</summary>
+    /// <summary>All the steps, one after the other, against whatever Discord the run and the client reach. For a rehearsal, which uses no network.</summary>
     /// <param name="run">The run.</param>
     /// <param name="bot">ID of the bot.</param>
     /// <param name="server">ID of the server.</param>
     /// <param name="rest">A client for the same bot, for what no tool shows.</param>
-    /// <param name="download">Whether Chordly may fetch a picture from an address. A rehearsal does without, as it uses no network.</param>
-    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, bool download)
+    /// <param name="limits">What Discord said of its limits, or null.</param>
+    /// <param name="patience">How long a request may take that no tool makes, or null for the usual time.</param>
+    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, LiveLimits? limits = null, TimeSpan? patience = null)
     {
-        var guild = ulong.Parse(server, CultureInfo.InvariantCulture);
-        var scene = new ServerScene(run, rest, bot, guild, download);
+        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false, limits) { Patience = patience ?? TimeSpan.FromMinutes(1) };
+        var things = await CoverServerFirstAsync(scene);
+        var log = await CoverServerBesideAsync(scene, things);
+        await CoverServerAloneAsync(scene, things);
+        await CoverServerLastAsync(scene, things, log);
+    }
+
+    /// <summary>
+    /// The steps that go by the order of the server's roles or the number of its channels, or that change the bot's nickname: no
+    /// other step may do any of that meanwhile. It also makes what the later steps use.
+    /// </summary>
+    private static async Task<ServerThings> CoverServerFirstAsync(ServerScene scene)
+    {
+        var (run, bot) = (scene.Run, scene.Bot);
         var upper = await RolesAsync(scene);
         if (upper is not null)
         {
@@ -53,7 +60,7 @@ public partial class LiveSmokeTests
         }
 
         await run.ShowsAsync("get_bans", "one user who is not banned", [$"User {bot} is not banned."], ("userId", bot));
-        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", server), ("skuIds", NoSuchId), ("excludeEnded", true), ("limit", 5));
+        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", scene.Server), ("skuIds", NoSuchId), ("excludeEnded", true), ("limit", 5));
 
         var category = IdIn(await run.CallAsync("save_channel", "category for the server steps", ("name", ServerPrefix), ("type", "category")));
         var text = await ChannelAsync("text");
@@ -61,7 +68,6 @@ public partial class LiveSmokeTests
         var voice = await ChannelAsync("voice");
         var forum = IdIn(await run.CallAsync(
             "save_channel", "forum for the server steps", ("name", ServerPrefix + "-forum"), ("type", "forum"), ("categoryId", category), ("availableTags", new[] { new { name = "Live" } })));
-
         if (upper is not null)
         {
             await SectionsAsync(scene, upper);
@@ -71,6 +77,17 @@ public partial class LiveSmokeTests
             await run.PreviewAsync("prune_members", "remove, with a role", ("days", 30), ("dryRun", false), ("includeRoleIds", upper), ("reason", LiveReason));
         }
 
+        return new ServerThings(upper, category, text, other, voice, forum, await ReadSettingsAsync(scene));
+
+        async Task<string?> ChannelAsync(string type, string suffix = "")
+            => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
+    }
+
+    /// <summary>The rules, webhooks and settings. Other steps read some of them meanwhile and make a rule of their own, and none checks what these steps change.</summary>
+    /// <returns>What the audit log is asked about later.</returns>
+    private static async Task<ServerLog> CoverServerBesideAsync(ServerScene scene, ServerThings things)
+    {
+        var (upper, _, text, other, voice, forum, _) = things;
         string? rule = null;
         if (upper is not null && text is not null && other is not null)
         {
@@ -78,36 +95,73 @@ public partial class LiveSmokeTests
         }
 
         var hook = text is null || other is null ? null : await WebhooksAsync(scene, text, other, forum);
-        if (upper is not null)
+        if (text is not null && other is not null && voice is not null)
+        {
+            await WithSettingsAsync(scene, things, async settings =>
+            {
+                await PlainSettingsAsync(scene, settings);
+                await ChannelSettingsAsync(scene, text, other, voice);
+                await RulesChannelAsync(scene, settings, text, other);
+                await PictureSettingsAsync(scene, settings);
+                await WidgetAsync(scene, settings, text);
+                await WelcomeScreenAsync(scene, settings, text, other);
+                await OnboardingAsync(scene, settings, text);
+            });
+        }
+
+        return new ServerLog(rule, hook);
+    }
+
+    /// <summary>
+    /// Templates and pauses. Every channel and role that is made or changed leaves a template behind the server, and a pause stops
+    /// invites, so nothing else may do either meanwhile.
+    /// </summary>
+    private static async Task CoverServerAloneAsync(ServerScene scene, ServerThings things)
+    {
+        if (things.Upper is { } upper)
         {
             await TemplatesAsync(scene, upper);
         }
 
-        if (text is not null && other is not null && voice is not null)
-        {
-            await SettingsAsync(scene, text, other, voice);
-        }
+        await WithSettingsAsync(scene, things, _ => PausesAsync(scene));
+    }
 
-        if (upper is not null)
+    /// <summary>The audit log of all of this, the total of the role, which Discord seldom tells, and the end of what was made.</summary>
+    private static async Task CoverServerLastAsync(ServerScene scene, ServerThings things, ServerLog log)
+    {
+        var run = scene.Run;
+        if (things.Upper is { } upper)
         {
-            await AuditLogAsync(scene, upper, rule, hook);
+            await AuditLogAsync(scene, upper, log.Rule, log.Hook);
             await RoleTotalsAsync(scene, upper);
             await run.RemoveAsync("delete_role", "a role the bot has", ("roleId", upper), ("reason", LiveReason));
             await run.LacksAsync("list_roles", "without the deleted role", [upper]);
             await run.ShowsSoonAsync("get_audit_log", "a deleted role, with its reason", ["| RoleDelete | target " + upper, "| reason: " + LiveReason], ("actionType", "role_delete"), ("targetId", upper), ("limit", 1));
         }
 
-        foreach (var channel in (string?[])[text, other, voice, forum, category])
+        foreach (var channel in (string?[])[things.Text, things.Other, things.Voice, things.Forum, things.Category])
         {
             if (channel is not null)
             {
                 await run.RemoveAsync("delete_channel", "a channel of the server steps", ("channelId", channel));
             }
         }
-
-        async Task<string?> ChannelAsync(string type, string suffix = "")
-            => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
     }
+
+    /// <summary>What the first server steps make for the later ones. What could not be made is null, and is in the report.</summary>
+    /// <param name="Upper">A role, which the bot has.</param>
+    /// <param name="Category">The category of the channels.</param>
+    /// <param name="Text">A text channel.</param>
+    /// <param name="Other">Another text channel.</param>
+    /// <param name="Voice">A voice channel.</param>
+    /// <param name="Forum">A forum.</param>
+    /// <param name="Settings">The server's settings as they were before any step.</param>
+    private sealed record ServerThings(string? Upper, string? Category, string? Text, string? Other, string? Voice, string? Forum, LiveServerSettings? Settings);
+
+    /// <summary>What was made and deleted, for the audit log.</summary>
+    /// <param name="Rule">ID of an auto moderation rule, or null.</param>
+    /// <param name="Hook">ID of a webhook, or null.</param>
+    private readonly record struct ServerLog(string? Rule, string? Hook);
 
     /// <summary>What the steps share.</summary>
     /// <param name="Run">The run.</param>
@@ -115,15 +169,24 @@ public partial class LiveSmokeTests
     /// <param name="Bot">ID of the bot.</param>
     /// <param name="Guild">ID of the server.</param>
     /// <param name="Download">Whether Chordly may fetch a picture from an address.</param>
-    private sealed record ServerScene(LiveRun Run, RestClient Rest, string Bot, ulong Guild, bool Download)
+    /// <param name="Limits">What Discord said of its limits, or null when nobody listens.</param>
+    private sealed record ServerScene(LiveRun Run, RestClient Rest, string Bot, ulong Guild, bool Download, LiveLimits? Limits = null)
     {
+        /// <summary>How long a request may take that is made here, not by a tool. Some of Discord's limits last for hours, and the client library would wait for them.</summary>
+        public TimeSpan Patience { get; init; } = TimeSpan.FromMinutes(1);
+
         /// <summary>ID of the server as text.</summary>
         public string Server => Guild.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Asks Discord for something without a tool.</summary>
         /// <param name="route">The route.</param>
         /// <returns>The request, not yet made.</returns>
-        public Func<Task<JsonNode?>> Get(FormattableString route) => () => RawRest.GetAsync(Rest, route, LiveStop.Token);
+        public Func<Task<JsonNode?>> Get(FormattableString route) => async () =>
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(LiveStop.Token);
+            limit.CancelAfter(Patience);
+            return await RawRest.GetAsync(Rest, route, limit.Token);
+        };
 
         /// <summary>One of the server's roles, as Discord has it. No tool shows whether a role is hoisted or mentionable later on.</summary>
         /// <param name="id">ID of the role.</param>
@@ -193,6 +256,9 @@ public partial class LiveSmokeTests
             }
         }
 
+        // Placing roles numbers all of them anew, the bot's own included, so its place is read again.
+        top = await TopRoleAsync(scene, await run.AskDiscordAsync("reorder_roles", "the roles in their new order", scene.Get($"/guilds/{scene.Guild}/roles"))) ?? top;
+        highest = int.Parse(LiveJson.Text(top, "position")!, CultureInfo.InvariantCulture);
         await run.RefusalAsync(
             "reorder_roles", "above the bot's own role", "a bot can only place roles below its own highest one.", ["Discord error 50013"],
             ("moves", new[] { new { roleId = lower, position = highest + 1 } }));
@@ -686,37 +752,43 @@ public partial class LiveSmokeTests
             "save_template", "a second one", "a server has at most one template.", ["Discord error 30031"], ("name", ServerPrefix + "-second"));
     }
 
-    /// <summary>Changes the server's own settings, reads each back, and puts all of them back as they were.</summary>
-    private static async Task SettingsAsync(ServerScene scene, string text, string other, string voice)
+    /// <summary>Reads the server's own settings, once, so that what they are put back to is never what a step left.</summary>
+    /// <returns>The settings, or null when they cannot be read or the server is not fit for the steps on them.</returns>
+    private static async Task<LiveServerSettings?> ReadSettingsAsync(ServerScene scene)
     {
-        var run = scene.Run;
-        LiveServerSettings settings;
         try
         {
-            settings = await LiveServerSettings.ReadAsync(scene.Rest, scene.Guild);
+            var settings = await LiveServerSettings.ReadAsync(scene.Rest, scene.Guild);
+            if (settings.Has("COMMUNITY"))
+            {
+                return settings;
+            }
+
+            scene.Run.Fail("edit_server", "read the settings", "Nothing was changed: the test server has to be a Community server.");
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
-            run.Fail("edit_server", "read the settings", "Nothing was changed, because the settings could not be read first: " + e.Message);
-            return;
+            scene.Run.Fail("edit_server", "read the settings", "Nothing was changed, because the settings could not be read first: " + e.Message);
         }
 
-        if (!settings.Has("COMMUNITY"))
+        return null;
+    }
+
+    /// <summary>Does steps that change the server's own settings, and puts all of them back as they were.</summary>
+    /// <param name="scene">What the steps share.</param>
+    /// <param name="things">What holds the settings as they were. Without them no step is done, and the report says so already.</param>
+    /// <param name="steps">The steps. They are given the settings as they were.</param>
+    private static async Task WithSettingsAsync(ServerScene scene, ServerThings things, Func<LiveServerSettings, Task> steps)
+    {
+        if (things.Settings is not { } settings)
         {
-            run.Fail("edit_server", "read the settings", "Nothing was changed: the test server has to be a Community server.");
             return;
         }
 
+        var run = scene.Run;
         try
         {
-            await PlainSettingsAsync(scene, settings);
-            await ChannelSettingsAsync(scene, text, other, voice);
-            await RulesChannelAsync(scene, settings, text, other);
-            await PictureSettingsAsync(scene, settings);
-            await WidgetAsync(scene, text);
-            await WelcomeScreenAsync(scene, settings, text, other);
-            await OnboardingAsync(scene, settings, text);
-            await PausesAsync(scene);
+            await steps(settings);
         }
         finally
         {
@@ -826,15 +898,16 @@ public partial class LiveSmokeTests
         finally
         {
             // Back first, whatever happened: without the permission the bot can no longer do it.
-            await TryAsync("The rules channel could not be put back", () => RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}", new JsonObject { ["rules_channel_id"] = rules }, properties: null, CancellationToken.None));
-            await TryAsync("What the bot was allowed in the rules channel could not be taken away", () => scene.Rest.DeleteGuildChannelPermissionAsync(place, bot, cancellationToken: CancellationToken.None));
+            await TryAsync("The rules channel could not be put back", token => RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}", new JsonObject { ["rules_channel_id"] = rules }, properties: null, token));
+            await TryAsync("What the bot was allowed in the rules channel could not be taken away", token => scene.Rest.DeleteGuildChannelPermissionAsync(place, bot, cancellationToken: token));
         }
 
-        async Task TryAsync(string failure, Func<Task> request)
+        async Task TryAsync(string failure, Func<CancellationToken, Task> request)
         {
+            using CancellationTokenSource limit = new(scene.Patience); // and not the test's own: this is done even when it is cancelled
             try
             {
-                await request();
+                await request(limit.Token);
             }
             catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
@@ -940,17 +1013,64 @@ public partial class LiveSmokeTests
         await run.LeftBehindAsync("edit_server", "that no picture was kept", kept, ("splash", null), ("banner", null), ("home_header", null));
     }
 
-    /// <summary>The widget. Discord limits how often its settings change, so there are no more edits than needed.</summary>
-    private static async Task WidgetAsync(ServerScene scene, string channel)
+    /// <summary>
+    /// The widget. Discord takes ten edits of it an hour, so there are no more than needed, and none when they cannot all be made:
+    /// one that waits for the next hour ends in a time-out, and the way back to the old settings would wait as well.
+    /// </summary>
+    private static async Task WidgetAsync(ServerScene scene, LiveServerSettings settings, string channel)
     {
         var run = scene.Run;
+        // Three edits here, and one to put it back.
+        if (await TooFewEditsAsync(scene, "widget", $"/guilds/{scene.Guild}/widget", (JsonObject)settings.Before.Widget.DeepClone(), needed: 4, "ten edits of it an hour"))
+        {
+            run.Coverage.LeaveOut("edit_server.widget");
+            return;
+        }
+
         await run.ShowsAsync("edit_server", "widget on, with a channel", [": widget."], ("widget", new { enabled = true, channelId = channel }));
         await run.ShowsSoonAsync("get_server", "the widget that is on", [$"Widget:\n - Enabled: True, invite channel: {channel}\n - Online: "], ("include", "widget"));
         await run.ShowsAsync("edit_server", "widget off", [": widget."], ("widget", new { enabled = false }));
-        await run.CallAsync("edit_server", "the widget's channel only", ("widget", new { channelId = channel }));
-        await run.ShowsAsync("get_server", "the widget with its channel, still off", [$"Widget:\n - Enabled: False, invite channel: {channel}"], ("include", "widget"));
-        await run.CallAsync("edit_server", "the widget without a channel", ("widget", new { channelId = "" }));
-        await run.ShowsAsync("get_server", "the widget that is off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
+        await run.ShowsAsync("get_server", "the widget that is off, with its channel", [$"Widget:\n - Enabled: False, invite channel: {channel}"], ("include", "widget"));
+        await run.ShowsAsync("edit_server", "the widget without a channel", [": widget."], ("widget", new { channelId = "" }));
+        await run.ShowsAsync("get_server", "the widget without a channel, still off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
+    }
+
+    /// <summary>
+    /// Whether something keeps a part of the settings from being edited as often as the steps need, which the report then says. Only an
+    /// edit tells how many more Discord takes, so this makes one that changes nothing.
+    /// </summary>
+    /// <param name="scene">What the steps share.</param>
+    /// <param name="part">What the report calls the part.</param>
+    /// <param name="route">Its route.</param>
+    /// <param name="same">An edit that sends what is there already.</param>
+    /// <param name="needed">How many edits the steps and the way back need after it.</param>
+    /// <param name="limit">How many Discord takes, for the report.</param>
+    private static async Task<bool> TooFewEditsAsync(ServerScene scene, string part, FormattableString route, JsonObject same, int needed, string limit)
+    {
+        int? left;
+        try
+        {
+            RestRequestProperties noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
+            await RawRest.SendAsync(scene.Rest, HttpMethod.Patch, route, same, noWait, LiveStop.Token);
+            left = scene.Limits?.Left(HttpMethod.Patch, route.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (RestRateLimitedException)
+        {
+            left = 0;
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
+            scene.Run.Fail("edit_server", $"how many edits of the {part} Discord takes", $"The {part} is left out, because Discord did not take an edit that changes nothing: " + e.Message);
+            return true;
+        }
+
+        if (left is null || left >= needed)
+        {
+            return false;
+        }
+
+        scene.Run.Skip("edit_server", $"the {part}: Discord takes {limit}, and {left} are left of the {needed} this needs");
+        return true;
     }
 
     /// <summary>The welcome screen: all of it, then one part, which must leave the others as they are.</summary>
@@ -961,6 +1081,13 @@ public partial class LiveSmokeTests
         {
             // Discord does not document whether null takes the text away or leaves it, so it might not come off again.
             run.Skip("edit_server", "the welcome screen has no text, and it is not certain that a new one could be taken off again; give it a text to have it checked");
+            return;
+        }
+
+        // Five edits here, and one for each of the three tries to put it back.
+        if (await TooFewEditsAsync(scene, "welcome screen", $"/guilds/{scene.Guild}/welcome-screen", new JsonObject { ["description"] = old }, needed: 8, "100 edits of it a day"))
+        {
+            run.Coverage.LeaveOut("edit_server.welcomeScreen");
             return;
         }
 

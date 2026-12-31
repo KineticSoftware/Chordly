@@ -8,7 +8,7 @@ internal sealed partial class LiveRun
     /// <summary>A run against a server of the unit tests, for the tests of the run's own checks.</summary>
     /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
     /// <returns>The run, which is not to be disposed of.</returns>
-    internal static LiveRun ForUnitTest(McpClient client) => new(client, client, guildId: string.Empty, pause: TimeSpan.Zero);
+    internal static LiveRun ForUnitTest(McpClient client) => Rehearse(client, client, guildId: string.Empty);
 
     /// <summary>
     /// Calls a tool until its answer is right, for what a list of texts cannot say, such as which messages are in it and which are not.
@@ -23,7 +23,7 @@ internal sealed partial class LiveRun
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        var patience = PatienceFor(tool, tries);
+        var patience = PatienceFor(tool, tries, arguments, _beforeAnotherTry);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
@@ -50,7 +50,7 @@ internal sealed partial class LiveRun
     /// <summary>A run through another server process, which counts as part of this one. Its lines are its own.</summary>
     /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
     /// <returns>The run, which is not to be disposed of.</returns>
-    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage, Times = Times };
+    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory, _beforeAnotherTry) { _guildId = _guildId, Coverage = Coverage, Times = Times, Gateway = Gateway, Turns = Turns };
 
     /// <summary>
     /// Makes some calls to a server process that has just started, which remembers nothing of what Discord said before. Their lines go

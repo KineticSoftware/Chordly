@@ -41,6 +41,11 @@ internal sealed class LiveServerSettings
         Before = before;
     }
 
+    /// <summary>
+    /// How long one request may take while the settings are put back. Some limits last a day, and the client library would wait for them.
+    /// </summary>
+    internal TimeSpan Patience { get; set; } = TimeSpan.FromMinutes(1);
+
     /// <summary>What was there.</summary>
     public Snapshot Before { get; }
 
@@ -66,7 +71,7 @@ internal sealed class LiveServerSettings
     /// <returns>The settings.</returns>
     public static async Task<LiveServerSettings> ReadAsync(RestClient rest, ulong guild)
     {
-        var now = await SnapshotAsync(rest, guild);
+        var now = await SnapshotAsync(rest, guild, TimeSpan.FromMinutes(1));
         foreach (var field in (string[])["name", "description"])
         {
             now.Guild[field] = Unmarked(LiveJson.Text(now.Guild, field));
@@ -94,7 +99,7 @@ internal sealed class LiveServerSettings
 
     /// <summary>
     /// Puts back every setting that is not as it was, and does not stop when the run is cancelled. Each part is tried on its own, a
-    /// few times, so one refusal does not keep the others from being put back.
+    /// few times, so one refusal does not keep the others from being put back. All parts are read first, though: when one cannot be read, none is put back.
     /// </summary>
     /// <param name="pause">How long to wait before another try.</param>
     /// <returns>The settings that could not be put back; empty when all is as it was.</returns>
@@ -169,7 +174,7 @@ internal sealed class LiveServerSettings
     private async Task<List<string>> RestoreOnceAsync()
     {
         List<string> refused = [];
-        var now = await SnapshotAsync(_rest, _guild);
+        var now = await SnapshotAsync(_rest, _guild, Patience);
 
         // The rules channel goes on its own: Discord refuses it when the bot cannot write in it, and would refuse the rest of the body with it.
         await PutBackAsync("server", HttpMethod.Patch, $"/guilds/{_guild}", Changed(Before.Guild, now.Guild, s_guildFields.Except([RulesChannel, .. s_pictures])));
@@ -195,7 +200,7 @@ internal sealed class LiveServerSettings
             await PutBackAsync("pauses", HttpMethod.Put, $"/guilds/{_guild}/incident-actions", PausesOf(new JsonObject { ["incidents_data"] = Before.Pauses.DeepClone() }, DateTimeOffset.UtcNow));
         }
 
-        var after = await SnapshotAsync(_rest, _guild);
+        var after = await SnapshotAsync(_rest, _guild, Patience);
         List<string> left =
         [
             .. Names(Changed(Before.Guild, after.Guild, s_guildFields)),
@@ -223,7 +228,8 @@ internal sealed class LiveServerSettings
 
             try
             {
-                await RawRest.SendAsync(_rest, method, route, body, properties: null, CancellationToken.None);
+                using CancellationTokenSource limit = new(Patience);
+                await RawRest.SendAsync(_rest, method, route, body, properties: null, limit.Token);
             }
             catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
@@ -234,8 +240,9 @@ internal sealed class LiveServerSettings
 
     private static IEnumerable<string> Names(JsonObject part) => part.Select(field => field.Key);
 
-    private static async Task<Snapshot> SnapshotAsync(RestClient rest, ulong guild)
+    private static async Task<Snapshot> SnapshotAsync(RestClient rest, ulong guild, TimeSpan patience)
     {
+        using CancellationTokenSource limit = new(patience);
         var server = await ObjectAsync($"/guilds/{guild}");
         var widget = await ObjectAsync($"/guilds/{guild}/widget");
         var welcome = await ObjectAsync($"/guilds/{guild}/welcome-screen");
@@ -248,7 +255,7 @@ internal sealed class LiveServerSettings
             server, Only(widget, "enabled", "channel_id"), screen, Only(onboarding, "enabled", "mode", "default_channel_ids"), PausesOf(server, DateTimeOffset.UtcNow));
 
         async Task<JsonObject> ObjectAsync(FormattableString route)
-            => await RawRest.GetAsync(rest, route, CancellationToken.None) as JsonObject
+            => await RawRest.GetAsync(rest, route, limit.Token) as JsonObject
                 ?? throw new HttpRequestException("Discord sent an empty answer.");
     }
 

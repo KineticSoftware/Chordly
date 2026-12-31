@@ -491,7 +491,7 @@ public partial class LiveSmokeTests
                 "edit_member", "mute a member who is not in voice", "the bot is in no voice channel.", ["Discord error 40032", "The user is not connected to a voice channel."], Me(("mute", true)));
             try
             {
-                await using var voice = await LiveVoice.ConnectAsync(gateways, token, guild);
+                await using var voice = await run.Gateway.ConnectAsync(() => LiveVoice.ConnectAsync(gateways, token, guild));
                 await StatusAsync(voice, on.Voice);
                 try
                 {
@@ -549,15 +549,21 @@ public partial class LiveSmokeTests
             await run.ExpectAsync("get_channel", "a live stage", ["Live stage: First topic (GuildOnly)"], here);
             await LoggedAsync("why a stage was started", "StageInstanceCreate", null);
 
-            await voice.JoinAsync(stage);
-            await run.ExpectSoonAsync("get_members", "in the audience of a stage", [OnStage(stage, suppressed: true)], Me(voice: true));
             // The bot itself and a member by ID are two routes of Discord's.
             foreach (var (who, member) in new[] { ("the bot itself", null), ("a member, by ID", bot) })
             {
+                // Each time anew, as Discord once took the bot out of the stage between the two.
+                await voice.JoinAsync(stage);
+                await run.ExpectSoonAsync("get_members", "in the audience of a stage: " + who, [OnStage(stage, suppressed: true)], Me(voice: true));
                 await run.CallAsync("edit_voice_state", "let speak: " + who, here, ("suppress", false), ("userId", member));
                 await run.ExpectSoonAsync("get_members", "allowed to speak: " + who, [OnStage(stage, suppressed: false)], Me(voice: true));
                 await run.CallAsync("edit_voice_state", "back to the audience: " + who, here, ("suppress", true), ("userId", member));
                 await run.ExpectSoonAsync("get_members", "back in the audience: " + who, [OnStage(stage, suppressed: true)], Me(voice: true));
+            }
+
+            if (run.Steps.Any(step => step.Tool == "edit_voice_state" && LiveRun.Fails(step)))
+            {
+                run.Fail("edit_voice_state", "what the bot was told of its place in voice", voice.Losses);
             }
 
             await run.ExpectAsync("set_stage_instance", "change the topic of a live stage", ["Updated the stage in channel " + stage, "Second topic (GuildOnly)"], here, ("topic", "Second topic"));
@@ -585,11 +591,12 @@ public partial class LiveSmokeTests
 
         private async Task SearchedAsync(string forum, ForumPosts posts)
         {
+            var betweenSearches = TimeSpan.FromSeconds(6); // later searches have to wait for every one of these
             (string, object?) here = ("channelId", forum), words = ("search", "post"), byAge = ("sortBy", "creation_time"), oldest = ("sortOrder", "asc");
             // It took Discord minutes to index a post when this was first tried (F-033), so this waits longer than one ExpectSoonAsync.
             for (var waits = 0; waits < 4; waits++)
             {
-                if (await UntilAsync(async () => (await run.QuietAsync("list_threads", here, words)).Contains("Found 3 posts", StringComparison.Ordinal)))
+                if (await UntilAsync(async () => (await run.QuietAsync("list_threads", here, words)).Contains("Found 3 posts", StringComparison.Ordinal), betweenSearches))
                 {
                     break;
                 }
@@ -604,7 +611,7 @@ public partial class LiveSmokeTests
 
             // A post can be found a while before it is in its place.
             await run.CallAsync("list_threads", "search, oldest first", here, words, byAge, oldest);
-            var ordered = await UntilAsync(async () => InOrder(await run.QuietAsync("list_threads", here, words, byAge, oldest), posts.One, posts.Two, posts.Three));
+            var ordered = await UntilAsync(async () => InOrder(await run.QuietAsync("list_threads", here, words, byAge, oldest), posts.One, posts.Two, posts.Three), betweenSearches);
             run.Check("list_threads", "the oldest post is first", ordered, "The posts are not from old to new.");
             var down = await run.CallAsync("list_threads", "search, newest first", here, words, byAge, ("sortOrder", "desc")) ?? string.Empty;
             run.Check("list_threads", "the newest post is first", InOrder(down, posts.Three, posts.Two, posts.One), "The posts are not from new to old.");

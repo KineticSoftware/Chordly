@@ -39,11 +39,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private readonly McpClient _preview;
     private readonly string _dataDirectory;
 
-    private LiveRun(McpClient live, McpClient preview, string dataDirectory)
+    private LiveRun(McpClient live, McpClient preview, string dataDirectory, TimeSpan beforeAnotherTry)
     {
         _live = live;
         _preview = preview;
         _dataDirectory = dataDirectory;
+        _beforeAnotherTry = beforeAnotherTry;
     }
 
     public List<LiveStep> Steps { get; } = [];
@@ -64,7 +65,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         var dataDirectory = Path.Combine(Path.GetTempPath(), "chordly-live-" + Guid.NewGuid().ToString("N"));
         var live = await ConnectAsync("chordly-live", EnvironmentFor(guildId, dataDirectory, preview: false, TokenFile));
         var preview = await ConnectAsync("chordly-preview", EnvironmentFor(guildId, dataDirectory, preview: true, TokenFile));
-        return new LiveRun(live, preview, dataDirectory) { _guildId = guildId };
+        return new LiveRun(live, preview, dataDirectory, TimeSpan.FromSeconds(3)) { _guildId = guildId };
     }
 
     private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
@@ -166,7 +167,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        LivePatience patience = new(20, _beforeAnotherTry);
+        var patience = PatienceFor(tool, tries: 21, arguments, _beforeAnotherTry);
         do
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
@@ -398,6 +399,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
     {
         await _live.DisposeAsync();
         await _preview.DisposeAsync();
+        Gateway.Dispose();
+        Turns.Dispose();
         if (Directory.Exists(_dataDirectory))
         {
             Directory.Delete(_dataDirectory, recursive: true);
@@ -484,7 +487,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> SettledAsync(string tool, Func<bool, string, bool> right, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments); // once, so that every try is the same call
-        var patience = PatienceFor(tool, tries: 1);
+        var patience = PatienceFor(tool, tries: 1, arguments, _beforeAnotherTry);
         while (true)
         {
             var answer = await RawAsync(_live, tool, arguments);
@@ -498,8 +501,14 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <summary>How long to go on asking for an answer that is not right yet.</summary>
     /// <param name="tool">The tool. One that only reads is given a moment even when a single try was asked for.</param>
     /// <param name="tries">How many tries with the usual wait in between it is to last for.</param>
-    /// <returns>The waits.</returns>
-    private LivePatience PatienceFor(string tool, int tries) => new(Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1, _beforeAnotherTry);
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="usual">The usual wait.</param>
+    /// <returns>The waits. Between searches they are longer from the start, as every try is one that a later search has to wait for.</returns>
+    internal static LivePatience PatienceFor(string tool, int tries, (string Name, object? Value)[] arguments, TimeSpan usual)
+    {
+        var waits = Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1;
+        return LiveTurns.LimitOf(tool, arguments) == "search" ? new(waits, usual, 2 * usual) : new(waits, usual);
+    }
 
     /// <summary>Whether a tool only reads, so that calling it again changes nothing. Chordly names its reading tools for it.</summary>
     /// <param name="tool">The tool.</param>
@@ -511,6 +520,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
+        var sameProcess = client == _live || client == _preview; // a process of its own keeps its own count, and none of the calls to one needs a turn
+        return await Turns.TakeAsync(sameProcess ? LiveTurns.LimitOf(tool, arguments) : null, () => SendAsync(client, tool, arguments));
+    }
+
+    private async Task<(bool IsError, string Text)> SendAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
+    {
         // No pause between calls: the server itself waits when Discord's rate limits ask for it.
         var from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
