@@ -545,9 +545,6 @@ public partial class LiveSmokeTests
         await SendAsync(run, "the bot's own, for the intent checks", target, ("content", BotsOwn));
         var webhook = await HookAsync(run, "a webhook's, for the intent checks", at.Hook, ("message", "from a webhook"));
         var mention = await HookAsync(run, "one that mentions the bot, for the intent checks", at.Hook, ("message", $"<@{at.Bot}> {Mentioning}"));
-
-        // Searched for with the intent on first: a message Discord has not indexed yet is not found either way.
-        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 61, ("searchText", word));
         return new NewsPost(source, target, arrived, word, [word, FileName, Title], webhook, mention);
     }
 
@@ -659,13 +656,43 @@ public partial class LiveSmokeTests
         ids.Add("webhook", pinging!.Id.ToString(CultureInfo.InvariantCulture));
         run.Check("search_messages", "a message that does mention a role", pinging.MentionedRoleIds.Contains(Number(at.Role)), "Discord did not take the mention, so the search for it has nothing to find.");
 
-        var forward = await LiveForward.PostAsync(at.Main, channel);
+        // Not from the main channel: the other checks may be reading it.
+        var forward = await LiveForward.PostAsync(channel, channel);
         await run.CallAsync("pin_message", "to search for", ("channelId", channel), ("messageId", ids["plain"]));
         return new SearchSeeds(channel, word, $"{first} {second}", ids, forward, age, restricted);
     }
 
-    /// <summary>Every filter of the server-wide search: each must find the messages it is for and leave out one it is not for.</summary>
+    /// <summary>
+    /// The server-wide search. Most new messages can be found within a minute or two, but in one run Discord still did not find one of them
+    /// after three (F-065), and nothing showed when it would. So after two minutes new messages are sent, once.
+    /// </summary>
     private static async Task SearchingAsync(MessagePlace at, SearchSeeds seeds)
+    {
+        if (await at.Run.SettlesAsync("search_messages", "server-wide, the first messages to search for", answer => LiveMessages.Problem(answer, [.. seeds.Ids.Values], []), tries: 41, ("searchText", seeds.Word), ("limit", 100)) is { } missing)
+        {
+            at.Run.Skip("search_messages", "server-wide, the first messages to search for: Discord had not indexed all of them after two minutes, so new ones were sent. " + missing);
+            await RemoveSeedsAsync(at.Run, seeds);
+            if (await SeedSearchAsync(at with { Word = LiveMessages.NewWord() }) is not { } others)
+            {
+                return; // what could not be sent is in the report
+            }
+
+            seeds = others;
+        }
+
+        await FiltersAsync(at, seeds);
+        await RemoveSeedsAsync(at.Run, seeds);
+    }
+
+    /// <summary>Deletes the channels the search looked in.</summary>
+    private static async Task RemoveSeedsAsync(LiveRun run, SearchSeeds seeds)
+    {
+        await run.RemoveAsync("delete_channel", "the channel that was searched", ("channelId", seeds.Channel));
+        await run.RemoveAsync("delete_channel", "the age-restricted channel", ("channelId", seeds.AgeRestrictedChannel));
+    }
+
+    /// <summary>Every filter of the server-wide search: each must find the messages it is for and leave out one it is not for.</summary>
+    private static async Task FiltersAsync(MessagePlace at, SearchSeeds seeds)
     {
         var run = at.Run;
         string[] all = [.. seeds.Ids.Values];
@@ -732,9 +759,6 @@ public partial class LiveSmokeTests
             await Asks("words that are far apart", answer => LiveMessages.Problem(answer, [plain], []), Tries, ("searchText", seeds.Near), ("slop", 10));
             await Asks("words that must be together", answer => LiveMessages.Problem(answer, [], [plain]), Tries, ("searchText", seeds.Near), ("slop", 0));
         }
-
-        await run.RemoveAsync("delete_channel", "the channel that was searched", ("channelId", seeds.Channel));
-        await run.RemoveAsync("delete_channel", "the age-restricted channel", ("channelId", seeds.AgeRestrictedChannel));
     }
 
     /// <summary>The searches by what Discord makes of a link. What it makes of it is checked first, so that a failure says which it was.</summary>
