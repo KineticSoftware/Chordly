@@ -387,16 +387,14 @@ public class MessageToolsTests
     public async Task Server_wide_search_uses_the_search_endpoint()
     {
         var found = $$"""{"doing_deep_historical_index":false,"total_results":1,"messages":[[{{FakeDiscordHandler.MessageJson(60, ChannelId, "release notes")}}]]}""";
-        // The first page has one hit; Discord answers an empty page after it.
-        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", r =>
-            (HttpStatusCode.OK, r.PathAndQuery.Contains("offset=0", StringComparison.Ordinal) ? found : """{"total_results":1,"messages":[]}"""));
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", found);
         await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
 
         var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "release"));
 
         Assert.False(isError, text);
         Assert.Contains("release notes", text, StringComparison.Ordinal);
-        Assert.Contains("content=release", discord.Requests[0].PathAndQuery, StringComparison.Ordinal);
+        Assert.Contains("content=release", Assert.Single(discord.Requests, IsSearch).PathAndQuery, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -929,6 +927,8 @@ public class MessageToolsTests
 
     private static string SearchHit(ulong id, string content) => FakeDiscordHandler.MessageJson(id, ChannelId, content);
 
+    private static bool IsSearch(FakeDiscordHandler.Recorded request) => request.PathAndQuery.Contains("/messages/search", StringComparison.Ordinal);
+
     [Fact]
     public async Task Server_wide_search_sends_the_filters_and_needs_no_text_when_one_is_given()
     {
@@ -960,11 +960,39 @@ public class MessageToolsTests
 
         Assert.False(isError, text);
         Assert.Contains("**Found 30 messages (Discord counts 90 in all):**", text, StringComparison.Ordinal);
-        var searches = discord.Requests.Where(r => r.PathAndQuery.Contains("/messages/search", StringComparison.Ordinal)).ToArray();
+        var searches = discord.Requests.Where(IsSearch).ToArray();
         Assert.Equal(2, searches.Length);
         Assert.Contains("limit=25", searches[0].PathAndQuery, StringComparison.Ordinal);
         Assert.Contains("limit=5", searches[1].PathAndQuery, StringComparison.Ordinal);
         Assert.Contains("offset=25", searches[1].PathAndQuery, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 3, new[] { 3 }, new[] { 0 })] // all on one page
+    [InlineData(0, 0, new[] { 0 }, new[] { 0 })] // none
+    [InlineData(0, 30, new[] { 25, 5 }, new[] { 0, 25 })] // the last page is short
+    [InlineData(0, 50, new[] { 25, 25 }, new[] { 0, 25 })] // the last page is full
+    [InlineData(0, 30, new[] { 20, 10 }, new[] { 0, 20 })] // a short page with more to come
+    [InlineData(0, 30, new[] { 25, 4, 0 }, new[] { 0, 25, 29 })] // fewer than Discord counts
+    [InlineData(27, 30, new[] { 3 }, new[] { 27 })] // what was skipped counts too
+    [InlineData(40, 30, new[] { 0 }, new[] { 40 })] // more skipped than there are
+    [InlineData(0, null, new[] { 3, 0 }, new[] { 0, 3 })] // no total to go by
+    public async Task Server_wide_search_stops_when_it_has_read_as_many_as_discord_counts(int offset, int? total, int[] pages, int[] offsets)
+    {
+        var asked = 0;
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", _ =>
+        {
+            var hits = string.Join(",", Enumerable.Range(0, pages[asked]).Select(i => $"[{SearchHit((ulong)(1000 + (100 * asked) + i), "hit")}]"));
+            asked++;
+            return (HttpStatusCode.OK, $$"""{{{(total is null ? string.Empty : $"\"total_results\":{total},")}}"messages":[{{hits}}]}""");
+        });
+        await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("offset", offset), ("limit", 100));
+
+        Assert.False(isError, text);
+        Assert.Contains(pages.Sum() == 0 ? "No messages found" : $"**Found {pages.Sum()} messages", text, StringComparison.Ordinal);
+        Assert.Equal(offsets, discord.Requests.Where(IsSearch).Select(request => int.Parse(System.Text.RegularExpressions.Regex.Match(request.PathAndQuery, @"[?&]offset=(\d+)").Groups[1].Value)));
     }
 
     [Fact]
@@ -994,8 +1022,7 @@ public class MessageToolsTests
                 embeds: """[{"title":"A title","description":"What it `says`","type":"rich"}]""");
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, $"{Messages}", $"[{message}]")
-            .On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", r =>
-                (HttpStatusCode.OK, r.PathAndQuery.Contains("offset=0", StringComparison.Ordinal) ? $$"""{"total_results":1,"messages":[[{{message}}]]}""" : """{"total_results":1,"messages":[]}"""));
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", $$"""{"total_results":1,"messages":[[{{message}}]]}""");
         await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
 
         var read = await CallAsync(server, "read_messages", ("channelId", ChannelId.ToString()));
