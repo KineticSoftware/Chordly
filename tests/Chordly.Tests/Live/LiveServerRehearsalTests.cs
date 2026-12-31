@@ -43,13 +43,31 @@ public class LiveServerRehearsalTests
         Assert.Contains("more than a page old", Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
     }
 
-    /// <summary>One entry that the tool leaves out fails the step, whether the page is full or not.</summary>
+    /// <summary>When Discord has no older entry, the check has nothing to look at, which fails it.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task A_log_without_older_entries_fails()
+    {
+        var fake = new LiveServerFake();
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request => request.PathAndQuery.Contains("audit-logs?user_id=", StringComparison.Ordinal) && request.PathAndQuery.EndsWith("&limit=100", StringComparison.Ordinal) && request.PathAndQuery.Contains("&before=", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"audit_log_entries":[]}""") }
+            : answer(request);
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Contains(run.Steps.Where(LiveRun.Fails), step => step.Step == "the entries before the newest" && step.Note.StartsWith("Discord has none", StringComparison.Ordinal));
+    }
+
+    /// <summary>One entry that the tool leaves out, or shows in place of another, fails the step, whether the page is full or not.</summary>
     /// <param name="logged">How many older entries there are.</param>
+    /// <param name="another">Whether another entry is in its place.</param>
     /// <returns>A task.</returns>
     [Theory]
-    [InlineData(0)]
-    [InlineData(250)]
-    public async Task An_entry_that_the_tool_leaves_out_is_noticed(int logged)
+    [InlineData(0, false)]
+    [InlineData(250, false)]
+    [InlineData(250, true)]
+    public async Task An_entry_that_the_tool_leaves_out_is_noticed(int logged, bool another)
     {
         var fake = new LiveServerFake(logged);
         var answer = fake.Discord.Override!;
@@ -64,7 +82,16 @@ public class LiveServerRehearsalTests
             // The tool's request has the limit before the entry, and the one that is made without a tool has it after.
             using var reader = new StreamReader(page.Content.ReadAsStream(TestContext.Current.CancellationToken));
             var log = JsonNode.Parse(reader.ReadToEnd())!;
-            log["audit_log_entries"]!.AsArray().RemoveAt(1);
+            var entries = log["audit_log_entries"]!.AsArray();
+            if (another)
+            {
+                entries[1]!["id"] = "1";
+            }
+            else
+            {
+                entries.RemoveAt(1);
+            }
+
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(log.ToJsonString()) };
         };
 

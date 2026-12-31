@@ -199,9 +199,10 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
             }
             catch (Exception e) when (pool.Count > 1)
             {
-                (IsPassing(e) ? silent : _unused).Add(e is LiveRestoreException
+                var passing = IsPassing(e);
+                (passing ? silent : _unused).Add(e is LiveRestoreException { NamesBot: true }
                     ? e.Message
-                    : string.Create(CultureInfo.InvariantCulture, $"Test bot {bot.Number} was left alone, as Discord did not answer for it: {LiveRestoreDiscord.Describe(e)}"));
+                    : string.Create(CultureInfo.InvariantCulture, $"Test bot {bot.Number} was left alone{(passing ? ", as Discord did not answer for it" : string.Empty)}: {LiveRestoreDiscord.Describe(e)}"));
             }
         }
 
@@ -224,7 +225,7 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
     /// <param name="bot">The bot.</param>
     /// <param name="pause">How long to wait before a read is made again.</param>
     /// <returns>ID of the bot.</returns>
-    /// <exception cref="LiveRestoreException">It is not, or Discord refuses it. The message names it by its number.</exception>
+    /// <exception cref="LiveRestoreException">It is not, or Discord refuses it, and the message names it by its number; or Discord's answer cannot be read.</exception>
     private async Task<ulong> IdentifyAsync(LiveRestoreAccount bot, TimeSpan pause)
     {
         try
@@ -234,7 +235,7 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
             {
                 throw new LiveRestoreException(LiveTestBot.Unusable(bot.Number, string.Create(
                     CultureInfo.InvariantCulture,
-                    $"it must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone.")));
+                    $"it must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone.")), namesBot: true);
             }
 
             var me = await ReadAsync(() => bot.Discord.ObjectAsync($"/users/@me"), pause);
@@ -243,7 +244,7 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
         catch (RestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             throw new LiveRestoreException(LiveTestBot.Unusable(
-                bot.Number, e.StatusCode == HttpStatusCode.Unauthorized ? "Discord refuses its token." : $"Discord does not let it do that ({LiveRestoreDiscord.Describe(e)})."));
+                bot.Number, e.StatusCode == HttpStatusCode.Unauthorized ? "Discord refuses its token." : $"Discord does not let it do that ({LiveRestoreDiscord.Describe(e)})."), namesBot: true);
         }
     }
 

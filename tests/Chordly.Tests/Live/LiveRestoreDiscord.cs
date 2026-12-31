@@ -9,7 +9,12 @@ namespace Chordly.Tests.Live;
 
 /// <summary>A failure of the restore whose message is safe for a public log: it holds no ID, name or token.</summary>
 /// <param name="message">What went wrong.</param>
-internal sealed class LiveRestoreException(string message) : Exception(message);
+/// <param name="namesBot">Whether the message says which test bot it is about.</param>
+internal sealed class LiveRestoreException(string message, bool namesBot = false) : Exception(message)
+{
+    /// <summary>Whether the message says which test bot it is about.</summary>
+    public bool NamesBot => namesBot;
+}
 
 /// <summary>
 /// What the restore asks of Discord. No request waits longer than a set time, so that neither a rate limit nor a silent server can

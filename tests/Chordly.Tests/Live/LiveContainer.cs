@@ -97,7 +97,14 @@ internal sealed partial class LiveContainer : IAsyncDisposable
     /// <summary>Runs Docker for something that needs no token, and gives it none.</summary>
     /// <param name="arguments">Its command line.</param>
     /// <returns>The exit code and what it wrote.</returns>
-    private static Task<LiveExit> DockerAsync(params string[] arguments) => LiveProcess.RunAsync("docker", arguments, LiveTestBot.NoTokens());
+    private static Task<LiveExit> DockerAsync(params string[] arguments) => DockerAsync(LiveProcess.RunAsync, arguments);
+
+    /// <summary>Runs Docker for something that needs no token, and gives it none.</summary>
+    /// <param name="start">Starts a program with its command line and what its environment differs in.</param>
+    /// <param name="arguments">Docker's command line.</param>
+    /// <returns>The exit code and what it wrote.</returns>
+    internal static Task<LiveExit> DockerAsync(Func<string, string[], IReadOnlyDictionary<string, string?>, Task<LiveExit>> start, string[] arguments)
+        => start("docker", arguments, LiveTestBot.NoTokens());
 
     [GeneratedRegex(@"^127\.0\.0\.1:(\d+)\s*$", RegexOptions.Multiline)]
     private static partial Regex LocalPort();

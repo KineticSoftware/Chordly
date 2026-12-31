@@ -144,7 +144,7 @@ internal static class LiveBotPool
         catch (RestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             // Waiting does not help here, so it is not passed over like a bot that got no answer.
-            throw Broken(bot, e.StatusCode == HttpStatusCode.Forbidden ? "it may not make or edit roles." : "Discord refuses its token.");
+            throw Broken(bot, e.StatusCode == HttpStatusCode.Forbidden ? $"it may not make or edit roles ({LiveRestoreDiscord.Describe(e)})." : "Discord refuses its token.");
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {

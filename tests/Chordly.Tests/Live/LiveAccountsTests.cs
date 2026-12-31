@@ -53,7 +53,7 @@ public class LiveAccountsTests
     [InlineData("333333333333333333", Target, LiveAccounts.MemberVariable)]
     [InlineData(Member, "333333333333333333", LiveAccounts.BanVariable)]
     public void Another_test_bot_cannot_be_one_of_them(string member, string target, string variable)
-        => Assert.StartsWith(variable, Read(Token(member), target).Problem(Bot, "333333333333333333"), StringComparison.Ordinal);
+        => Assert.StartsWith(variable, LiveSmokeTests.AccountsProblem(Read(Token(member), target), Bot, name => name == LiveTestBot.Variable(2) ? Token("333333333333333333") : null), StringComparison.Ordinal);
 
     [Fact]
     public void A_note_holds_neither_the_ids_nor_the_token()

@@ -48,4 +48,22 @@ public class LiveContainerTests
         Assert.Equal("the bot token", environment["CHORDLY_DISCORD_TOKEN"]);
         Assert.All(LiveTestBot.NoTokens().Keys.Where(name => name != "CHORDLY_DISCORD_TOKEN"), name => Assert.True(environment.TryGetValue(name, out var value) && value is null, name));
     }
+
+    /// <summary>What needs no token, such as removing the container, is run without any.</summary>
+    [Fact]
+    public void Docker_gets_no_token_for_the_rest()
+    {
+        IReadOnlyDictionary<string, string?>? given = null;
+
+        _ = LiveContainer.DockerAsync(
+            (_, _, environment) =>
+            {
+                given = environment;
+                return Task.FromResult<LiveExit>(null!);
+            },
+            ["rm", "name"]);
+
+        Assert.NotNull(given);
+        Assert.All(LiveTestBot.NoTokens().Keys, name => Assert.True(given.TryGetValue(name, out var value) && value is null, name));
+    }
 }

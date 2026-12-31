@@ -256,20 +256,23 @@ public class LiveBotPoolTests
         Assert.Contains("Not test bot 1: it could not be asked which servers it is in: HTTP 502", choice.Report(), StringComparison.Ordinal);
     }
 
-    /// <summary>A bot that may not make or edit roles is set up wrong for good, so it ends the run and is not passed over.</summary>
+    /// <summary>A bot that may not make or edit roles, or whose token is refused there, is set up wrong for good, so it ends the run and is not passed over.</summary>
     /// <param name="method">The request that is refused.</param>
+    /// <param name="status">Discord's answer.</param>
+    /// <param name="problem">What is said of it.</param>
     /// <returns>A task.</returns>
     [Theory]
-    [InlineData("POST")]
-    [InlineData("PATCH")]
-    public async Task A_bot_without_the_permission_for_roles_ends_the_run(string method)
+    [InlineData("POST", HttpStatusCode.Forbidden, "it may not make or edit roles (HTTP 403")]
+    [InlineData("PATCH", HttpStatusCode.Forbidden, "it may not make or edit roles (HTTP 403")]
+    [InlineData("POST", HttpStatusCode.Unauthorized, "Discord refuses its token.")]
+    public async Task A_bot_that_is_refused_for_roles_ends_the_run(string method, HttpStatusCode status, string problem)
     {
         Pool pool = new([240, 240]);
-        pool.Roles[(1, method)] = HttpStatusCode.Forbidden;
+        pool.Roles[(1, method)] = status;
 
         var ended = await Assert.ThrowsAsync<InvalidOperationException>(() => pool.ChooseAsync(start: 0));
 
-        Assert.StartsWith("Test bot 1 cannot be used: it may not make or edit roles.", ended.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Test bot 1 cannot be used: " + problem, ended.Message, StringComparison.Ordinal);
         Assert.Contains("DISCORD_TEST_BOT_TOKEN (the variable CHORDLY_DISCORD_TOKEN)", ended.Message, StringComparison.Ordinal);
     }
 

@@ -223,6 +223,7 @@ public class LiveRestorePoolTests
     [Theory]
     [InlineData(true, HttpStatusCode.BadGateway)]
     [InlineData(false, HttpStatusCode.InternalServerError)]
+    [InlineData(false, HttpStatusCode.TooManyRequests)]
     [InlineData(false, null)]
     public async Task A_bot_without_an_answer_is_a_warning(bool isTheFirst, HttpStatusCode? status)
     {
@@ -236,6 +237,26 @@ public class LiveRestorePoolTests
         Assert.Empty(result.Left);
         Assert.Equal("Test server", (string?)fake.Server["name"]);
         Assert.Contains($"::warning::Test bot {(isTheFirst ? 1 : 2)} was left alone, as Discord did not answer for it: ", result.Report(), StringComparison.Ordinal);
+    }
+
+    /// <summary>An answer that is wrong but no refusal fails the restore, names the bot, and is not called silence.</summary>
+    /// <param name="status">The status of Discord's answer.</param>
+    /// <param name="problem">What is said of it.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "Discord sent no list.")]
+    [InlineData(HttpStatusCode.NotFound, "HTTP 404")]
+    public async Task A_bot_with_a_wrong_answer_fails_the_restore_by_its_number(HttpStatusCode status, string problem)
+    {
+        LiveRestoreFake fake = new();
+        var second = fake.AddBot(Second);
+        fake.Server["name"] = "Test server chordly-live";
+        second.Handler.Override = _ => new HttpResponseMessage(status) { Content = new StringContent("{}") };
+
+        var result = await fake.RunAsync(s_tokens[..1]);
+
+        Assert.StartsWith("Test bot 2 was left alone: " + problem, Assert.Single(result.Left), StringComparison.Ordinal);
+        Assert.Equal("Test server", (string?)fake.Server["name"]);
     }
 
     /// <summary>When Discord answers for no bot, nothing was put back, and the restore fails.</summary>
