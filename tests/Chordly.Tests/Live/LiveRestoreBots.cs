@@ -10,12 +10,11 @@ namespace Chordly.Tests.Live;
 /// </summary>
 /// <param name="bot">The test bot. Its own profile, intents and commands can only be changed as the bot itself.</param>
 /// <param name="guild">ID of the server.</param>
-/// <param name="who">What it is called in the report, such as "the bot" or "test bot 2".</param>
 /// <param name="values">How the server should be set up.</param>
 /// <param name="warnings">Where warnings go.</param>
-internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, string who, LiveRestoreValues values, ISet<string> warnings)
+internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, LiveRestoreValues values, ISet<string> warnings)
 {
-    private readonly LiveRestoreMute _mute = new(bot.Discord, guild, bot.Id, who, warnings);
+    private readonly LiveRestoreMute _mute = new(bot.Discord, guild, bot.Id, bot.Who, warnings);
 
     private const ApplicationFlags Presence = ApplicationFlags.GatewayPresenceLimited;
 
@@ -29,9 +28,9 @@ internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, strin
     /// <returns>The parts.</returns>
     public IEnumerable<LivePart> Parts()
     {
-        yield return new(who + "'s intents", IntentsAsync);
-        yield return new(who + "'s profile", ProfileAsync);
-        yield return new(who + "'s commands", CommandsAsync);
+        yield return new(bot.Who + "'s intents", IntentsAsync);
+        yield return new(bot.Who + "'s profile", ProfileAsync);
+        yield return new(bot.Who + "'s commands", CommandsAsync);
     }
 
     /// <summary>Server Members and Message Content on, Presence off. Discord takes no other flag in an edit and keeps the rest.</summary>
@@ -44,7 +43,7 @@ internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, strin
             return [];
         }
 
-        return [new(who + "'s Server Members, Message Content or Presence intent", () => bot.Discord.SendAsync(
+        return [new(bot.Who + "'s Server Members, Message Content or Presence intent", () => bot.Discord.SendAsync(
             HttpMethod.Patch, $"/applications/@me", new JsonObject { ["flags"] = (int)Needed }))];
     }
 
@@ -63,7 +62,7 @@ internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, strin
         List<LiveFix> found = [];
         if (nickname != wanted)
         {
-            found.Add(new(who + "'s nickname", () =>
+            found.Add(new(bot.Who + "'s nickname", () =>
             {
                 JsonObject body = new() { ["nick"] = wanted };
                 if (testNamed)
@@ -77,7 +76,7 @@ internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, strin
 
         if (me["avatar"] is not null || me["banner"] is not null)
         {
-            found.Add(new(who + "'s server avatar or banner", () => ChangeSelfAsync(new() { ["avatar"] = null, ["banner"] = null, ["bio"] = string.Empty })));
+            found.Add(new(bot.Who + "'s server avatar or banner", () => ChangeSelfAsync(new() { ["avatar"] = null, ["banner"] = null, ["bio"] = string.Empty })));
         }
 
         _mute.Add(found, me);
@@ -99,7 +98,7 @@ internal sealed class LiveRestoreBots(LiveRestoreAccount bot, ulong guild, strin
             .. (await bot.Discord.ListAsync($"/applications/{application}/commands"))
                 .Where(command => (string?)command["name"] == TestCommand)
                 .Select(command => (string)command["id"]!)
-                .Select(id => new LiveFix("the /botname command the live test registered", () => bot.Discord.DeleteAsync($"/applications/{application}/commands/{id}"))),
+                .Select(id => new LiveFix(bot.Who + "'s /botname command, which the live test registered", () => bot.Discord.DeleteAsync($"/applications/{application}/commands/{id}"))),
         ];
     }
 }

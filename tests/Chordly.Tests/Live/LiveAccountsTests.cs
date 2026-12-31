@@ -45,6 +45,16 @@ public class LiveAccountsTests
         Assert.DoesNotContain(target, problem, StringComparison.Ordinal);
     }
 
+    /// <summary>The member bot and the ban target may be none of the test bots, also not one that this run does not use.</summary>
+    /// <param name="member">ID of the member bot.</param>
+    /// <param name="target">ID of the ban target.</param>
+    /// <param name="variable">The variable that is wrong.</param>
+    [Theory]
+    [InlineData("333333333333333333", Target, LiveAccounts.MemberVariable)]
+    [InlineData(Member, "333333333333333333", LiveAccounts.BanVariable)]
+    public void Another_test_bot_cannot_be_one_of_them(string member, string target, string variable)
+        => Assert.StartsWith(variable, Read(Token(member), target).Problem(Bot, "333333333333333333"), StringComparison.Ordinal);
+
     [Fact]
     public void A_note_holds_neither_the_ids_nor_the_token()
     {

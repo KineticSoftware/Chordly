@@ -30,6 +30,49 @@ public class LiveServerRehearsalTests
         Assert.Equal((LiveRoleLimits.ServerNew, LiveRoleLimits.ServerEdits - 1), LiveRoleLimitsTests.Count(fake.Discord)); // no picture from an address here
     }
 
+    /// <summary>A bot that is new to the server has less than a page of entries, and they are still checked one by one.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task A_new_bots_short_audit_log_is_checked_exactly()
+    {
+        var run = await RehearseAsync(new LiveServerFake(logged: 0));
+
+        Assert.Empty(run.Steps.Where(LiveRun.Fails).Select(step => $"{step.Tool}: {step.Step}: {step.Outcome}: {step.Note}"));
+        Assert.Equal(Outcome.Passed, Assert.Single(run.Steps, step => step.Step == "the entries before the newest").Outcome);
+        Assert.Equal(Outcome.Passed, Assert.Single(run.Steps, step => step.Step == "that they are older, and the bot's").Outcome);
+        Assert.Contains("more than a page old", Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
+    }
+
+    /// <summary>One entry that the tool leaves out fails the step, whether the page is full or not.</summary>
+    /// <param name="logged">How many older entries there are.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(250)]
+    public async Task An_entry_that_the_tool_leaves_out_is_noticed(int logged)
+    {
+        var fake = new LiveServerFake(logged);
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request =>
+        {
+            var page = answer(request);
+            if (page is null || !request.PathAndQuery.Contains("audit-logs?user_id=", StringComparison.Ordinal) || !request.PathAndQuery.Contains("&limit=100&before=", StringComparison.Ordinal))
+            {
+                return page;
+            }
+
+            // The tool's request has the limit before the entry, and the one that is made without a tool has it after.
+            using var reader = new StreamReader(page.Content.ReadAsStream(TestContext.Current.CancellationToken));
+            var log = JsonNode.Parse(reader.ReadToEnd())!;
+            log["audit_log_entries"]!.AsArray().RemoveAt(1);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(log.ToJsonString()) };
+        };
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Contains(run.Steps.Where(LiveRun.Fails), step => step.Step is "the entries before the newest" or "that they are older, and the bot's");
+    }
+
     [Fact]
     public async Task Without_edits_of_roles_the_rest_is_still_checked_and_the_report_says_what_is_not()
     {

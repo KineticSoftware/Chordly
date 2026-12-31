@@ -519,6 +519,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
             ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "false",
         };
 
+        // Only what acts as the member bot gets its token, and as its own.
+        environment[LiveAccounts.MemberVariable] = null;
         LiveTestBot.TakeOthers(environment);
         bot?.Give(environment);
         return environment;

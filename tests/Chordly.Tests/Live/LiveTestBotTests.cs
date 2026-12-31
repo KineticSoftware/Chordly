@@ -42,4 +42,29 @@ public class LiveTestBotTests
             Assert.True(environment.TryGetValue(LiveTestBot.Variable(number) + "_FILE", out var file) && file is null);
         });
     }
+
+    /// <summary>A process that runs as a test bot has no use for the member bot's token.</summary>
+    [Fact]
+    public void A_process_does_not_get_the_member_bots_token()
+    {
+        var environment = LiveRun.EnvironmentFor("1", "data", preview: false, new LiveTestBot(1, "made-up"));
+
+        Assert.True(environment.TryGetValue(LiveAccounts.MemberVariable, out var token) && token is null);
+    }
+
+    /// <summary>A program that needs no token has every one of them taken away.</summary>
+    [Fact]
+    public void A_program_that_needs_no_token_gets_none()
+    {
+        var environment = LiveTestBot.NoTokens();
+
+        Assert.All(environment.Values, Assert.Null);
+        Assert.Contains("Discord__Token", environment);
+        Assert.Contains(LiveAccounts.MemberVariable, environment);
+        Assert.All(Enumerable.Range(1, LiveBotPool.Size), number =>
+        {
+            Assert.Contains(LiveTestBot.Variable(number), environment);
+            Assert.Contains(LiveTestBot.Variable(number) + "_FILE", environment);
+        });
+    }
 }

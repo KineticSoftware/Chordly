@@ -174,6 +174,7 @@ public class LiveReadingTests
         Assert.Null(environment["Discord__AllowedGuildIds"]);
         Assert.Equal("true", environment["CHORDLY_READONLY"]);
     }
+
     [Fact]
     public void The_ID_of_a_changed_occurrence_is_read_from_the_answer_that_made_it()
     {

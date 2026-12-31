@@ -9,7 +9,7 @@ namespace Chordly.Tests.Live;
 /// </summary>
 /// <param name="bots">The test bots. The first removes what is the server's, but for a channel that only another one sees.</param>
 /// <param name="guild">ID of the server.</param>
-internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreDiscord> bots, ulong guild)
+internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreAccount> bots, ulong guild)
 {
     private const int CategoryType = 4;
 
@@ -17,7 +17,7 @@ internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreDiscord>
     /// <returns>The parts.</returns>
     public IEnumerable<LivePart> Parts()
     {
-        var discord = bots[0];
+        var discord = bots[0].Discord;
         yield return new("AutoMod rules", () => LookAsync(
             "an AutoMod rule of the live test",
             () => discord.ListAsync($"/guilds/{guild}/auto-moderation/rules"),
@@ -40,7 +40,7 @@ internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreDiscord>
             id => discord.DeleteAsync($"/guilds/{guild}/emojis/{id}")));
         foreach (var bot in bots)
         {
-            yield return new("application emoji", () => ApplicationEmojiAsync(bot));
+            yield return new(bot.Who + "'s application emoji", () => ApplicationEmojiAsync(bot));
         }
 
         yield return new("stickers", () => LookAsync(
@@ -104,11 +104,12 @@ internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreDiscord>
         HashSet<string> seen = new(StringComparer.Ordinal);
         foreach (var bot in bots)
         {
-            foreach (var channel in await bot.ListAsync($"/guilds/{guild}/channels"))
+            foreach (var channel in await bot.Discord.ListAsync($"/guilds/{guild}/channels"))
             {
                 if (IsTestName((string?)channel["name"]) && (string?)channel["id"] is { } id && seen.Add(id))
                 {
-                    ((int?)channel["type"] == CategoryType ? categories : found).Add(new("a channel of the live test", () => bot.DeleteAsync($"/channels/{id}")));
+                    var what = bot == bots[0] ? "a channel of the live test" : $"a channel of the live test that only {bot.Who} sees";
+                    ((int?)channel["type"] == CategoryType ? categories : found).Add(new(what, () => bot.Discord.DeleteAsync($"/channels/{id}")));
                 }
             }
         }
@@ -120,14 +121,14 @@ internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreDiscord>
     /// <summary>The application emoji, which belong to the bot and not to the server.</summary>
     /// <param name="bot">The bot.</param>
     /// <returns>A deletion for each of the test's.</returns>
-    private static async Task<IReadOnlyList<LiveFix>> ApplicationEmojiAsync(LiveRestoreDiscord bot)
+    private static async Task<IReadOnlyList<LiveFix>> ApplicationEmojiAsync(LiveRestoreAccount bot)
     {
-        var application = (string?)(await bot.ObjectAsync($"/applications/@me"))["id"];
+        var application = (string?)(await bot.Discord.ObjectAsync($"/applications/@me"))["id"];
         return await LookAsync(
-            "an application emoji of the live test",
-            () => ItemsAsync(bot, $"/applications/{application}/emojis"),
+            bot.Who + "'s application emoji of the live test",
+            () => ItemsAsync(bot.Discord, $"/applications/{application}/emojis"),
             "id",
-            id => bot.DeleteAsync($"/applications/{application}/emojis/{id}"));
+            id => bot.Discord.DeleteAsync($"/applications/{application}/emojis/{id}"));
     }
 
     /// <summary>A list that Discord sends inside an object.</summary>

@@ -91,7 +91,6 @@ internal sealed partial class LiveRun
         // The test bot's token must not win over the member bot's, wherever it is set.
         environment["CHORDLY_DISCORD_TOKEN_FILE"] = null;
         environment["Discord__Token"] = null;
-        environment[LiveAccounts.MemberVariable] = null;
         environment[LiveAccounts.BanVariable] = null;
         foreach (var (name, value) in settings)
         {

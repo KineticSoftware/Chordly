@@ -37,7 +37,7 @@ Each needs all that is listed above, in the same server. Each also needs:
 - a profile picture, which a step makes an emoji of;
 - to be mentioned in the fixture message below.
 
-The log says which bot a run used, by its number. A token that Discord refuses, or a bot that is in another server, fails the run and is not passed over, so that a wrong secret is noticed.
+The log says which bot a run used, by its number. A token that Discord refuses, or a bot that is in another server or may not make roles, fails the run and is not passed over, so that a wrong set-up is noticed. A bot that Discord does not answer for is passed over.
 
 ## The two other bots
 

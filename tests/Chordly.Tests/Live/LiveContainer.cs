@@ -94,7 +94,10 @@ internal sealed partial class LiveContainer : IAsyncDisposable
     /// <summary>Removes the container, also when the run was cancelled: it holds the bot's token.</summary>
     private static Task RemoveAsync(string name) => LiveStop.PutBackAsync(() => DockerAsync("rm", "--force", "--volumes", name));
 
-    private static Task<LiveExit> DockerAsync(params string[] arguments) => LiveProcess.RunAsync("docker", arguments, new Dictionary<string, string?>());
+    /// <summary>Runs Docker for something that needs no token, and gives it none.</summary>
+    /// <param name="arguments">Its command line.</param>
+    /// <returns>The exit code and what it wrote.</returns>
+    private static Task<LiveExit> DockerAsync(params string[] arguments) => LiveProcess.RunAsync("docker", arguments, LiveTestBot.NoTokens());
 
     [GeneratedRegex(@"^127\.0\.0\.1:(\d+)\s*$", RegexOptions.Multiline)]
     private static partial Regex LocalPort();

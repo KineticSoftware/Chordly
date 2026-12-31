@@ -1227,11 +1227,27 @@ public partial class LiveSmokeTests
             return;
         }
 
-        var older = await run.ShowsAsync(Tool, "the entries before the newest", ["Retrieved 100 audit log entries:"], ("userId", scene.Bot), ("before", newest), ("limit", 100));
+        // A bot that is new to the server has less than a page, so Discord itself is asked which entries it should be.
+        var page = await run.AskDiscordAsync(
+            Tool, "the entries before the newest, as Discord has them", scene.Get($"/guilds/{scene.Guild}/audit-logs?user_id={scene.Bot}&before={newest}&limit=100"));
+        if (page is null)
+        {
+            return;
+        }
+
+        var ids = LiveJson.At(page, "audit_log_entries") is JsonArray listed ? listed.Select(entry => LiveJson.Text(entry, "id")).ToArray() : [];
+        if (ids.Length == 0)
+        {
+            run.Fail(Tool, "the entries before the newest", "Discord has none, though the steps before this one leave many.");
+            return;
+        }
+
+        var older = await run.ShowsAsync(Tool, "the entries before the newest", [$"Retrieved {ids.Length} audit log entries:"], ("userId", scene.Bot), ("before", newest), ("limit", 100));
+        var shown = Entries().Matches(older ?? string.Empty);
         run.Check(
             Tool, "that they are older, and the bot's",
-            older is not null && Entries().Matches(older) is { Count: 100 } entries && entries.All(entry => IsOlder(entry.Groups[1].Value, newest) && entry.Value.Contains($"({scene.Bot}) | ", StringComparison.Ordinal)),
-            "Some entry is as new as the one they should come before, or not the bot's.");
+            shown.Select(entry => entry.Groups[1].Value).SequenceEqual(ids) && shown.All(entry => IsOlder(entry.Groups[1].Value, newest) && entry.Value.Contains($"({scene.Bot}) | ", StringComparison.Ordinal)),
+            "They are not the entries that Discord has there, or some entry is as new as the one they should come before, or not the bot's.");
 
         // Something that happened more than a page ago is found only by reading on.
         var next = IdIn(older, NextEntries());

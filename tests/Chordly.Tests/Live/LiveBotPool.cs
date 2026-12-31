@@ -40,12 +40,12 @@ internal static class LiveBotPool
             // With a token file, a token in the environment is another bot's and is left out.
             if (SecretFiles.Read(variable, name => fromFile && name == variable ? null : environment(name), readFile) is not { } token)
             {
-                throw new InvalidOperationException($"{variable}{(fromFile ? "_FILE" : string.Empty)} is set, but no token could be read from it.");
+                throw new InvalidOperationException($"{variable}{(fromFile ? "_FILE" : string.Empty)} (the secret {LiveTestBot.Secret(number)}) is set, but no token could be read from it.");
             }
 
             if (bots.Find(bot => IsSame(bot.Token, token)) is { } same)
             {
-                throw new InvalidOperationException($"{variable} is the token of the same bot as {LiveTestBot.Variable(same.Number)}. Each must be another bot's.");
+                throw new InvalidOperationException($"{variable} (the secret {LiveTestBot.Secret(number)}) is the token of the same bot as {LiveTestBot.Variable(same.Number)} (the secret {LiveTestBot.Secret(same.Number)}). Each must be another bot's.");
             }
 
             bots.Add(new LiveTestBot(number, token, fromFile ? file : null));
@@ -108,12 +108,12 @@ internal static class LiveBotPool
     /// <param name="name">What to call the role.</param>
     /// <param name="limits">Makes what sends the bot's requests.</param>
     /// <returns>What is known of the bot.</returns>
-    /// <exception cref="InvalidOperationException">Its token is refused, or it is in another server. The message names it by its number.</exception>
+    /// <exception cref="InvalidOperationException">Its token is refused, it is in another server, or it may not make or edit roles. The message names it by its number.</exception>
     private static async Task<LiveBotAnswer> AskAsync(LiveTestBot bot, string guild, string name, Func<LiveTestBot, LiveLimits> limits)
     {
         if (LiveAccounts.IdOf(bot.Token) is null)
         {
-            throw Broken(bot, "it is not a bot token.");
+            throw Broken(bot, "what is given for it is not a bot token.");
         }
 
         using var remembers = limits(bot);
@@ -125,7 +125,7 @@ internal static class LiveBotPool
         }
         catch (RestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
         {
-            throw Broken(bot, "Discord refuses it.");
+            throw Broken(bot, "Discord refuses its token.");
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
@@ -134,12 +134,17 @@ internal static class LiveBotPool
 
         if (servers is not [JsonObject only] || (string?)only["id"] != guild)
         {
-            throw Broken(bot, $"its bot must be in the test server and no other. It is in {servers?.Count ?? 0} server(s), which is not that one alone.");
+            throw Broken(bot, $"it must be in the test server and no other. It is in {servers?.Count ?? 0} server(s), which is not that one alone.");
         }
 
         try
         {
             return new(bot, await LiveRoleLimits.AskAsync(rest, remembers, guild, name), null);
+        }
+        catch (RestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            // Waiting does not help here, so it is not passed over like a bot that got no answer.
+            throw Broken(bot, e.StatusCode == HttpStatusCode.Forbidden ? "it may not make or edit roles." : "Discord refuses its token.");
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
@@ -149,10 +154,16 @@ internal static class LiveBotPool
 
     /// <summary>What ends the run when a bot is not set up as it must be.</summary>
     /// <param name="bot">The bot.</param>
-    /// <param name="problem">What is wrong with its token.</param>
+    /// <param name="problem">What is wrong with it.</param>
     /// <returns>The exception. It holds no token.</returns>
     private static InvalidOperationException Broken(LiveTestBot bot, string problem)
-        => new($"The live test cannot use {bot}. Check the token of {LiveTestBot.Variable(bot.Number)}: {problem}");
+        => new(LiveTestBot.Unusable(bot.Number, problem));
+
+    /// <summary>The user IDs of the bots that are set, which are in their tokens.</summary>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <returns>The IDs.</returns>
+    public static string[] Ids(Func<string, string?> environment)
+        => [.. Read(environment).Select(bot => LiveAccounts.IdOf(bot.Token)).OfType<string>()];
 
     /// <summary>Whether two tokens are one bot's. A bot's ID is in its token, and two tokens of a bot can differ.</summary>
     /// <param name="one">A token.</param>

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Nodes;
 
 namespace Chordly.Tests.Live;
@@ -130,7 +131,7 @@ public class LiveRestorePoolTests
 
         Assert.Equal("Test server", (string?)fake.Server["name"]);
         Assert.Empty(isTheFirst ? fake.Writes : second.Writes);
-        Assert.StartsWith($"test bot {(isTheFirst ? 1 : 2)}, which was left alone: ", Assert.Single(result.Left), StringComparison.Ordinal);
+        Assert.StartsWith($"Test bot {(isTheFirst ? 1 : 2)} cannot be used: ", Assert.Single(result.Left), StringComparison.Ordinal);
         Assert.DoesNotContain("A real server", result.Report(), StringComparison.Ordinal);
         Assert.DoesNotContain("666666666666666666", result.Report(), StringComparison.Ordinal);
     }
@@ -178,5 +179,111 @@ public class LiveRestorePoolTests
 
         Assert.StartsWith("Nothing was changed. CHORDLY_LIVE_BOT_TOKEN_2", refused.Message, StringComparison.Ordinal);
         Assert.Empty(fake.Handler.Requests);
+    }
+
+    /// <summary>A token that Discord refuses fails the restore, and the text says which secret to look at. The others still put the server back.</summary>
+    /// <param name="status">Discord's answer.</param>
+    /// <param name="problem">What is said of it.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "Discord refuses its token.")]
+    [InlineData(HttpStatusCode.Forbidden, "Discord does not let it do that (HTTP 403).")]
+    public async Task A_refused_bot_fails_the_restore_and_names_its_secret(HttpStatusCode status, string problem)
+    {
+        LiveRestoreFake fake = new();
+        var second = fake.AddBot(Second);
+        fake.Server["name"] = "Test server chordly-live";
+        second.Handler.Override = _ => new HttpResponseMessage(status);
+
+        var result = await fake.RunAsync(s_tokens[..1]);
+
+        Assert.Equal(
+            [$"Test bot 2 cannot be used: {problem} Check the secret DISCORD_TEST_BOT_TOKEN_2 (the variable CHORDLY_LIVE_BOT_TOKEN_2) and the bot it belongs to."],
+            result.Left);
+        Assert.Equal("Test server", (string?)fake.Server["name"]);
+    }
+
+    /// <summary>One bot alone whose token is refused is told in the same words.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task The_only_bots_refused_token_names_its_secret()
+    {
+        LiveRestoreFake fake = new();
+        fake.Handler.Override = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+        var refused = await Assert.ThrowsAsync<LiveRestoreException>(() => fake.RunAsync());
+
+        Assert.StartsWith("Nothing was changed. Test bot 1 cannot be used: Discord refuses its token. Check the secret DISCORD_TEST_BOT_TOKEN (", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A bot that Discord does not answer for is a warning, as long as another bot puts the server back.</summary>
+    /// <param name="isTheFirst">Whether it is the first bot.</param>
+    /// <param name="status">Discord's answer, or null for none.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData(true, HttpStatusCode.BadGateway)]
+    [InlineData(false, HttpStatusCode.InternalServerError)]
+    [InlineData(false, null)]
+    public async Task A_bot_without_an_answer_is_a_warning(bool isTheFirst, HttpStatusCode? status)
+    {
+        LiveRestoreFake fake = new();
+        var second = fake.AddBot(Second);
+        fake.Server["name"] = "Test server chordly-live";
+        (isTheFirst ? fake.Handler : second.Handler).Override = _ => status is { } answer ? new HttpResponseMessage(answer) : throw new HttpRequestException("no answer");
+
+        var result = await fake.RunAsync(s_tokens[..1]);
+
+        Assert.Empty(result.Left);
+        Assert.Equal("Test server", (string?)fake.Server["name"]);
+        Assert.Contains($"::warning::Test bot {(isTheFirst ? 1 : 2)} was left alone, as Discord did not answer for it: ", result.Report(), StringComparison.Ordinal);
+    }
+
+    /// <summary>When Discord answers for no bot, nothing was put back, and the restore fails.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task No_answer_for_any_bot_fails_the_restore()
+    {
+        LiveRestoreFake fake = new();
+        var second = fake.AddBot(Second);
+        fake.Handler.Override = second.Handler.Override = _ => new HttpResponseMessage(HttpStatusCode.BadGateway);
+
+        var stopped = await Assert.ThrowsAsync<LiveRestoreException>(() => fake.RunAsync(s_tokens[..1]));
+
+        Assert.StartsWith("Nothing was changed.", stopped.Message, StringComparison.Ordinal);
+        Assert.Contains("Test bot 1 was left alone", stopped.Message, StringComparison.Ordinal);
+        Assert.Contains("Test bot 2 was left alone", stopped.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>What each bot was refused is told of that bot, and one bot's refusal does not hide another's.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Each_bots_refusal_is_told_by_itself()
+    {
+        LiveRestoreFake fake = new();
+        fake.AddBot(Second);
+        foreach (var id in (ulong[])[LiveRestoreFake.Bot, Second])
+        {
+            fake.Lists[$"/applications/{id}/commands"].Add((JsonNode)new JsonObject { ["id"] = "71", ["name"] = "botname" });
+            fake.Lists[$"/applications/{id}/emojis"].Add((JsonNode)new JsonObject { ["id"] = "72", ["name"] = "chordly_live" });
+        }
+
+        fake.Lists[s_server + "/channels"].Add((JsonNode)LiveRestoreFake.Channel("11", "chordly-live-text"));
+        fake.Lists[s_server + "/channels"].Add((JsonNode)LiveRestoreFake.Channel("12", "chordly-live-hidden"));
+        fake.SeenByOne["12"] = Second;
+        fake.Refuse = request => request.Method != HttpMethod.Delete ? null
+            : request.PathAndQuery.Contains(LiveRestoreFake.Text(Second), StringComparison.Ordinal) || request.PathAndQuery == "/channels/12" ? 2 : 1;
+
+        var result = await fake.RunAsync(s_tokens[..1]);
+
+        Assert.Equal(
+            [
+                "a channel of the live test that only test bot 2 sees: HTTP 403, Discord error 2",
+                "a channel of the live test: HTTP 403, Discord error 1",
+                "test bot 1's /botname command, which the live test registered: HTTP 403, Discord error 1",
+                "test bot 1's application emoji of the live test: HTTP 403, Discord error 1",
+                "test bot 2's /botname command, which the live test registered: HTTP 403, Discord error 2",
+                "test bot 2's application emoji of the live test: HTTP 403, Discord error 2",
+            ],
+            result.Left.Order(StringComparer.Ordinal));
     }
 }

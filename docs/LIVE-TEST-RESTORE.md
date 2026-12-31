@@ -70,7 +70,7 @@ A stopped run can have used any of the [test bots](LIVE-TEST-FIXTURES.md#more-te
 
 `BOT_NICKNAME` is the first bot's. The others only lose a nickname the test gave them.
 
-A bot that cannot be used, such as one whose token Discord refuses, is left alone and named by its number. The others still put the server back, but the restore then fails, and no live test runs until the secret is right.
+A bot that is not set up as it must be, such as one whose token Discord refuses, is left alone. The log names it by its number and says which secret to check. The others still put the server back, but the restore then fails, and no live test runs until that is put right. A bot that Discord does not answer for, after three tries, is only a warning, as long as another bot put the server back.
 
 ## What is put back
 

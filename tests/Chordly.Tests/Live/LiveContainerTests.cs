@@ -38,4 +38,14 @@ public class LiveContainerTests
     [InlineData("", null)]
     public void The_port_is_read_from_Dockers_answer(string answer, string? address)
         => Assert.Equal(address, LiveContainer.AddressIn(answer)?.ToString());
+
+    /// <summary>Docker is given the token of the bot that runs and no other, neither another test bot's nor the member bot's.</summary>
+    [Fact]
+    public void Docker_gets_one_bots_token()
+    {
+        var environment = Environment();
+
+        Assert.Equal("the bot token", environment["CHORDLY_DISCORD_TOKEN"]);
+        Assert.All(LiveTestBot.NoTokens().Keys.Where(name => name != "CHORDLY_DISCORD_TOKEN"), name => Assert.True(environment.TryGetValue(name, out var value) && value is null, name));
+    }
 }

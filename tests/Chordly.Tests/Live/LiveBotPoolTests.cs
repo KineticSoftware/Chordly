@@ -205,7 +205,9 @@ public class LiveBotPoolTests
 
         var ended = await Assert.ThrowsAsync<InvalidOperationException>(() => pool.ChooseAsync(start: 1));
 
-        Assert.Equal("The live test cannot use test bot 2. Check the token of CHORDLY_LIVE_BOT_TOKEN_2: Discord refuses it.", ended.Message);
+        Assert.Equal(
+            "Test bot 2 cannot be used: Discord refuses its token. Check the secret DISCORD_TEST_BOT_TOKEN_2 (the variable CHORDLY_LIVE_BOT_TOKEN_2) and the bot it belongs to.",
+            ended.Message);
         Assert.Empty(pool.Asked);
     }
 
@@ -217,7 +219,7 @@ public class LiveBotPoolTests
         var ended = await Assert.ThrowsAsync<InvalidOperationException>(
             () => LiveBotPool.ChooseAsync([new LiveTestBot(3, "something else")], 0, Guild, "a role", _ => throw new InvalidOperationException("asked")));
 
-        Assert.Contains("cannot use test bot 3", ended.Message, StringComparison.Ordinal);
+        Assert.Contains("Test bot 3 cannot be used", ended.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("something else", ended.Message, StringComparison.Ordinal);
     }
 
@@ -236,7 +238,7 @@ public class LiveBotPoolTests
         var ended = await Assert.ThrowsAsync<InvalidOperationException>(() => pool.ChooseAsync(start: 0));
 
         Assert.Empty(pool.Asked);
-        Assert.Contains("test bot 1", ended.Message, StringComparison.Ordinal);
+        Assert.Contains("Test bot 1", ended.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("5555", ended.Message, StringComparison.Ordinal);
     }
 
@@ -254,6 +256,46 @@ public class LiveBotPoolTests
         Assert.Contains("Not test bot 1: it could not be asked which servers it is in: HTTP 502", choice.Report(), StringComparison.Ordinal);
     }
 
+    /// <summary>A bot that may not make or edit roles is set up wrong for good, so it ends the run and is not passed over.</summary>
+    /// <param name="method">The request that is refused.</param>
+    /// <returns>A task.</returns>
+    [Theory]
+    [InlineData("POST")]
+    [InlineData("PATCH")]
+    public async Task A_bot_without_the_permission_for_roles_ends_the_run(string method)
+    {
+        Pool pool = new([240, 240]);
+        pool.Roles[(1, method)] = HttpStatusCode.Forbidden;
+
+        var ended = await Assert.ThrowsAsync<InvalidOperationException>(() => pool.ChooseAsync(start: 0));
+
+        Assert.StartsWith("Test bot 1 cannot be used: it may not make or edit roles.", ended.Message, StringComparison.Ordinal);
+        Assert.Contains("DISCORD_TEST_BOT_TOKEN (the variable CHORDLY_DISCORD_TOKEN)", ended.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An error of Discord's own about the role passes the bot over, as it is not the bot's fault.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task An_error_about_the_role_passes_the_bot_over()
+    {
+        Pool pool = new([240, 240]);
+        pool.Roles[(1, "POST")] = HttpStatusCode.InternalServerError;
+
+        var choice = await pool.ChooseAsync(start: 0);
+
+        Assert.Equal(2, choice.Bot.Number);
+        Assert.Contains("Not test bot 1: Discord did not say how many roles it can make: HTTP 500", choice.Report(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The IDs of all the bots are read from their tokens.</summary>
+    [Fact]
+    public void The_ids_are_those_of_every_bot_that_is_set()
+    {
+        Dictionary<string, string> variables = new() { [LiveTestBot.Variable(1)] = TokenOf(1), [LiveTestBot.Variable(3)] = TokenOf(3) };
+
+        Assert.Equal(["400000000000000001", "400000000000000003"], LiveBotPool.Ids(variables.GetValueOrDefault));
+    }
+
     /// <summary>With no bot there is nothing to run with.</summary>
     /// <returns>A task.</returns>
     [Fact]
@@ -269,6 +311,9 @@ public class LiveBotPoolTests
 
         /// <summary>What a bot is told of its servers, by its number. The test server alone when it is not here.</summary>
         public Dictionary<int, HttpResponseMessage> Servers { get; } = [];
+
+        /// <summary>What a bot is answered to a request about a role, by its number and the method. It is taken when it is not here.</summary>
+        public Dictionary<(int Number, string Method), HttpStatusCode> Roles { get; } = [];
 
         /// <summary>The numbers of the bots that made a role, in order.</summary>
         public List<int> Asked { get; } = [];
@@ -298,6 +343,11 @@ public class LiveBotPoolTests
             if (request.Method == HttpMethod.Post)
             {
                 Asked.Add(number);
+            }
+
+            if (Roles.TryGetValue((number, request.Method.Method), out var refused))
+            {
+                return new(refused) { Content = new StringContent("""{"message":"Refused","code":0}""") };
             }
 
             var remaining = request.Method == HttpMethod.Post ? left[number - 1] : Edits.GetValueOrDefault(number, 900);

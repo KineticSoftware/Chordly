@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
+using NetCord.Rest;
 
 namespace Chordly.Tests.Live;
 
@@ -58,7 +60,8 @@ internal sealed record LiveRestored(IReadOnlyList<string> Changed, IReadOnlyList
 /// <param name="Number">Its number.</param>
 /// <param name="Discord">Sends its requests.</param>
 /// <param name="Id">Its user ID, once Discord has given it.</param>
-internal sealed record LiveRestoreAccount(int Number, LiveRestoreDiscord Discord, ulong Id = 0);
+/// <param name="Who">What it is called in the report. With several bots its number is in it, so that what one was refused does not stand for another.</param>
+internal sealed record LiveRestoreAccount(int Number, LiveRestoreDiscord Discord, ulong Id = 0, string Who = "the bot");
 
 /// <summary>
 /// Puts the test server back after a live run, whatever became of the run: it needs no memory of it, sends nothing where all is
@@ -93,10 +96,10 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
         // The settings come before the sweep, as Discord does not delete a channel a Community server relies on.
         List<LivePart> parts =
         [
-            .. bots.SelectMany(bot => new LiveRestoreBots(bot, guild, pool.Count == 1 ? "the bot" : string.Create(CultureInfo.InvariantCulture, $"test bot {bot.Number}"), values, _warnings).Parts()),
+            .. bots.SelectMany(bot => new LiveRestoreBots(bot, guild, values, _warnings).Parts()),
             .. new LiveRestoreOthers(first, guild, ids, _warnings).Parts(member, banTarget),
             .. new LiveRestoreServer(first, guild, ids, values, _warnings).Parts(),
-            .. new LiveRestoreSweep([.. bots.Select(bot => bot.Discord)], guild).Parts(),
+            .. new LiveRestoreSweep(bots, guild).Parts(),
         ];
         SortedSet<string> changed = new(StringComparer.Ordinal);
         Dictionary<string, string> refused = new(StringComparer.Ordinal);
@@ -173,20 +176,22 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
     }
 
     /// <summary>
-    /// Finds the bots that are in the test server and no other, and stops when there is none. When one of several is not, or does not
-    /// answer, the others still put the server back: nothing is done as that bot, and it is on the list of what is left, which fails
-    /// the restore. No server is named.
+    /// Finds the bots that are in the test server and no other, and stops when there is none. The others still put the server back
+    /// when one of several is not to be used, and nothing is done as that bot. One that is not set up as it must be is on the list
+    /// of what is left, which fails the restore. One that Discord did not answer for is a warning. No server is named.
     /// </summary>
     /// <param name="pause">How long to wait before a read is made again.</param>
     /// <returns>The bots, with their IDs.</returns>
     private async Task<IReadOnlyList<LiveRestoreAccount>> RequireTestServerAsync(TimeSpan pause)
     {
         List<LiveRestoreAccount> bots = new(pool.Count);
+        List<string> silent = [];
         foreach (var bot in pool)
         {
             try
             {
-                bots.Add(bot with { Id = await IdentifyAsync(bot.Discord, pause) });
+                var id = await IdentifyAsync(bot, pause);
+                bots.Add(bot with { Id = id, Who = pool.Count == 1 ? "the bot" : string.Create(CultureInfo.InvariantCulture, $"test bot {bot.Number}") });
             }
             catch (LiveRestoreException e) when (pool.Count == 1)
             {
@@ -194,30 +199,52 @@ internal sealed class LiveRestore(IReadOnlyList<LiveRestoreAccount> pool, ulong 
             }
             catch (Exception e) when (pool.Count > 1)
             {
-                _unused.Add(string.Create(CultureInfo.InvariantCulture, $"test bot {bot.Number}, which was left alone: {LiveRestoreDiscord.Describe(e)}"));
+                (IsPassing(e) ? silent : _unused).Add(e is LiveRestoreException
+                    ? e.Message
+                    : string.Create(CultureInfo.InvariantCulture, $"Test bot {bot.Number} was left alone, as Discord did not answer for it: {LiveRestoreDiscord.Describe(e)}"));
             }
         }
 
-        return bots.Count > 0 ? bots : throw new LiveRestoreException("Nothing was changed. No test bot can be used.\n" + string.Join('\n', _unused));
-    }
-
-    /// <summary>Makes sure that a bot is in the test server and no other.</summary>
-    /// <param name="discord">The bot.</param>
-    /// <param name="pause">How long to wait before a read is made again.</param>
-    /// <returns>ID of the bot.</returns>
-    /// <exception cref="LiveRestoreException">It is not.</exception>
-    private async Task<ulong> IdentifyAsync(LiveRestoreDiscord discord, TimeSpan pause)
-    {
-        var servers = await ReadAsync(() => discord.ListAsync($"/users/@me/guilds"), pause);
-        if (servers.Count != 1 || (string?)servers[0]["id"] != guild.ToString(CultureInfo.InvariantCulture))
+        if (bots.Count == 0)
         {
-            throw new LiveRestoreException(string.Create(
-                CultureInfo.InvariantCulture,
-                $"The bot must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone."));
+            throw new LiveRestoreException("Nothing was changed. No test bot can be used.\n" + string.Join('\n', _unused.Concat(silent)));
         }
 
-        var me = await ReadAsync(() => discord.ObjectAsync($"/users/@me"), pause);
-        return ulong.Parse((string)me["id"]!, CultureInfo.InvariantCulture);
+        _warnings.UnionWith(silent);
+        return bots;
+    }
+
+    /// <summary>Whether a request failed in a way that passes by itself: no answer, a limit, or an error of Discord's own.</summary>
+    /// <param name="e">The failure.</param>
+    /// <returns>False for a refusal, which stays until a person changes something.</returns>
+    private static bool IsPassing(Exception e)
+        => LiveStop.IsFailedRequest(e) && e is not RestException { StatusCode: < HttpStatusCode.InternalServerError and not HttpStatusCode.TooManyRequests };
+
+    /// <summary>Makes sure that a bot is in the test server and no other.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <param name="pause">How long to wait before a read is made again.</param>
+    /// <returns>ID of the bot.</returns>
+    /// <exception cref="LiveRestoreException">It is not, or Discord refuses it. The message names it by its number.</exception>
+    private async Task<ulong> IdentifyAsync(LiveRestoreAccount bot, TimeSpan pause)
+    {
+        try
+        {
+            var servers = await ReadAsync(() => bot.Discord.ListAsync($"/users/@me/guilds"), pause);
+            if (servers.Count != 1 || (string?)servers[0]["id"] != guild.ToString(CultureInfo.InvariantCulture))
+            {
+                throw new LiveRestoreException(LiveTestBot.Unusable(bot.Number, string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"it must be in the server of CHORDLY_LIVE_GUILD_ID and no other. It is in {servers.Count} server(s), which is not that one alone.")));
+            }
+
+            var me = await ReadAsync(() => bot.Discord.ObjectAsync($"/users/@me"), pause);
+            return ulong.Parse((string)me["id"]!, CultureInfo.InvariantCulture);
+        }
+        catch (RestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            throw new LiveRestoreException(LiveTestBot.Unusable(
+                bot.Number, e.StatusCode == HttpStatusCode.Unauthorized ? "Discord refuses its token." : $"Discord does not let it do that ({LiveRestoreDiscord.Describe(e)})."));
+        }
     }
 
     /// <summary>

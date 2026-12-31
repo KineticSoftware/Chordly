@@ -37,23 +37,27 @@ public partial class LiveRestoreWorkflowTests
             StringComparison.Ordinal)));
     }
 
-    /// <summary>The secrets of the test bots, with the variable the code reads each from.</summary>
-    public static TheoryData<string, string> Bots()
-        => new(Enumerable.Range(1, LiveBotPool.Size).Select(number => (LiveTestBot.Variable(number), number == 1 ? "DISCORD_TEST_BOT_TOKEN" : $"DISCORD_TEST_BOT_TOKEN_{number}")));
+    /// <summary>The numbers of the test bots.</summary>
+    public static TheoryData<int> Bots() => new(Enumerable.Range(1, LiveBotPool.Size));
 
     /// <summary>Every test bot reaches the restore, the test and the step that puts the intents back, as each may be the one that ran.</summary>
-    /// <param name="variable">The variable of its token.</param>
-    /// <param name="secret">The secret that holds it.</param>
+    /// <param name="number">The bot's number.</param>
     [Theory]
     [MemberData(nameof(Bots))]
-    public void Every_test_bot_is_passed_on(string variable, string secret)
+    public void Every_test_bot_is_passed_on(int number)
     {
+        var secret = LiveTestBot.Secret(number);
         var value = $": ${{{{ secrets.{secret} }}}}\n";
 
         Assert.Contains(secret, DeclaredSecret().Matches(s_called).Select(match => match.Groups[1].Value));
-        Assert.All((string[])[s_called, s_callers[0]], workflow => Assert.Contains($"          {variable}{value}", workflow, StringComparison.Ordinal));
-        Assert.Matches($@"(?m)^          TOKEN_\d{Regex.Escape(value)}", s_callers[0][s_callers[0].IndexOf("The bots' intents are back on", StringComparison.Ordinal)..]);
+        Assert.All((string[])[s_called, s_callers[0]], workflow => Assert.Contains($"          {LiveTestBot.Variable(number)}{value}", workflow, StringComparison.Ordinal));
+        Assert.Contains($"          TOKEN_{number}{value}", IntentsStep(), StringComparison.Ordinal);
     }
+
+    /// <summary>The step that puts the intents back goes through all of the test bots, and not only the first.</summary>
+    [Fact]
+    public void The_intents_are_put_back_for_every_bot()
+        => Assert.Contains($"\n          for number in {string.Join(' ', Enumerable.Range(1, LiveBotPool.Size))}; do\n", IntentsStep(), StringComparison.Ordinal);
 
     /// <summary>The live test says which bot to start at, and an attempt more is the next bot.</summary>
     [Fact]
@@ -113,6 +117,11 @@ public partial class LiveRestoreWorkflowTests
     }
 
     private static string Text(params string[] path) => File.ReadAllText(RepoRoot.File(path));
+
+    /// <summary>The live test's step that puts the intents back.</summary>
+    /// <returns>Its text, up to the next step.</returns>
+    private static string IntentsStep()
+        => Regex.Match(s_callers[0], @"^      - name: The bots' intents are back on\n.*?(?=^      - |\z)", RegexOptions.Multiline | RegexOptions.Singleline).Value;
 
     private static string Job(string workflow, string name)
         => Regex.Match(workflow, $@"^  {name}:\n.*?(?=^  [\w-]+:\n|\z)", RegexOptions.Multiline | RegexOptions.Singleline).Value;

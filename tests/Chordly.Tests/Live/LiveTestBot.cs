@@ -23,6 +23,19 @@ internal sealed class LiveTestBot(int number, string token, string? tokenFile = 
     public static string Variable(int number)
         => number == 1 ? "CHORDLY_DISCORD_TOKEN" : string.Create(CultureInfo.InvariantCulture, $"CHORDLY_LIVE_BOT_TOKEN_{number}");
 
+    /// <summary>The repository secret that holds a bot's token.</summary>
+    /// <param name="number">The bot's number.</param>
+    /// <returns>The name.</returns>
+    public static string Secret(int number)
+        => number == 1 ? "DISCORD_TEST_BOT_TOKEN" : string.Create(CultureInfo.InvariantCulture, $"DISCORD_TEST_BOT_TOKEN_{number}");
+
+    /// <summary>What to say of a bot that is not set up as it must be. It names the bot by its number, and where its token comes from.</summary>
+    /// <param name="number">The bot's number.</param>
+    /// <param name="problem">What is wrong with it, as a sentence that starts in the middle.</param>
+    /// <returns>The text.</returns>
+    public static string Unusable(int number, string problem)
+        => string.Create(CultureInfo.InvariantCulture, $"Test bot {number} cannot be used: {problem} Check the secret {Secret(number)} (the variable {Variable(number)}) and the bot it belongs to.");
+
     /// <summary>A client for this bot (see <see cref="LiveBot.CreateClient"/>).</summary>
     /// <param name="limits">Sends the requests and remembers Discord's limits, or null when the caller does not ask about them.</param>
     /// <returns>The client; the caller disposes of it.</returns>
@@ -50,6 +63,21 @@ internal sealed class LiveTestBot(int number, string token, string? tokenFile = 
             environment[variable] = null;
             environment[variable + "_FILE"] = null;
         }
+    }
+
+    /// <summary>Takes every token of the live test away from a program that needs none, such as Docker.</summary>
+    /// <returns>What the program is started with.</returns>
+    public static Dictionary<string, string?> NoTokens()
+    {
+        Dictionary<string, string?> environment = new()
+        {
+            [Variable(1)] = null,
+            [Variable(1) + "_FILE"] = null,
+            ["Discord__Token"] = null,
+            [LiveAccounts.MemberVariable] = null,
+        };
+        TakeOthers(environment);
+        return environment;
     }
 
     /// <summary>What the bot is called in a log.</summary>

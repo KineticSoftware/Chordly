@@ -22,7 +22,7 @@ public partial class LiveSmokeTests
     private static async Task CoverMembersAsync(LiveRun run, string bot)
     {
         var accounts = LiveAccounts.Current;
-        if (accounts.Problem(bot) is { } problem)
+        if (accounts.Problem([bot, .. LiveBotPool.Ids(Environment.GetEnvironmentVariable)]) is { } problem)
         {
             run.Fail("edit_member", "find the other two bots", problem);
             return;
