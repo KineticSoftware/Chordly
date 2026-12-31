@@ -123,6 +123,34 @@ public class LiveCommunityTests
     }
 
     [Theory]
+    [InlineData("You are changing your avatar too fast. Try again later.", false, "Skipped")]
+    [InlineData("Must be 128 or fewer in length.", true, "Failed")]
+    public async Task New_pictures_are_left_out_only_when_discord_says_there_were_too_many_lately(string message, bool judged, string outcome)
+    {
+        var error = $$"""{"message":"Invalid Form Body","code":50035,"errors":{"avatar":{"_errors":[{"code":"AVATAR_RATE_LIMIT","message":"{{message}}"} ] } } }""";
+        var discord = new FakeDiscordHandler().On(HttpMethod.Patch, $"/guilds/{GuildId}/members/@me", error, HttpStatusCode.BadRequest);
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+        var run = LiveRun.ForSteps(server.Client, GuildId.ToString());
+
+        var done = await run.ExpectUnlessTooFastAsync("edit_bot_identity", "a picture", ["was updated."], ("avatar", LiveFiles.Png(16)));
+
+        Assert.Equal((judged, outcome), (done, Assert.Single(run.Steps).Outcome.ToString()));
+    }
+
+    [Fact]
+    public async Task New_pictures_that_discord_takes_are_checked_like_any_other_call()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Patch, $"/guilds/{GuildId}/members/@me", FakeDiscordHandler.MemberJson(FakeDiscordHandler.BotId, "bot", bot: true));
+        await using var server = await TestMcpServer.StartAsync(discord, GuildId.ToString());
+        var run = LiveRun.ForSteps(server.Client, GuildId.ToString());
+
+        Assert.True(await run.ExpectUnlessTooFastAsync("edit_bot_identity", "right", ["was updated."], ("avatar", LiveFiles.Png(16))));
+        Assert.True(await run.ExpectUnlessTooFastAsync("edit_bot_identity", "wrong", ["not in the answer"], ("avatar", LiveFiles.Png(16))));
+
+        Assert.Equal([Outcome.Passed, Outcome.Failed], run.Steps.Select(step => step.Outcome));
+    }
+
+    [Theory]
     [InlineData(false, "Invite: abc for bob", "Passed", "")]
     [InlineData(false, "Invite: abc for bob and eve", "Failed", "The answer, which is not shown here, still holds the other person.")]
     [InlineData(false, "Invite: abc", "Failed", "The answer, which is not shown here, does not hold the person.")]

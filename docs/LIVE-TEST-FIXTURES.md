@@ -51,6 +51,20 @@ Nobody else should vote, react or be interested.
 - Some checks need a server with other settings (over HTTP, for one other Discord server only, asking before a deletion, with the presence or `/botname`), so it starts more of them, one at a time and reachable from your machine only. The bot shows as online for a moment, and its slash commands and nickname are replaced and then put back.
 - What cannot be undone runs in preview mode, where nothing is sent. `leave_server` is not called.
 
+## How often it can run
+
+Discord counts some requests of the test bot over a day, and a run uses some of each:
+
+| What | Discord takes | It gives one back every | A run uses | When too few are left |
+|---|---|---|---|---|
+| New roles | 250 | 11.5 minutes | 10 | The run ends at once and fails, as most parts need a role |
+| Edits of roles | 1,000 | 86 seconds | 62 | The steps that edit roles are skipped |
+| Edits of the welcome screen | 100 a day | | Up to 9 | The welcome screen is skipped |
+
+So about 12 runs a day can go on for days, and about 16 in a row use up the role edits. The widget takes ten edits an hour, and is skipped the same way. New pictures for the bot are refused after a few runs in a short time; Discord does not say how many it takes, and those steps are skipped then. The report has a line for whatever was skipped.
+
+No request that the test makes without a tool waits more than two minutes for a limit. One that would is refused, and the report names it.
+
 ## The container image
 
 To check the image too, build it (`dotnet publish src/Chordly -t:PublishContainer`) and set `CHORDLY_LIVE_IMAGE` to `chordly:latest`. Without that setting those checks are skipped.

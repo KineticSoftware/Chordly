@@ -35,9 +35,27 @@ public class LiveMembersRehearsalTests
 
         AssertNoFailure(run);
         Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Skipped);
+        Assert.Equal((LiveRoleLimits.MembersNew, LiveRoleLimits.MembersEdits), LiveRoleLimitsTests.Count(fake.ByBot));
         fake.Roles.Remove(role); // the sweep at the start of the whole run removes such a role itself
         Assert.Equal(0, fake.Left);
         Assert.Equal(flags, fake.BotFlags);
+        AssertPutBack(fake);
+    }
+
+    [Fact]
+    public async Task Without_edits_of_roles_the_rest_is_still_checked_and_the_report_says_what_is_not()
+    {
+        var fake = new LiveMembersFake();
+
+        var run = await RehearseAsync(fake, noRoleEdits: "none left");
+
+        AssertNoFailure(run);
+        var skipped = run.Steps.Where(step => step.Outcome == Outcome.Skipped).ToList();
+        Assert.NotEmpty(skipped);
+        Assert.All(skipped, step => Assert.EndsWith(": none left", step.Note, StringComparison.Ordinal));
+        Assert.Equal((LiveRoleLimits.MembersNew, 0), LiveRoleLimitsTests.Count(fake.ByBot));
+        Assert.Contains(run.Steps, step => step.Tool == "delete_message" && step.Step.StartsWith("somebody else's, with ", StringComparison.Ordinal));
+        Assert.Equal(0, fake.Left);
         AssertPutBack(fake);
     }
 
@@ -119,7 +137,7 @@ public class LiveMembersRehearsalTests
         Assert.Equal(fake.Everyone, fake.MemberPermissions);
     }
 
-    private static async Task<LiveRun> RehearseAsync(LiveMembersFake fake, bool bansOnly = false)
+    private static async Task<LiveRun> RehearseAsync(LiveMembersFake fake, bool bansOnly = false, string? noRoleEdits = null)
     {
         await using var byBot = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
         await using var byMember = await TestMcpServer.StartAsync(fake.ByMember, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
@@ -130,6 +148,11 @@ public class LiveMembersRehearsalTests
         fake.Voice = voice;
         var pause = TimeSpan.FromMilliseconds(5);
         var run = LiveRun.ForSteps(byBot.Client, GuildId.ToString());
+        if (noRoleEdits is not null)
+        {
+            run.LeaveOutRoleEdits(noRoleEdits);
+        }
+
         if (bansOnly)
         {
             await new LiveSmokeTests.BanSteps(run, run.TestBot(pause), botRest, Bot, Target).RunAsync();

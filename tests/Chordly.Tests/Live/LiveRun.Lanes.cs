@@ -29,6 +29,7 @@ internal sealed partial class LiveRun
         {
             _guildId = _guildId,
             _takeServer = _takeServer,
+            NoRoleEdits = NoRoleEdits,
             Coverage = Coverage,
             Gateway = Gateway,
             Turns = Turns,

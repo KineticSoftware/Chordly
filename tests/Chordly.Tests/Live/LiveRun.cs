@@ -52,6 +52,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <summary>Where the time goes. A run that is part of another one counts in the same place.</summary>
     public LiveTimes Times { get; private init; } = new(TimeProvider.System);
 
+    /// <summary>Why the steps that edit roles are left out of this run, or null when they are not.</summary>
+    public string? NoRoleEdits { get; private set; }
+
     /// <summary>Which parameters the calls that worked have used.</summary>
     public LiveCoverage Coverage { get; private init; } = new();
 
@@ -124,6 +127,37 @@ internal sealed partial class LiveRun : IAsyncDisposable
         {
             RecordAnswer(tool, step, text);
         }
+    }
+
+    /// <summary>What the report says when Discord takes no more new pictures from the bot for now.</summary>
+    internal const string TooFast = "Discord says the bot changes its pictures too fast, and does not say for how long";
+
+    /// <summary>Whether Discord refused a new avatar or banner because there were too many lately. That is no rate limit with headers but an error about the field.</summary>
+    /// <param name="answer">What a tool or the start of a process said.</param>
+    /// <returns>True when it did.</returns>
+    internal static bool IsTooFast(string answer)
+        => answer.Contains("Discord error 50035", StringComparison.Ordinal) && answer.Contains("too fast", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>As <see cref="ExpectAsync"/>, for a call that sends new pictures of the bot. When there were too many lately, the report says that it was left out.</summary>
+    /// <param name="tool">The tool, one that changes something.</param>
+    /// <param name="step">What was tried.</param>
+    /// <param name="expected">The texts the answer must hold.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    /// <returns>False when it was left out.</returns>
+    public async Task<bool> ExpectUnlessTooFastAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
+    {
+        var (isError, text) = await RawAsync(_live, tool, arguments);
+        if (isError && IsTooFast(text))
+        {
+            Skip(tool, $"{step}: {TooFast}");
+            return false;
+        }
+
+        var missing = isError ? null : Missing(text, expected);
+        Record(
+            tool, step, !isError && missing is null ? Outcome.Passed : isError && PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed,
+            isError ? text : missing is null ? string.Empty : $"The answer does not hold \"{missing}\": {text}");
+        return true;
     }
 
     /// <summary>Keeps a line for something that was checked another way, such as by asking Discord directly what a tool left.</summary>
@@ -345,6 +379,29 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task<string> QuietAsync(string tool, params (string Name, object? Value)[] arguments) => (await RawAsync(_live, tool, arguments)).Text;
 
     public void Skip(string tool, string why) => Record(tool, "not run", Outcome.Skipped, why);
+
+    /// <summary>Leaves every step that edits a role out of this run. The run is not told off for what only those steps use.</summary>
+    /// <param name="why">Why, for the report.</param>
+    public void LeaveOutRoleEdits(string why)
+    {
+        NoRoleEdits = why;
+        Coverage.LeaveOut("save_role.roleId");
+    }
+
+    /// <summary>Whether some steps are left out because they edit roles, which the report then says.</summary>
+    /// <param name="tool">The tool the steps are about.</param>
+    /// <param name="what">What the steps check.</param>
+    /// <returns>True when they must not be done.</returns>
+    public bool SkipsRoleEdit(string tool, string what)
+    {
+        if (NoRoleEdits is not { } why)
+        {
+            return false;
+        }
+
+        Skip(tool, $"{what}: {why}");
+        return true;
+    }
 
     /// <summary>Keeps a line for something the run does without a tool, which did not work.</summary>
     /// <param name="tool">The tool that is left unchecked.</param>

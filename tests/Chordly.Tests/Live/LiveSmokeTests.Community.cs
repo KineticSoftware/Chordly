@@ -604,6 +604,7 @@ public partial class LiveSmokeTests
         Task<GuildUser?> MemberAsync(string step) => AskCommunityAsync(run, Tool, step, () => rest.GetGuildUserAsync(guild, user, cancellationToken: LiveStop.Token));
         Task<CurrentUser?> AccountAsync() => AskCommunityAsync(run, Tool, "the bot's account", () => rest.GetCurrentUserAsync(cancellationToken: LiveStop.Token));
         Task ShowsAsync(string step, string nickname) => run.ExpectAsync("get_bot_identity", step, [$"Nickname in server {server}: {nickname}"]);
+        static bool IsApplied(LiveIdentity process) => process.Said.Contains("Applied the configured bot identity", StringComparison.Ordinal);
 
         if (await MemberAsync("the profile before") is not { } before || await AccountAsync() is not { } account)
         {
@@ -624,11 +625,22 @@ public partial class LiveSmokeTests
             await File.WriteAllBytesAsync(banner, PictureBytes(320), LiveStop.Token);
 
             string? startedAvatar = null, startedBanner = null;
-            await using (var first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner)))
+            var first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner));
+            await UntilAsync(() => Task.FromResult(IsApplied(first) || LiveRun.IsTooFast(first.Said)));
+            var pictures = !LiveRun.IsTooFast(first.Said);
+            if (!pictures)
             {
-                run.Check(Tool, "a profile is applied at the start", await UntilAsync(() => Task.FromResult(first.Said.Contains("Applied the configured bot identity", StringComparison.Ordinal))), first.Said);
+                // Discord refused all of the profile because of the pictures, so the rest is applied without them.
+                run.Skip(Tool, "a profile with pictures at the start: " + LiveRun.TooFast);
+                await first.DisposeAsync();
+                first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test"));
+            }
+
+            await using (first)
+            {
+                run.Check(Tool, "a profile is applied at the start", await UntilAsync(() => Task.FromResult(IsApplied(first))), first.Said);
                 await ShowsAsync("the nickname from the start", Started);
-                if (await MemberAsync("the pictures from the start") is { } member)
+                if (pictures && await MemberAsync("the pictures from the start") is { } member)
                 {
                     (startedAvatar, startedBanner) = (member.GuildAvatarHash, member.GuildBannerHash);
                     run.Check(Tool, "the avatar and banner from the start", member is { HasGuildAvatar: true, HasGuildBanner: true }, "The bot does not have both in the server.");
@@ -645,14 +657,20 @@ public partial class LiveSmokeTests
             // The same folder and the first nickname again: what was chosen in the server comes before what is configured.
             await using (var second = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test")))
             {
-                run.Check(Tool, "a profile is applied after a restart", await UntilAsync(() => Task.FromResult(second.Said.Contains("Applied the configured bot identity", StringComparison.Ordinal))), second.Said);
+                run.Check(Tool, "a profile is applied after a restart", await UntilAsync(() => Task.FromResult(IsApplied(second))), second.Said);
                 await ShowsAsync("the nickname that was remembered", Kept);
             }
 
-            await run.ExpectAsync(
-                Tool, "bio, avatar and banner", [$"The bot's bio in server {server} was updated.", $"The bot's avatar in server {server} was updated.", $"The bot's banner in server {server} was updated."],
-                ("bio", "Made by the live test"), ("avatar", LiveFiles.Png(160)), ("banner", LiveFiles.Png(300)));
-            if (await MemberAsync("the new pictures") is { } changed)
+            var bio = $"The bot's bio in server {server} was updated.";
+            if (!await run.ExpectUnlessTooFastAsync(
+                Tool, "bio, avatar and banner", [bio, $"The bot's avatar in server {server} was updated.", $"The bot's banner in server {server} was updated."],
+                ("bio", "Made by the live test"), ("avatar", LiveFiles.Png(160)), ("banner", LiveFiles.Png(300))))
+            {
+                run.Coverage.LeaveOut(Tool + ".avatar");
+                run.Coverage.LeaveOut(Tool + ".banner");
+                await run.ExpectAsync(Tool, "bio", [bio], ("bio", "Made by the live test"));
+            }
+            else if (await MemberAsync("the new pictures") is { } changed)
             {
                 run.Check(Tool, "the new avatar and banner", changed is { HasGuildAvatar: true, HasGuildBanner: true } && changed.GuildAvatarHash != startedAvatar && changed.GuildBannerHash != startedBanner, "The bot still has the earlier ones, or none.");
             }

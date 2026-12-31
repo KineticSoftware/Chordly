@@ -46,7 +46,7 @@ public partial class LiveSmokeTests
             return;
         }
 
-        using var asMember = new RestClient(new BotToken(token));
+        using var asMember = LiveBot.CreateClient(token);
         await using var client = await run.StartMemberAsync(token);
         await new MemberSteps(new MemberStage
         {
@@ -518,6 +518,11 @@ public partial class LiveSmokeTests
                 return;
             }
 
+            if (_run.SkipsRoleEdit("edit_member", "the role hierarchy"))
+            {
+                return;
+            }
+
             await HoldAsync(Permissions.ManageNicknames | Permissions.ManageRoles);
             await _byMember.ShowsAsync("edit_member", "give itself a role below its own", ["gave roles " + LowRole], ("userId", _member), ("addRoleIds", _low));
             await _byMember.ShowsAsync("edit_member", "take that role away", ["removed roles " + LowRole], ("userId", _member), ("removeRoleIds", _low));
@@ -683,6 +688,10 @@ public partial class LiveSmokeTests
                 "  PROBLEM  Permission missing: Manage Roles. Needed by ",
                 "  PROBLEM  Role position: the bot has no role of its own");
             await HoldRoleAsync(_grant, held: true);
+            if (_run.SkipsRoleEdit("get_bot_identity", "--doctor, a bot with a role"))
+            {
+                return;
+            }
 
             await HoldAsync(Needed);
             var tools = PermissionCatalog.All.Count(tool => tool.Group == Group);
