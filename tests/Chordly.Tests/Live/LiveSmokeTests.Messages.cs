@@ -261,6 +261,8 @@ public partial class LiveSmokeTests
             return;
         }
 
+        // A delete that Discord let through could not be tried again, so it is made once Discord shows the change.
+        await run.LacksAsync("get_permissions", "of the bot, without Manage Messages", ["Manage Messages"], ("memberId", at.Bot), ("channelId", channel));
         const string Why = "without Manage Messages the bot can only delete its own messages.";
         await run.RefusalAsync("delete_message", "a webhook's message, without Manage Messages", Why, ["Discord error 50013", "Manage Messages"], ("channelId", channel), ("messageId", theirsToo));
         await run.CallAsync("delete_message", "its own, without Manage Messages", ("channelId", channel), ("messageId", kept));

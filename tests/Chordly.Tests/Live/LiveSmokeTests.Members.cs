@@ -781,15 +781,15 @@ public partial class LiveSmokeTests
         /// <returns>Whether it ever was.</returns>
         private async Task<bool> SoonAsync(Func<Task<bool>> done)
         {
-            for (var tries = 0; tries < 10; tries++)
+            LivePatience patience = new(10, stage.Pause * 5);
+            do
             {
                 if (await done())
                 {
                     return true;
                 }
-
-                await Task.Delay(stage.Pause * 5, LiveStop.Token);
             }
+            while (await patience.WaitAsync());
 
             return false;
         }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Chordly.Hosting;
@@ -46,6 +47,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     }
 
     public List<LiveStep> Steps { get; } = [];
+
+    /// <summary>Where the time goes. A run that is part of another one counts in the same place.</summary>
+    public LiveTimes Times { get; private init; } = new(TimeProvider.System);
 
     /// <summary>Which parameters the calls that worked have used.</summary>
     public LiveCoverage Coverage { get; private init; } = new();
@@ -106,7 +110,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => isError || Missing(answer, expected) is null, arguments);
         if (isError)
         {
             Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
@@ -136,7 +140,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task LacksAsync(string tool, string step, string[] unwanted, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => isError || !Array.Exists(unwanted, part => answer.Contains(part, StringComparison.Ordinal)), arguments);
         if (isError)
         {
             Record(tool, step, Judge(text), text);
@@ -161,7 +165,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        for (var tries = 0; tries < 20; tries++)
+        arguments = await WithServerAsync(tool, arguments);
+        LivePatience patience = new(20, _beforeAnotherTry);
+        do
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
             if (!isError && Missing(text, expected) is null)
@@ -169,9 +175,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
                 RecordAnswer(tool, step, text);
                 return;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
+        while (await patience.WaitAsync());
 
         await ExpectAsync(tool, step, expected, arguments); // the line that says what is missing
     }
@@ -200,7 +205,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task RefusalAsync(string tool, string step, string why, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, (isError, answer) => JudgeRefusal(isError, answer, why, expected).Outcome == Outcome.Expected, arguments);
         var (outcome, note) = JudgeRefusal(isError, text, why, expected);
         Record(tool, step, outcome, note);
     }
@@ -468,12 +473,48 @@ internal sealed partial class LiveRun : IAsyncDisposable
         return environment;
     }
 
+    /// <summary>
+    /// Calls a tool, and if it only reads, asks again for a moment while the answer is not right: Discord can be a little behind the
+    /// change that was just made. A tool that changes something is called once.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="right">Whether an answer is as it should be, or one that asking again would not help. It is told whether the call ended in an error.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    /// <returns>The last answer.</returns>
+    private async Task<(bool IsError, string Text)> SettledAsync(string tool, Func<bool, string, bool> right, (string Name, object? Value)[] arguments)
+    {
+        arguments = await WithServerAsync(tool, arguments); // once, so that every try is the same call
+        var patience = PatienceFor(tool, tries: 1);
+        while (true)
+        {
+            var answer = await RawAsync(_live, tool, arguments);
+            if (right(answer.IsError, answer.Text) || !await patience.WaitAsync())
+            {
+                return answer;
+            }
+        }
+    }
+
+    /// <summary>How long to go on asking for an answer that is not right yet.</summary>
+    /// <param name="tool">The tool. One that only reads is given a moment even when a single try was asked for.</param>
+    /// <param name="tries">How many tries with the usual wait in between it is to last for.</param>
+    /// <returns>The waits.</returns>
+    private LivePatience PatienceFor(string tool, int tries) => new(Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1, _beforeAnotherTry);
+
+    /// <summary>Whether a tool only reads, so that calling it again changes nothing. Chordly names its reading tools for it.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <returns>True for a reading tool.</returns>
+    internal static bool Reads(string tool)
+        => tool.StartsWith("get_", StringComparison.Ordinal) || tool.StartsWith("list_", StringComparison.Ordinal)
+            || tool.StartsWith("read_", StringComparison.Ordinal) || tool.StartsWith("search_", StringComparison.Ordinal);
+
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
-        // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
-        await Task.Delay(_betweenCalls, LiveStop.Token);
         arguments = await WithServerAsync(tool, arguments);
+        // No pause between calls: the server itself waits when Discord's rate limits ask for it.
+        var from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
+        Times.Called(Stopwatch.GetElapsedTime(from));
         // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.
         if (result.IsError != true && (client != _preview || _preview == _live))
         {
@@ -511,6 +552,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         }
 
         Steps.Add(new LiveStep(tool, step, outcome, Shown(LiveAccounts.Current.Hide(note), _guildId)));
+        Times.Step(tool, step);
     }
 
     [GeneratedRegex(@"Discord error 500(?:01|13)\b|Missing Permissions|Missing Access")]

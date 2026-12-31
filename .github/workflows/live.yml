@@ -110,12 +110,14 @@ jobs:
           CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
+          CHORDLY_LIVE_TIMES: ${{ runner.temp }}/live-times.md
           CHORDLY_LIVE_IMAGE: chordly:latest
           CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
           CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
         run: |
           status=0
           dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
+          if [ -f "$CHORDLY_LIVE_TIMES" ]; then cat "$CHORDLY_LIVE_TIMES"; fi
           if [ -f "$CHORDLY_LIVE_REPORT" ]; then
             echo "Calls that did not pass:"
             awk -F'|' '$4 ~ /^ (Failed|NoPermission|Refused) $/' "$CHORDLY_LIVE_REPORT" | sed 's/##\[/## [/g'
@@ -145,6 +147,10 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
+          if [ -f "$RUNNER_TEMP/live-times.md" ]; then
+            cat "$RUNNER_TEMP/live-times.md" >> "$GITHUB_STEP_SUMMARY"
+            printf '\n### Every step\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f "$RUNNER_TEMP/live.md" ]; then
             awk -F'|' '
               NR > 2 {

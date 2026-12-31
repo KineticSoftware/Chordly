@@ -8,7 +8,7 @@ internal sealed partial class LiveRun
     /// <summary>A run against a server of the unit tests, for the tests of the run's own checks.</summary>
     /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
     /// <returns>The run, which is not to be disposed of.</returns>
-    internal static LiveRun ForUnitTest(McpClient client) => new(client, client, string.Empty);
+    internal static LiveRun ForUnitTest(McpClient client) => new(client, client, guildId: string.Empty, pause: TimeSpan.Zero);
 
     /// <summary>
     /// Calls a tool until its answer is right, for what a list of texts cannot say, such as which messages are in it and which are not.
@@ -17,11 +17,13 @@ internal sealed partial class LiveRun
     /// <param name="tool">The tool.</param>
     /// <param name="step">What was tried.</param>
     /// <param name="problem">What is wrong with an answer, or null when it is right.</param>
-    /// <param name="tries">How often to ask, with three seconds in between.</param>
+    /// <param name="tries">How long to go on asking: as long as this many tries three seconds apart. With one, a tool that only reads still gets a moment, and any other is called once.</param>
     /// <param name="arguments">The tool's arguments.</param>
     /// <returns>Whether the answer was right.</returns>
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
+        var patience = PatienceFor(tool, tries);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
@@ -37,15 +39,18 @@ internal sealed partial class LiveRun
                 return true;
             }
 
-            if (--tries <= 0)
+            if (!await patience.WaitAsync())
             {
                 Record(tool, step, Outcome.Failed, wrong);
                 return false;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
     }
+
+    /// <summary>A run through another server process, which counts as part of this one. Its lines are its own.</summary>
+    /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
+    /// <returns>The run, which is not to be disposed of.</returns>
+    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage, Times = Times };
 
     /// <summary>
     /// Makes some calls to a server process that has just started, which remembers nothing of what Discord said before. Their lines go
@@ -55,7 +60,7 @@ internal sealed partial class LiveRun
     public async Task WithNewServerAsync(Func<LiveRun, Task> steps)
     {
         await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, TokenFile));
-        var run = new LiveRun(client, _preview, _dataDirectory) { _guildId = _guildId, Coverage = Coverage }; // not disposed of: only the client is its own
+        var run = Through(client);
         try
         {
             await steps(run);

@@ -8,17 +8,14 @@ namespace Chordly.Tests.Live;
 /// <summary>What the steps about the server's own settings, roles, rules and webhooks need besides the common checks.</summary>
 internal sealed partial class LiveRun
 {
-    /// <summary>The pause before each call. Discord's rate limits are tight on some routes; a rehearsal against a fake needs none.</summary>
-    private readonly TimeSpan _betweenCalls = TimeSpan.FromMilliseconds(400);
-
-    /// <summary>How long to wait before a read is tried again.</summary>
+    /// <summary>The usual wait before a read is tried again (see <see cref="LivePatience"/>).</summary>
     private readonly TimeSpan _beforeAnotherTry = TimeSpan.FromSeconds(3);
 
     private LiveRun(McpClient live, McpClient preview, string guildId, TimeSpan pause)
         : this(live, preview, dataDirectory: string.Empty)
     {
         _guildId = guildId;
-        _betweenCalls = _beforeAnotherTry = pause;
+        _beforeAnotherTry = pause;
     }
 
     /// <summary>A run against servers that are already there and do not reach Discord, to try the steps themselves.</summary>
@@ -53,19 +50,20 @@ internal sealed partial class LiveRun
     /// <param name="tool">The tool.</param>
     /// <param name="step">What was tried.</param>
     /// <param name="expected">What each text is, and the text.</param>
-    /// <param name="tries">How often to ask, at most.</param>
+    /// <param name="tries">How long to go on asking: as long as this many tries with the usual wait in between. With one, a tool that only reads still gets a moment, and any other is called once.</param>
     /// <param name="arguments">The tool's arguments.</param>
     /// <returns>The answer, or null when the call failed.</returns>
     public async Task<string?> ShowsAsync(string tool, string step, (string What, string Text)[] expected, int tries, params (string Name, object? Value)[] arguments)
     {
+        arguments = await WithServerAsync(tool, arguments);
+        var patience = PatienceFor(tool, tries);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
             var missing = isError ? null : NotShown(text, expected);
             var refused = isError || RefusedPart(text) is not null;
-            if ((refused || missing is not null) && --tries > 0)
+            if ((refused || missing is not null) && await patience.WaitAsync())
             {
-                await Task.Delay(_beforeAnotherTry, LiveStop.Token);
                 continue;
             }
 

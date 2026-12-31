@@ -20,17 +20,17 @@ internal sealed partial class LiveRun
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectHiddenAsync(string tool, string step, HiddenTexts texts, params (string Name, object? Value)[] arguments)
     {
-        for (var tries = 1; ; tries++)
+        arguments = await WithServerAsync(tool, arguments);
+        LivePatience patience = new(7, _beforeAnotherTry);
+        while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
             var (outcome, note) = JudgeHidden(isError, text, texts);
-            if (outcome == Outcome.Passed || tries == 8)
+            if (outcome == Outcome.Passed || !await patience.WaitAsync())
             {
                 Record(tool, step, outcome, note);
                 return;
             }
-
-            await Task.Delay(TimeSpan.FromSeconds(3), LiveStop.Token);
         }
     }
 

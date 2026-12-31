@@ -41,8 +41,11 @@ It needs a server and bots kept for testing, and a few things a person sets up o
 $env:CHORDLY_LIVE_GUILD_ID = "<test server ID>"
 $env:CHORDLY_DISCORD_TOKEN_FILE = "<file holding the test bot's token>"
 $env:CHORDLY_LIVE_REPORT = "$PWD\TestResults\live.md"
+$env:CHORDLY_LIVE_TIMES = "$PWD\TestResults\live-times.md"
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveSmokeTests
 ```
+
+The second file says where the time went: by section, and for the slowest steps. The workflow shows it on the run page and in its log.
 
 The report has one line for each call. `NoPermission` means the bot lacks a permission, which `--print-invite --include-optional` grants. One call reads that way without one: Discord refuses `get_server`'s vanity URL with the same error on a server that has no boosts for one. `Refused` is Discord or Chordly saying no for another reason, such as a feature the server does not have: read those, as one may be a fault. `Expected` is a refusal the test asked for, such as looking up an ID it made up. The test fails on an unexpected error or refusal, on a tool with no line, on a tool parameter that no successful call used (unless `LiveCoverage.Exceptions` names it and says why), and on anything it made that is still there afterwards.
 
