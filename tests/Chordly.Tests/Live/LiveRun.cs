@@ -61,17 +61,23 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <summary>The servers' own log lines for calls that ended in an unexpected error.</summary>
     private static readonly ConcurrentQueue<string> s_failures = new();
 
-    /// <summary>Starts both server processes against one server. The bot token is read by the servers from the environment.</summary>
+    /// <summary>Starts both server processes against one server. They, and all that the run starts and asks later, use the one bot.</summary>
     /// <param name="guildId">The only server they may act in.</param>
-    public static async Task<LiveRun> StartAsync(string guildId)
+    /// <param name="bot">The test bot of this run.</param>
+    /// <returns>The run.</returns>
+    public static async Task<LiveRun> StartAsync(string guildId, LiveTestBot bot)
     {
         var dataDirectory = Path.Combine(Path.GetTempPath(), "chordly-live-" + Guid.NewGuid().ToString("N"));
-        var live = await ConnectAsync("chordly-live", EnvironmentFor(guildId, dataDirectory, preview: false, TokenFile));
-        var preview = await ConnectAsync("chordly-preview", EnvironmentFor(guildId, dataDirectory, preview: true, TokenFile));
-        return new LiveRun(live, preview, dataDirectory, TimeSpan.FromSeconds(3)) { _guildId = guildId };
+        var live = await ConnectAsync("chordly-live", EnvironmentFor(guildId, dataDirectory, preview: false, bot));
+        var preview = await ConnectAsync("chordly-preview", EnvironmentFor(guildId, dataDirectory, preview: true, bot));
+        return new LiveRun(live, preview, dataDirectory, TimeSpan.FromSeconds(3)) { _guildId = guildId, _bot = bot };
     }
 
-    private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
+    /// <summary>The test bot of this run. What the run does past the tools must use it too.</summary>
+    /// <exception cref="InvalidOperationException">This is a rehearsal, which has none.</exception>
+    public LiveTestBot Bot => _bot ?? throw new InvalidOperationException("A rehearsal has no test bot.");
+
+    private LiveTestBot? _bot;
 
     private string _guildId = string.Empty;
     private HashSet<string>? _takeServer;
@@ -83,7 +89,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <returns>The text of get_bot_identity with the servers included.</returns>
     public async Task<string> EveryServerAsync()
     {
-        await using var client = await ConnectAsync("chordly-servers", EnvironmentForServerList(_guildId, _dataDirectory, TokenFile));
+        await using var client = await ConnectAsync("chordly-servers", EnvironmentForServerList(_guildId, _dataDirectory, Bot));
         return (await RawAsync(client, "get_bot_identity", [("include", "servers")])).Text;
     }
 
@@ -491,9 +497,9 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="guildId">The only server it may act in.</param>
     /// <param name="dataDirectory">Where it keeps its own data.</param>
     /// <param name="preview">Whether it runs in preview mode.</param>
-    /// <param name="tokenFile">The developer's CHORDLY_DISCORD_TOKEN_FILE, if set.</param>
+    /// <param name="bot">The test bot it runs as, or null to leave the token to the caller.</param>
     /// <returns>The variables; one with no value is taken away from the process.</returns>
-    internal static Dictionary<string, string?> EnvironmentFor(string guildId, string dataDirectory, bool preview, string? tokenFile)
+    internal static Dictionary<string, string?> EnvironmentFor(string guildId, string dataDirectory, bool preview, LiveTestBot? bot)
     {
         var environment = new Dictionary<string, string?>
         {
@@ -513,23 +519,19 @@ internal sealed partial class LiveRun : IAsyncDisposable
             ["CHORDLY_CONFIRM_DESTRUCTIVE"] = "false",
         };
 
-        // With a token file for the test bot, a token also in the environment is another bot's, and the server refuses to have both.
-        if (!string.IsNullOrWhiteSpace(tokenFile))
-        {
-            environment["CHORDLY_DISCORD_TOKEN"] = null;
-        }
-
+        LiveTestBot.TakeOthers(environment);
+        bot?.Give(environment);
         return environment;
     }
 
     /// <summary>What the process that lists the bot's servers is started with: as the others, without the allow-list and read-only.</summary>
     /// <param name="guildId">The test server.</param>
     /// <param name="dataDirectory">Where it keeps its own data.</param>
-    /// <param name="tokenFile">The developer's CHORDLY_DISCORD_TOKEN_FILE, if set.</param>
+    /// <param name="bot">The test bot it runs as, or null to leave the token to the caller.</param>
     /// <returns>The variables; one with no value is taken away from the process.</returns>
-    internal static Dictionary<string, string?> EnvironmentForServerList(string guildId, string dataDirectory, string? tokenFile)
+    internal static Dictionary<string, string?> EnvironmentForServerList(string guildId, string dataDirectory, LiveTestBot? bot)
     {
-        var environment = EnvironmentFor(guildId, dataDirectory, preview: false, tokenFile);
+        var environment = EnvironmentFor(guildId, dataDirectory, preview: false, bot);
         environment["CHORDLY_ALLOWED_GUILD_IDS"] = null;
         environment["Discord__AllowedGuildIds"] = null; // the same setting in the host's own form
         environment["CHORDLY_READONLY"] = "true";

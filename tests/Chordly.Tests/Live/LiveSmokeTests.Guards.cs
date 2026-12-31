@@ -134,7 +134,7 @@ public partial class LiveSmokeTests
         }
 
         var token = LiveHttp.NewToken();
-        var environment = LiveContainer.EnvironmentFor(run.EnvironmentWith(string.Empty), LiveBot.Token(Environment.GetEnvironmentVariable), token);
+        var environment = LiveContainer.EnvironmentFor(run.EnvironmentWith(string.Empty), run.Bot.Token, token);
         await using var container = await LiveContainer.StartAsync(image, environment);
         if (!await LiveHttp.HealthyAsync(container.Address, s_patience))
         {
@@ -164,7 +164,7 @@ public partial class LiveSmokeTests
     /// <summary>The link names the application by the ID in the token, which has to be the one Discord knows it by.</summary>
     private static async Task PrintInviteAsync(LiveRun run, string bot)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = run.Bot.CreateClient();
         var application = (await rest.GetCurrentApplicationAsync(cancellationToken: LiveStop.Token)).Id.ToString(CultureInfo.InvariantCulture);
         var problem = LiveGuards.ExitProblem(await run.CommandAsync(["--print-invite"]), 0, [$"client_id={application}&"]);
         run.Check("--print-invite", "names the bot's application", problem is null, problem ?? string.Empty);
@@ -186,8 +186,8 @@ public partial class LiveSmokeTests
         var healthy = LiveGuards.ExitProblem(await run.CommandAsync(["--doctor"]), 0, LiveGuards.Healthy);
         run.Check("--doctor", "a bot that has all it needs", healthy is null, healthy ?? string.Empty);
 
-        using var intent = LiveIntent.ForTestBot();
-        using var rest = LiveBot.CreateClient();
+        using var intent = LiveIntent.For(run.Bot);
+        using var rest = run.Bot.CreateClient();
         try
         {
             await intent.SetAsync(on: false);
@@ -261,7 +261,7 @@ public partial class LiveSmokeTests
     /// </summary>
     private static async Task PresenceAsync(LiveRun run, string channel)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = run.Bot.CreateClient();
         var before = await OnlineAsync(rest, run);
         var (server, connected) = await ConnectedAsync(run, "The bot is shown as online (gateway connection, no intents).", () => run.ServeAsync("chordly-presence",
         [
@@ -295,7 +295,7 @@ public partial class LiveSmokeTests
     /// </summary>
     private static async Task BotNameAsync(LiveRun run, string bot)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = run.Bot.CreateClient();
         var application = await rest.GetCurrentApplicationAsync(cancellationToken: LiveStop.Token);
         var guild = ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture);
         var nickname = (await rest.GetGuildUserAsync(guild, ulong.Parse(bot, CultureInfo.InvariantCulture), cancellationToken: LiveStop.Token)).Nickname;

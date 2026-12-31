@@ -7,7 +7,7 @@ public class LiveProcessTests
 {
     /// <summary>What a process is started with here: the token of no bot, and nothing that would connect to Discord by itself.</summary>
     internal static Dictionary<string, string?> Environment(string dataDirectory) => LiveRun.EnvironmentWith(
-        LiveRun.EnvironmentFor("100000000000000007", dataDirectory, preview: false, tokenFile: null),
+        LiveRun.EnvironmentFor("100000000000000007", dataDirectory, preview: false, bot: null),
         [("CHORDLY_DISCORD_TOKEN", FakeDiscordHandler.Token), ("CHORDLY_DISCORD_TOKEN_FILE", null)]);
 
     [Fact]

@@ -80,7 +80,7 @@ internal sealed partial class LiveRun
     /// <summary>A run through another server process, which counts as part of this one. Its lines are its own.</summary>
     /// <param name="client">A client of that server, which stays the caller's to dispose of.</param>
     /// <returns>The run, which is not to be disposed of.</returns>
-    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory, _beforeAnotherTry) { _guildId = _guildId, Coverage = Coverage, Times = Times, Gateway = Gateway, Turns = Turns };
+    internal LiveRun Through(McpClient client) => new(client, _preview, _dataDirectory, _beforeAnotherTry) { _guildId = _guildId, _bot = _bot, Coverage = Coverage, Times = Times, Gateway = Gateway, Turns = Turns };
 
     /// <summary>
     /// Makes some calls to a server process that has just started, which remembers nothing of what Discord said before. Their lines go
@@ -89,7 +89,7 @@ internal sealed partial class LiveRun
     /// <param name="steps">Makes the calls on the run it is given.</param>
     public async Task WithNewServerAsync(Func<LiveRun, Task> steps)
     {
-        await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, TokenFile));
+        await using var client = await ConnectAsync("chordly-new", EnvironmentFor(_guildId, _dataDirectory, preview: false, Bot));
         var run = Through(client);
         try
         {

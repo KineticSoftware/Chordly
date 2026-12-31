@@ -34,7 +34,7 @@ internal sealed partial class LiveRun
     /// <param name="arguments">The tool's arguments.</param>
     public async Task OutsideRefusalAsync(string tool, string step, string why, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        await using var client = await ConnectAsync("chordly-outside", EnvironmentForServerList(_guildId, _dataDirectory, TokenFile));
+        await using var client = await ConnectAsync("chordly-outside", EnvironmentForServerList(_guildId, _dataDirectory, Bot));
         var (isError, text) = await RawAsync(client, tool, arguments);
         var (outcome, note) = JudgeRefusal(isError, text, why, expected);
         Record(tool, step, outcome, note);

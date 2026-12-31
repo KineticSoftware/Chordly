@@ -192,7 +192,7 @@ public class LiveRestoreServerTests
         var server = new LiveRestoreServer(
             new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)),
             LiveRestoreFake.Guild,
-            LiveRestoreFake.Bot,
+            [LiveRestoreFake.Bot],
             LiveRestoreValues.Read(LiveRestoreFake.Environment(("RULES_CHANNEL", "rules"))),
             new HashSet<string>());
         var fix = Assert.Single(await server.Parts().Single(part => part.Name == "the server's channel settings").LookAsync());

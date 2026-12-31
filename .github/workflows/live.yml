@@ -9,6 +9,9 @@
 # so that neither shows in the public run logs. Pull requests from forks and from Dependabot get no secrets, so the job is
 # skipped for them.
 #
+# Up to three more test bots, set up in the same way, can be given as DISCORD_TEST_BOT_TOKEN_2, _3 and _4. Any may be missing.
+# Discord limits how many roles each bot can make, so runs take the bots in turn (LiveBotPool).
+#
 # Two more bots stand in for other people. The member bot is in the test server, with no role, no permission of its own and no
 # privileged intent; its token is the secret DISCORD_TEST_MEMBER_TOKEN. The ban target is in no server at all, and the run bans it
 # and lifts the ban; its user ID is the secret DISCORD_TEST_BAN_USER_ID, and its token is not needed.
@@ -45,6 +48,9 @@ jobs:
     # passed as secrets, which looks like a mistake and is not: without it their values show in the public log.
     secrets:
       DISCORD_TEST_BOT_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+      DISCORD_TEST_BOT_TOKEN_2: ${{ secrets.DISCORD_TEST_BOT_TOKEN_2 }}
+      DISCORD_TEST_BOT_TOKEN_3: ${{ secrets.DISCORD_TEST_BOT_TOKEN_3 }}
+      DISCORD_TEST_BOT_TOKEN_4: ${{ secrets.DISCORD_TEST_BOT_TOKEN_4 }}
       DISCORD_TEST_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
       DISCORD_TEST_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
       DISCORD_TEST_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
@@ -108,13 +114,18 @@ jobs:
         shell: bash
         env:
           CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          CHORDLY_LIVE_BOT_TOKEN_2: ${{ secrets.DISCORD_TEST_BOT_TOKEN_2 }}
+          CHORDLY_LIVE_BOT_TOKEN_3: ${{ secrets.DISCORD_TEST_BOT_TOKEN_3 }}
+          CHORDLY_LIVE_BOT_TOKEN_4: ${{ secrets.DISCORD_TEST_BOT_TOKEN_4 }}
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_REPORT: ${{ runner.temp }}/live.md
           CHORDLY_LIVE_TIMES: ${{ runner.temp }}/live-times.md
           CHORDLY_LIVE_IMAGE: chordly:latest
           CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
           CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+        # The number of the run plus that of the attempt says which test bot is asked first, so a re-run starts at the next one.
         run: |
+          export CHORDLY_LIVE_BOT_START=$(( GITHUB_RUN_NUMBER + GITHUB_RUN_ATTEMPT ))
           status=0
           dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveSmokeTests" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
           if [ -f "$CHORDLY_LIVE_TIMES" ]; then cat "$CHORDLY_LIVE_TIMES"; fi
@@ -124,25 +135,41 @@ jobs:
           fi
           exit "$status"
       # The test switches the bot's Server Members and Message Content intents off for a few calls each and puts them back itself.
-      # This is for a run that could not: cancelled, timed out, crashed, or refused when it tried. Bits 13, 15 and 19 are the
-      # limited intents, the only flags Discord lets a bot edit; 15 is Server Members and 19 is Message Content.
-      - name: The bot's intents are back on
+      # This is for a run that could not: cancelled, timed out, crashed, or refused when it tried. It looks at every test bot, as
+      # it does not know which one ran. Bits 13, 15 and 19 are the limited intents, the only flags Discord lets a bot edit; 15 is
+      # Server Members and 19 is Message Content. The token goes in through a pipe, so that it is on no command line.
+      - name: The bots' intents are back on
         if: ${{ always() && steps.test.outcome != 'skipped' }}
         shell: bash
         env:
-          TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          TOKEN_1: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          TOKEN_2: ${{ secrets.DISCORD_TEST_BOT_TOKEN_2 }}
+          TOKEN_3: ${{ secrets.DISCORD_TEST_BOT_TOKEN_3 }}
+          TOKEN_4: ${{ secrets.DISCORD_TEST_BOT_TOKEN_4 }}
         run: |
           discord() {
-            curl --silent --show-error --fail --retry 3 --user-agent 'DiscordBot (https://github.com/KineticSoftware/Chordly, 1.0)' \
-              --header "Authorization: Bot $TOKEN" "$@" https://discord.com/api/v10/applications/@me
+            printf 'Authorization: Bot %s' "$token" | curl --silent --show-error --fail --retry 3 --header @- \
+              --user-agent 'DiscordBot (https://github.com/KineticSoftware/Chordly, 1.0)' "$@" https://discord.com/api/v10/applications/@me
           }
-          flags="$(discord | jq .flags)"
           intents=$(( 1 << 15 | 1 << 19 ))
-          if (( (flags & (1 << 13 | intents)) != intents )); then
-            discord --request PATCH --header 'Content-Type: application/json' \
-              --data "{\"flags\":$intents}" > /dev/null
-            echo "::warning::The test left the bot's Server Members or Message Content intent off. Both are on again."
-          fi
+          status=0
+          for number in 1 2 3 4; do
+            name="TOKEN_$number"
+            token="${!name}"
+            if [ -z "$token" ]; then continue; fi
+            if ! flags="$(discord | jq --exit-status .flags)"; then
+              echo "::error::The intents of test bot $number could not be read."
+              status=1
+            elif (( (flags & (1 << 13 | intents)) != intents )); then
+              if discord --request PATCH --header 'Content-Type: application/json' --data "{\"flags\":$intents}" > /dev/null; then
+                echo "::warning::The test left the Server Members or Message Content intent of test bot $number off. Both are on again."
+              else
+                echo "::error::The intents of test bot $number could not be put back."
+                status=1
+              fi
+            fi
+          done
+          exit "$status"
       - name: Show the report on the run page
         if: ${{ !cancelled() }}
         shell: bash

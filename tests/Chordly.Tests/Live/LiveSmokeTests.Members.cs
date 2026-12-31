@@ -38,8 +38,8 @@ public partial class LiveSmokeTests
     private static async Task CoverWithAsync(LiveRun run, string bot, LiveAccounts accounts)
     {
         var pause = TimeSpan.FromMilliseconds(400);
-        using var rest = LiveBot.CreateClient();
-        var listener = LiveBot.Token(Environment.GetEnvironmentVariable);
+        using var rest = run.Bot.CreateClient();
+        var listener = run.Bot.Token;
         if (accounts.MemberToken is not { } token || accounts.Member is not { } member)
         {
             await new BanSteps(run, run.TestBot(pause), rest, bot, accounts.BanTarget).RunAsync();

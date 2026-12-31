@@ -4,7 +4,7 @@ namespace Chordly.Tests.Live;
 public class LiveContainerTests
 {
     private static Dictionary<string, string?> Environment()
-        => LiveContainer.EnvironmentFor(LiveRun.EnvironmentFor("100000000000000007", "data", preview: false, "test-bot.token"), "the bot token", "the http token");
+        => LiveContainer.EnvironmentFor(LiveRun.EnvironmentFor("100000000000000007", "data", preview: false, new LiveTestBot(1, "made-up", "test-bot.token")), "the bot token", "the http token");
 
     [Fact]
     public void No_value_is_on_the_command_line()

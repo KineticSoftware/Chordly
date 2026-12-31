@@ -1,5 +1,4 @@
 using System.Globalization;
-using Chordly.Configuration;
 using NetCord;
 using NetCord.Rest;
 
@@ -38,7 +37,7 @@ public class LiveRestoreJob
     /// failure is reported without any ID, name or token.
     /// </summary>
     /// <param name="environment">Reads an environment variable.</param>
-    /// <param name="client">Makes the test bot's client from its token.</param>
+    /// <param name="client">Makes a test bot's client from its token.</param>
     /// <param name="http">Fetches pictures from Discord's CDN.</param>
     /// <param name="pause">How long to wait before looking again after a change.</param>
     /// <returns>What was done and what is left.</returns>
@@ -46,6 +45,7 @@ public class LiveRestoreJob
     internal static async Task<LiveRestored> RunAsync(
         Func<string, string?> environment, Func<string, RestClient> client, HttpClient http, TimeSpan pause)
     {
+        List<RestClient> clients = new(LiveBotPool.Size);
         try
         {
             if (!ulong.TryParse(environment("CHORDLY_LIVE_GUILD_ID")?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var guild))
@@ -54,24 +54,40 @@ public class LiveRestoreJob
             }
 
             var values = LiveRestoreValues.Read(environment);
-
-            // As the live test starts its servers: with a token file, a token in the environment is another bot's and is left out.
-            var fromFile = !string.IsNullOrWhiteSpace(environment("CHORDLY_DISCORD_TOKEN_FILE"));
-            var token = SecretFiles.Read(
-                "CHORDLY_DISCORD_TOKEN", name => fromFile && name == "CHORDLY_DISCORD_TOKEN" ? null : environment(name));
-            if (string.IsNullOrWhiteSpace(token))
-            {
-                throw new LiveRestoreException("Nothing was changed. The test bot's token is not set.");
-            }
-
+            var pool = Pool(environment);
             var member = Optional(environment, "CHORDLY_LIVE_MEMBER_TOKEN", token => LiveAccounts.IdOf(token.Trim()));
             var banTarget = Optional(environment, "CHORDLY_LIVE_BAN_USER_ID", text => text.Trim());
-            using var rest = client(token);
-            return await new LiveRestore(new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)), guild, values, member, banTarget).RunAsync(pause);
+            foreach (var bot in pool)
+            {
+                clients.Add(client(bot.Token));
+            }
+
+            var bots = pool.Zip(clients, (bot, rest) => new LiveRestoreAccount(bot.Number, new LiveRestoreDiscord(rest, http, TimeSpan.FromSeconds(30)))).ToArray();
+            return await new LiveRestore(bots, guild, values, member, banTarget).RunAsync(pause);
         }
         catch (Exception e) when (e is not LiveRestoreException)
         {
             throw new LiveRestoreException("The restore stopped: " + LiveRestoreDiscord.Describe(e));
+        }
+        finally
+        {
+            clients.ForEach(rest => rest.Dispose());
+        }
+    }
+
+    /// <summary>The test bots that are set.</summary>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <returns>The bots, one or more.</returns>
+    /// <exception cref="LiveRestoreException">There is none, or a variable gives no token or that of a bot named twice.</exception>
+    private static List<LiveTestBot> Pool(Func<string, string?> environment)
+    {
+        try
+        {
+            return LiveBotPool.Read(environment) is { Count: > 0 } pool ? pool : throw new LiveRestoreException("Nothing was changed. The test bot's token is not set.");
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new LiveRestoreException("Nothing was changed. " + e.Message); // it names variables and no value
         }
     }
 

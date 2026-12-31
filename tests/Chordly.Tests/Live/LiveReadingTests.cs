@@ -168,22 +168,12 @@ public class LiveReadingTests
     [Fact]
     public void The_bots_servers_are_asked_for_without_an_allow_list_and_read_only()
     {
-        var environment = LiveRun.EnvironmentForServerList("100000000000000007", "data", tokenFile: null);
+        var environment = LiveRun.EnvironmentForServerList("100000000000000007", "data", bot: null);
 
         Assert.Null(environment["CHORDLY_ALLOWED_GUILD_IDS"]);
         Assert.Null(environment["Discord__AllowedGuildIds"]);
         Assert.Equal("true", environment["CHORDLY_READONLY"]);
     }
-    [Theory]
-    [InlineData("test-bot.token", true)]
-    [InlineData(null, false)]
-    public void A_token_in_the_environment_gives_way_to_a_token_file(string? tokenFile, bool takenAway)
-    {
-        var environment = LiveRun.EnvironmentFor("1", "data", preview: false, tokenFile);
-
-        Assert.Equal(takenAway, environment.TryGetValue("CHORDLY_DISCORD_TOKEN", out var token) && token is null);
-    }
-
     [Fact]
     public void The_ID_of_a_changed_occurrence_is_read_from_the_answer_that_made_it()
     {

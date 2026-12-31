@@ -75,7 +75,7 @@ public class LiveRoleLimitsTests
     [Fact]
     public async Task A_failed_request_is_one_failed_line_and_the_run_goes_on_with_its_edits()
     {
-        var run = await RequireAsync(new FakeDiscordHandler { Override = _ => new(HttpStatusCode.InternalServerError) });
+        var run = await RequireAsync(new FakeDiscordHandler { Override = request => IsRole(request) ? new(HttpStatusCode.InternalServerError) : null });
 
         Assert.Equal(Outcome.Failed, Assert.Single(run.Steps).Outcome);
         Assert.Null(run.NoRoleEdits);
@@ -84,21 +84,23 @@ public class LiveRoleLimitsTests
     [Fact]
     public async Task With_too_few_edits_the_run_goes_on_without_them_and_with_too_few_new_roles_it_ends()
     {
-        var few = await RequireAsync(new FakeDiscordHandler { Override = request => Answer(HttpStatusCode.OK, request.Method == HttpMethod.Post ? "240" : "3") });
-        var none = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => RequireAsync(new FakeDiscordHandler { Override = _ => Answer(HttpStatusCode.OK, "3") }));
+        var few = await RequireAsync(new FakeDiscordHandler { Override = request => IsRole(request) ? Answer(HttpStatusCode.OK, request.Method == HttpMethod.Post ? "240" : "3") : null });
+        var none = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => RequireAsync(new FakeDiscordHandler { Override = request => IsRole(request) ? Answer(HttpStatusCode.OK, "3") : null }));
 
         Assert.Contains("3 more times", few.NoRoleEdits, StringComparison.Ordinal);
         Assert.Empty(few.Steps);
         Assert.Contains("make 3 more roles", none.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Asks one bot, and holds a run to the answer.</summary>
+    /// <param name="fake">What answers the bot.</param>
+    /// <returns>The run.</returns>
     private static async Task<LiveRun> RequireAsync(FakeDiscordHandler fake)
     {
+        fake.On(HttpMethod.Get, "/users/@me/guilds", """[{"id":"1"}]""");
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
         var run = LiveRun.ForUnitTest(server.Client);
-        using LiveLimits limits = new(fake);
-        using var rest = LiveBot.CreateClient(FakeDiscordHandler.Token, limits);
-        await LiveSmokeTests.RequireRolesAsync(run, rest, limits, "1");
+        LiveSmokeTests.RequireRoles(run, await LiveBotPool.ChooseAsync([new LiveTestBot(1, FakeDiscordHandler.Token)], 0, "1", "a role", _ => new LiveLimits(fake)));
         return run;
     }
 
@@ -119,7 +121,18 @@ public class LiveRoleLimitsTests
         return (left, [.. fake.Requests.Select(request => $"{request.Method} {request.PathAndQuery}")]);
     }
 
-    private static HttpResponseMessage Answer(HttpStatusCode status, string left, string reset = "86400", string retry = "86")
+    /// <summary>Whether a request is about roles, and not about which servers the bot is in.</summary>
+    /// <param name="request">The request.</param>
+    /// <returns>True when it is.</returns>
+    private static bool IsRole(FakeDiscordHandler.Recorded request) => request.PathAndQuery.Contains("/roles", StringComparison.Ordinal);
+
+    /// <summary>Discord's answer to a request about a role.</summary>
+    /// <param name="status">Its status.</param>
+    /// <param name="left">How many requests of the kind are left.</param>
+    /// <param name="reset">In how many seconds the count starts anew.</param>
+    /// <param name="retry">After how many seconds to try again, when it refuses.</param>
+    /// <returns>The answer.</returns>
+    internal static HttpResponseMessage Answer(HttpStatusCode status, string left, string reset = "86400", string retry = "86")
     {
         HttpResponseMessage answer = new(status) { Content = new StringContent($$"""{"id":"{{Role}}"}""") };
         foreach (var (name, value) in new[] { ("Bucket", "roles"), ("Limit", "1000"), ("Remaining", left), ("Reset-After", reset), ("Reset", "0") })

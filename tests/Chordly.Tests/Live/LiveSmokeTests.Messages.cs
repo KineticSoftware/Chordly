@@ -566,7 +566,7 @@ public partial class LiveSmokeTests
 
         async Task<bool> HiddenAsync(string where, string id) => (await MessageAsync(at, where, id)).Content.Length == 0;
 
-        using var intent = LiveIntent.ForTestBot();
+        using var intent = LiveIntent.For(run.Bot);
         try
         {
             await intent.SetContentAsync(on: false);
@@ -661,7 +661,7 @@ public partial class LiveSmokeTests
         run.Check("search_messages", "a message that does mention a role", pinging.MentionedRoleIds.Contains(Number(at.Role)), "Discord did not take the mention, so the search for it has nothing to find.");
 
         // Not from the main channel: the other checks may be reading it.
-        var forward = await LiveForward.PostAsync(channel, channel);
+        var forward = await LiveForward.PostAsync(run.Bot, channel, channel);
         await run.CallAsync("pin_message", "to search for", ("channelId", channel), ("messageId", ids["plain"]));
         return new SearchSeeds(channel, word, $"{first} {second}", ids, forward, age, restricted);
     }

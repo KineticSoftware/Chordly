@@ -13,7 +13,7 @@ Both call `restore-live-server.yml`, and both take turns with the live tests. A 
 
 ## Setting it up
 
-It uses the repository secrets of the live test: `DISCORD_TEST_BOT_TOKEN` and `DISCORD_TEST_GUILD_ID`, and `DISCORD_TEST_MEMBER_TOKEN` and `DISCORD_TEST_BAN_USER_ID` if you have them. The test bot needs the permissions the live test needs.
+It uses the repository secrets of the live test: `DISCORD_TEST_BOT_TOKEN` and `DISCORD_TEST_GUILD_ID`, and `DISCORD_TEST_BOT_TOKEN_2`, `_3` and `_4`, `DISCORD_TEST_MEMBER_TOKEN` and `DISCORD_TEST_BAN_USER_ID` if you have them. The test bots need the permissions the live test needs.
 
 How the server should be set up is given in repository **variables** (Settings, Secrets and variables, Actions, Variables). Each is named `CHORDLY_LIVE_SERVER_` followed by a name below. None of the values is written in the repository. GitHub shows variables to people with access to the repository, not to the public.
 
@@ -64,6 +64,14 @@ The icon is a PNG, JPEG or GIF as one line of base64. A variable holds at most 4
 
 Discord gives no way to ask what was uploaded, only the file it keeps. The restore compares that file with yours, byte for byte. Use the file Discord serves, saved from `https://cdn.discordapp.com/icons/<server ID>/<hash>.png?size=4096`: any other file of the same picture is uploaded again on every restore, with a warning.
 
+## With more than one test bot
+
+A stopped run can have used any of the [test bots](LIVE-TEST-FIXTURES.md#more-test-bots), so what belongs to a bot is looked at for each that is set: its intents, profile, `/botname` command and application emoji. The server itself is put back once, by the first. A channel that only another bot can see is deleted by that bot. No role is ever made, so a restore uses up none of what a run needs.
+
+`BOT_NICKNAME` is the first bot's. The others only lose a nickname the test gave them.
+
+A bot that cannot be used, such as one whose token Discord refuses, is left alone and named by its number. The others still put the server back, but the restore then fails, and no live test runs until the secret is right.
+
 ## What is put back
 
 - **Things the test made**: channels, categories, roles, events, AutoMod rules, templates, server and application emoji, stickers and sounds. Only a name that is `chordly-live` or `chordly_live`, or starts with one of them followed by a dash, an underscore or a space, is removed. Invites, webhooks and threads go with their channel.
@@ -75,7 +83,7 @@ Discord gives no way to ask what was uploaded, only the file it keeps. The resto
 - **The member bot**: its test nickname and roles, timeout, verification bypass, and server mute or deafen.
 - **The ban target**: unbanned, if it is banned and is a bot. Nobody is ever kicked or banned.
 
-Before the first change the restore asks Discord which servers the bot is in, and stops unless it is the test server alone. Its output names no server, channel, account or token.
+Before the first change the restore asks Discord which servers each bot is in, does nothing as one that is not in the test server alone, and stops when that leaves none. Its output names no server, channel, account or token.
 
 ## What is not put back
 
@@ -105,4 +113,4 @@ $env:CHORDLY_LIVE_SERVER_NAME = "<the server's name>"   # and whichever other va
 dotnet test --project tests/Chordly.Tests -- --filter-class *LiveRestoreJob
 ```
 
-`CHORDLY_LIVE_MEMBER_TOKEN` and `CHORDLY_LIVE_BAN_USER_ID` name the other two bots (without them those are left out, with a warning), and `CHORDLY_LIVE_RESTORE_REPORT` a file for the report.
+`CHORDLY_LIVE_BOT_TOKEN_2`, `_3` and `_4` hold the tokens of more test bots. `CHORDLY_LIVE_MEMBER_TOKEN` and `CHORDLY_LIVE_BAN_USER_ID` name the two bots that stand in for other people (without them those are left out, with a warning), and `CHORDLY_LIVE_RESTORE_REPORT` a file for the report.
