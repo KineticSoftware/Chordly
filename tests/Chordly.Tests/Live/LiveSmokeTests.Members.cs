@@ -60,7 +60,7 @@ public partial class LiveSmokeTests
             ByBot = run.TestBot(pause),
             ByMember = new LiveActor(run, client, pause),
             JoinVoiceAsync = () => LiveVoice.ConnectAsync(new LiveVoice.Gateways(LiveVoice.Intents), token, run.ServerId),
-            ListenAsync = () => LivePresence.ConnectAsync(new LiveVoice.Gateways(LivePresence.Intents), listener),
+            ListenAsync = () => run.Gateway.ConnectAsync(() => LivePresence.ConnectAsync(new LiveVoice.Gateways(LivePresence.Intents), listener)),
             AppearAsync = async (status, text) => await run.StartMemberAsync(
                 token, ("CHORDLY_PRESENCE_ENABLED", "true"), ("CHORDLY_PRESENCE_STATUS", status), ("CHORDLY_PRESENCE_ACTIVITY", text)),
             DoctorAsync = groups => run.DoctorAsync(token, ("CHORDLY_TOOL_GROUPS", groups)),

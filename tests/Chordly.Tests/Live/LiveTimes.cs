@@ -4,8 +4,9 @@ using System.Text;
 namespace Chordly.Tests.Live;
 
 /// <summary>
-/// Where the time of a live run goes: by section, by line of the report, and by what it was spent on. The steps run one after the
-/// other, so the time of a line is all that passed since the line before it, with every quiet call and wait in between.
+/// Where the time of a live run goes: by section, by line of the report, and by what it was spent on. The steps it counts run one
+/// after the other, so the time of a line is all that passed since the line before it, with every quiet call and wait in between. Parts
+/// that run at the same time each have times of their own, which are joined at the end.
 /// </summary>
 internal sealed class LiveTimes
 {
@@ -19,6 +20,7 @@ internal sealed class LiveTimes
     private Mark _step;
     private string? _sectionName;
     private Spent _spent;
+    private bool _joined;
 
     /// <summary>Starts counting.</summary>
     /// <param name="time">The clock.</param>
@@ -55,13 +57,45 @@ internal sealed class LiveTimes
         _step = now;
     }
 
+    /// <summary>Times for a part that runs at the same time as others. It ends the section, and counts nothing here until it is joined.</summary>
+    /// <returns>The times, which start now.</returns>
+    public LiveTimes Beside()
+    {
+        EndSection();
+        return new LiveTimes(_time);
+    }
+
+    /// <summary>Takes in the times of parts that ran at the same time and are over. What comes after them needs a section of its own.</summary>
+    /// <param name="parts">The times of the parts.</param>
+    public void Join(IEnumerable<LiveTimes> parts)
+    {
+        foreach (var part in parts)
+        {
+            part.EndSection();
+            _sections.AddRange(part._sections);
+            _steps.AddRange(part._steps);
+            _spent = new(_spent.Paused + part._spent.Paused, _spent.Called + part._spent.Called, _spent.Calls + part._spent.Calls);
+        }
+
+        _joined = true;
+        _section = _step = Now();
+    }
+
     /// <summary>The times as Markdown: the whole run, its sections in order, and its slowest lines. It ends the last section.</summary>
     /// <returns>The text.</returns>
     public string Report()
     {
         EndSection();
         var report = new StringBuilder("### Where the time went\n\n");
-        Table(report, "Section", [.. _sections, Since("**The whole run**", _start, Now())]);
+        var whole = Since("**The whole run**", _start, Now());
+        Table(report, "Section", _joined ? _sections : [.. _sections, whole]);
+        if (_joined)
+        {
+            // Time that was spent in several parts at once does not add up to the time that passed, so what it was spent on is left out.
+            report.Append(CultureInfo.InvariantCulture, $"| All sections, one after the other | {_sections.Sum(section => section.Took.TotalSeconds):F1} | | | | |\n");
+            report.Append(CultureInfo.InvariantCulture, $"| {whole.Name} | {whole.Took.TotalSeconds:F1} | {whole.Spent.Calls} | | | |\n");
+        }
+
         report.Append("\n### The slowest steps\n\n");
         Table(report, "Step", _steps.OrderByDescending(step => step.Took).Take(Slowest));
         return report.ToString();

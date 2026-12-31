@@ -19,6 +19,8 @@ public partial class LiveSmokeTests
     /// <summary>The name that a server is told to put back at the start.</summary>
     private const string StoredNickname = LiveGuards.Prefix + "-name";
 
+    private const string OnlineChannel = LiveGuards.Prefix + "-online";
+
     /// <summary>How long a server gets to say something, such as that it is connected.</summary>
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(40);
 
@@ -47,9 +49,7 @@ public partial class LiveSmokeTests
         await AttemptAsync(run, "container image", "one read and one write", () => ContainerAsync(run, channel));
         await AttemptAsync(run, "--print-invite", "the application ID", () => PrintInviteAsync(run, bot));
         await AttemptAsync(run, "start-up", "a token Discord does not know", () => RejectedTokenAsync(run));
-        await AttemptAsync(run, "--doctor", "with and without an intent", () => DoctorAsync(run));
         await AttemptAsync(run, "confirmation", "declined and accepted", () => ConfirmationAsync(run, channel));
-        await AttemptAsync(run, "presence", "shown online", () => PresenceAsync(run, channel));
         await AttemptAsync(run, "/botname", "registered", () => BotNameAsync(run, bot));
 
         await run.RemoveAsync("delete_channel", "the channel of the safety checks, with a reason", ("channelId", channel), ("reason", GuardsReason));
@@ -226,6 +226,35 @@ public partial class LiveSmokeTests
         await run.RefusalAsync("read_messages", "gone after a yes", "the message was deleted once the deletion was confirmed.", ["Discord error 10008"], which);
     }
 
+    /// <summary>The check of the bot's presence, with a channel of its own to read. Nothing may have connected the bot or the member bot before it.</summary>
+    private static async Task ShownOnlineAsync(LiveRun run)
+    {
+        var channel = IdIn(await run.CallAsync("save_channel", "a channel to read while online", ("name", OnlineChannel), ("type", "text")));
+        if (channel is null)
+        {
+            return; // the failed call is in the report
+        }
+
+        await AttemptAsync(run, "presence", "shown online", () => PresenceAsync(run, channel));
+        await run.RemoveAsync("delete_channel", "the channel to read while online", ("channelId", channel));
+    }
+
+    /// <summary>Starts a server that connects to the gateway, once it is the bot's turn, and waits until it says a line.</summary>
+    /// <returns>The server, for the caller to dispose, and whether it said the line.</returns>
+    private static Task<(LiveServer Server, bool Said)> ConnectedAsync(LiveRun run, string line, Func<Task<LiveServer>> start) => run.Gateway.ConnectAsync(async () =>
+    {
+        var server = await start();
+        try
+        {
+            return (server, await server.Log.WaitAsync(line, s_patience) is not null);
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
+    });
+
     /// <summary>
     /// The bot shown as online. Discord tells a bot nothing of its own presence over REST, so what is looked at is how many members of
     /// the server are online: one more once the server has connected.
@@ -234,15 +263,15 @@ public partial class LiveSmokeTests
     {
         using var rest = LiveBot.CreateClient();
         var before = await OnlineAsync(rest, run);
-        await using var server = await run.ServeAsync("chordly-presence",
+        var (server, connected) = await ConnectedAsync(run, "The bot is shown as online (gateway connection, no intents).", () => run.ServeAsync("chordly-presence",
         [
             ("CHORDLY_PRESENCE_ENABLED", "true"),
             ("CHORDLY_PRESENCE_STATUS", null),
             ("CHORDLY_PRESENCE_ACTIVITY", null),
             ("CHORDLY_PRESENCE_HOLD_SECONDS", null),
             ("Logging__LogLevel__Chordly.Presence", "Debug"),
-        ]);
-        var connected = await server.Log.WaitAsync("The bot is shown as online (gateway connection, no intents).", s_patience) is not null;
+        ]));
+        await using var _ = server;
         run.Check("presence", "connects to the gateway", connected, "The server did not say that the bot is shown as online.");
         if (!connected)
         {
@@ -253,7 +282,7 @@ public partial class LiveSmokeTests
         run.Check("presence", "Discord counts the bot as online", await UntilAsync(OneMoreAsync) || await UntilAsync(OneMoreAsync), "The server has no more members online than before.");
 
         // With no fixed text the status follows the tools: a read shows within a few seconds.
-        await run.AnswersAsync(server.Client, new("get_channel", "a read while the bot is online", [LiveGuards.Prefix + "-text"], ("channelId", channel)));
+        await run.AnswersAsync(server.Client, new("get_channel", "a read while the bot is online", [OnlineChannel], ("channelId", channel)));
         run.Check("presence", "the status follows a read", await server.Log.WaitAsync("Status is now Read: ", s_patience) is not null, "The status did not change.");
     }
 
@@ -280,21 +309,21 @@ public partial class LiveSmokeTests
         try
         {
             await commands.WriteAsync([]);
-            await GatewayTurnAsync();
-            await using (var preview = await run.ServeAsync("chordly-botname-preview", [("CHORDLY_COMMANDS_ENABLED", "true"), ("CHORDLY_PREVIEW", "true")]))
+            var (preview, listening) = await ConnectedAsync(
+                run, "Listening for the /botname command (gateway, no intents).", () => run.ServeAsync("chordly-botname-preview", [("CHORDLY_COMMANDS_ENABLED", "true"), ("CHORDLY_PREVIEW", "true")]));
+            await using (preview)
             {
-                var listens = await preview.Log.WaitAsync("Listening for the /botname command (gateway, no intents).", s_patience) is not null
+                var listens = listening
                     && preview.Log.Find("WARNING: the /botname command was not registered, because preview mode (CHORDLY_PREVIEW) is on.") is not null;
                 run.Check("/botname", "preview mode says it was not registered", listens, "The server did not say so.");
                 run.Check("/botname", "preview mode registers nothing", await commands.ReadAsync() is [], "The bot has a command.");
             }
 
-            await GatewayTurnAsync();
-            await using var server = await run.ServeAsync(
+            var (server, registered) = await ConnectedAsync(run, "The /botname command is registered and listening (gateway, no intents).", () => run.ServeAsync(
                 "chordly-botname",
                 [("CHORDLY_COMMANDS_ENABLED", "true"), ("CHORDLY_COMMANDS_ENFORCE_IDENTITY", "true")],
-                prepare: data => new IdentityStore(data).Update(new GuildId(guild), _ => new StoredIdentity(StoredNickname, null)));
-            var registered = await server.Log.WaitAsync("The /botname command is registered and listening (gateway, no intents).", s_patience) is not null;
+                prepare: data => new IdentityStore(data).Update(new GuildId(guild), _ => new StoredIdentity(StoredNickname, null))));
+            await using var _ = server;
             run.Check("/botname", "registers and listens", registered, "The server did not say so.");
             var problem = LiveCommands.BotNameProblem(await commands.ReadAsync());
             run.Check("/botname", "as Discord keeps it", problem is null, problem ?? string.Empty);
@@ -319,7 +348,4 @@ public partial class LiveSmokeTests
             }));
         }
     }
-
-    /// <summary>Discord lets a bot identify to the gateway once in five seconds, so a server that connects waits for its turn.</summary>
-    private static Task GatewayTurnAsync() => Task.Delay(TimeSpan.FromSeconds(6), LiveStop.Token);
 }

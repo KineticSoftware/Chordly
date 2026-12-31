@@ -39,11 +39,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private readonly McpClient _preview;
     private readonly string _dataDirectory;
 
-    private LiveRun(McpClient live, McpClient preview, string dataDirectory)
+    private LiveRun(McpClient live, McpClient preview, string dataDirectory, TimeSpan beforeAnotherTry)
     {
         _live = live;
         _preview = preview;
         _dataDirectory = dataDirectory;
+        _beforeAnotherTry = beforeAnotherTry;
     }
 
     public List<LiveStep> Steps { get; } = [];
@@ -64,7 +65,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
         var dataDirectory = Path.Combine(Path.GetTempPath(), "chordly-live-" + Guid.NewGuid().ToString("N"));
         var live = await ConnectAsync("chordly-live", EnvironmentFor(guildId, dataDirectory, preview: false, TokenFile));
         var preview = await ConnectAsync("chordly-preview", EnvironmentFor(guildId, dataDirectory, preview: true, TokenFile));
-        return new LiveRun(live, preview, dataDirectory) { _guildId = guildId };
+        return new LiveRun(live, preview, dataDirectory, TimeSpan.FromSeconds(3)) { _guildId = guildId };
     }
 
     private static string? TokenFile => Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE");
@@ -398,6 +399,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     {
         await _live.DisposeAsync();
         await _preview.DisposeAsync();
+        Gateway.Dispose();
         if (Directory.Exists(_dataDirectory))
         {
             Directory.Delete(_dataDirectory, recursive: true);

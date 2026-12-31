@@ -30,22 +30,27 @@ public partial class LiveSmokeTests
 
     private const string ViewAndSend = "3072", ViewOnly = "1024";
 
-    private static async Task CoverServerAsync(LiveRun run, string bot)
-    {
-        using var rest = LiveBot.CreateClient();
-        await ServerStepsAsync(run, bot, Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")!.Trim(), rest, download: true);
-    }
-
-    /// <summary>All the steps, against whatever Discord the run and the client reach.</summary>
+    /// <summary>All the steps, one after the other, against whatever Discord the run and the client reach. For a rehearsal, which uses no network.</summary>
     /// <param name="run">The run.</param>
     /// <param name="bot">ID of the bot.</param>
     /// <param name="server">ID of the server.</param>
     /// <param name="rest">A client for the same bot, for what no tool shows.</param>
-    /// <param name="download">Whether Chordly may fetch a picture from an address. A rehearsal does without, as it uses no network.</param>
-    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, bool download)
+    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest)
     {
-        var guild = ulong.Parse(server, CultureInfo.InvariantCulture);
-        var scene = new ServerScene(run, rest, bot, guild, download);
+        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false);
+        var things = await CoverServerFirstAsync(scene);
+        var log = await CoverServerBesideAsync(scene, things);
+        await CoverServerAloneAsync(scene, things);
+        await CoverServerLastAsync(scene, things, log);
+    }
+
+    /// <summary>
+    /// The steps that go by the order of the server's roles or the number of its channels, or that change the bot's nickname: no
+    /// other step may do any of that meanwhile. It also makes what the later steps use.
+    /// </summary>
+    private static async Task<ServerThings> CoverServerFirstAsync(ServerScene scene)
+    {
+        var (run, bot) = (scene.Run, scene.Bot);
         var upper = await RolesAsync(scene);
         if (upper is not null)
         {
@@ -53,7 +58,7 @@ public partial class LiveSmokeTests
         }
 
         await run.ShowsAsync("get_bans", "one user who is not banned", [$"User {bot} is not banned."], ("userId", bot));
-        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", server), ("skuIds", NoSuchId), ("excludeEnded", true), ("limit", 5));
+        await run.ShowsAsync("get_monetization", "entitlements, filtered", ["No entitlements found."], ("what", "entitlements"), ("userId", bot), ("guildId", scene.Server), ("skuIds", NoSuchId), ("excludeEnded", true), ("limit", 5));
 
         var category = IdIn(await run.CallAsync("save_channel", "category for the server steps", ("name", ServerPrefix), ("type", "category")));
         var text = await ChannelAsync("text");
@@ -61,7 +66,6 @@ public partial class LiveSmokeTests
         var voice = await ChannelAsync("voice");
         var forum = IdIn(await run.CallAsync(
             "save_channel", "forum for the server steps", ("name", ServerPrefix + "-forum"), ("type", "forum"), ("categoryId", category), ("availableTags", new[] { new { name = "Live" } })));
-
         if (upper is not null)
         {
             await SectionsAsync(scene, upper);
@@ -71,6 +75,17 @@ public partial class LiveSmokeTests
             await run.PreviewAsync("prune_members", "remove, with a role", ("days", 30), ("dryRun", false), ("includeRoleIds", upper), ("reason", LiveReason));
         }
 
+        return new ServerThings(upper, category, text, other, voice, forum);
+
+        async Task<string?> ChannelAsync(string type, string suffix = "")
+            => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
+    }
+
+    /// <summary>The rules, webhooks and settings, which other steps neither see nor change.</summary>
+    /// <returns>What the audit log is asked about later.</returns>
+    private static async Task<ServerLog> CoverServerBesideAsync(ServerScene scene, ServerThings things)
+    {
+        var (upper, _, text, other, voice, forum) = things;
         string? rule = null;
         if (upper is not null && text is not null && other is not null)
         {
@@ -78,36 +93,72 @@ public partial class LiveSmokeTests
         }
 
         var hook = text is null || other is null ? null : await WebhooksAsync(scene, text, other, forum);
-        if (upper is not null)
+        if (text is not null && other is not null && voice is not null)
+        {
+            await WithSettingsAsync(scene, async settings =>
+            {
+                await PlainSettingsAsync(scene, settings);
+                await ChannelSettingsAsync(scene, text, other, voice);
+                await RulesChannelAsync(scene, settings, text, other);
+                await PictureSettingsAsync(scene, settings);
+                await WidgetAsync(scene, text);
+                await WelcomeScreenAsync(scene, settings, text, other);
+                await OnboardingAsync(scene, settings, text);
+            });
+        }
+
+        return new ServerLog(rule, hook);
+    }
+
+    /// <summary>
+    /// Templates and pauses. Every channel and role that is made or changed leaves a template behind the server, and a pause stops
+    /// invites, so nothing else may do either meanwhile.
+    /// </summary>
+    private static async Task CoverServerAloneAsync(ServerScene scene, ServerThings things)
+    {
+        if (things.Upper is { } upper)
         {
             await TemplatesAsync(scene, upper);
         }
 
-        if (text is not null && other is not null && voice is not null)
-        {
-            await SettingsAsync(scene, text, other, voice);
-        }
+        await WithSettingsAsync(scene, _ => PausesAsync(scene));
+    }
 
-        if (upper is not null)
+    /// <summary>The audit log of all of this, the total of the role, which Discord seldom tells, and the end of what was made.</summary>
+    private static async Task CoverServerLastAsync(ServerScene scene, ServerThings things, ServerLog log)
+    {
+        var run = scene.Run;
+        if (things.Upper is { } upper)
         {
-            await AuditLogAsync(scene, upper, rule, hook);
+            await AuditLogAsync(scene, upper, log.Rule, log.Hook);
             await RoleTotalsAsync(scene, upper);
             await run.RemoveAsync("delete_role", "a role the bot has", ("roleId", upper), ("reason", LiveReason));
             await run.LacksAsync("list_roles", "without the deleted role", [upper]);
             await run.ShowsSoonAsync("get_audit_log", "a deleted role, with its reason", ["| RoleDelete | target " + upper, "| reason: " + LiveReason], ("actionType", "role_delete"), ("targetId", upper), ("limit", 1));
         }
 
-        foreach (var channel in (string?[])[text, other, voice, forum, category])
+        foreach (var channel in (string?[])[things.Text, things.Other, things.Voice, things.Forum, things.Category])
         {
             if (channel is not null)
             {
                 await run.RemoveAsync("delete_channel", "a channel of the server steps", ("channelId", channel));
             }
         }
-
-        async Task<string?> ChannelAsync(string type, string suffix = "")
-            => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
     }
+
+    /// <summary>What the first server steps make for the later ones. What could not be made is null, and is in the report.</summary>
+    /// <param name="Upper">A role, which the bot has.</param>
+    /// <param name="Category">The category of the channels.</param>
+    /// <param name="Text">A text channel.</param>
+    /// <param name="Other">Another text channel.</param>
+    /// <param name="Voice">A voice channel.</param>
+    /// <param name="Forum">A forum.</param>
+    private sealed record ServerThings(string? Upper, string? Category, string? Text, string? Other, string? Voice, string? Forum);
+
+    /// <summary>What was made and deleted, for the audit log.</summary>
+    /// <param name="Rule">ID of an auto moderation rule, or null.</param>
+    /// <param name="Hook">ID of a webhook, or null.</param>
+    private readonly record struct ServerLog(string? Rule, string? Hook);
 
     /// <summary>What the steps share.</summary>
     /// <param name="Run">The run.</param>
@@ -686,8 +737,10 @@ public partial class LiveSmokeTests
             "save_template", "a second one", "a server has at most one template.", ["Discord error 30031"], ("name", ServerPrefix + "-second"));
     }
 
-    /// <summary>Changes the server's own settings, reads each back, and puts all of them back as they were.</summary>
-    private static async Task SettingsAsync(ServerScene scene, string text, string other, string voice)
+    /// <summary>Does steps that change the server's own settings, and puts all of them back as they were.</summary>
+    /// <param name="scene">What the steps share.</param>
+    /// <param name="steps">The steps. They are given the settings as they were.</param>
+    private static async Task WithSettingsAsync(ServerScene scene, Func<LiveServerSettings, Task> steps)
     {
         var run = scene.Run;
         LiveServerSettings settings;
@@ -709,14 +762,7 @@ public partial class LiveSmokeTests
 
         try
         {
-            await PlainSettingsAsync(scene, settings);
-            await ChannelSettingsAsync(scene, text, other, voice);
-            await RulesChannelAsync(scene, settings, text, other);
-            await PictureSettingsAsync(scene, settings);
-            await WidgetAsync(scene, text);
-            await WelcomeScreenAsync(scene, settings, text, other);
-            await OnboardingAsync(scene, settings, text);
-            await PausesAsync(scene);
+            await steps(settings);
         }
         finally
         {

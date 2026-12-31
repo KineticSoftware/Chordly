@@ -84,7 +84,7 @@ public class LiveServerRehearsalTests
         await using var preview = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString(), configure: options => options.Preview = true);
         using var rest = fake.Discord.CreateClient();
         var run = LiveRun.Rehearse(live.Client, preview.Client, GuildId.ToString());
-        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, download: false);
+        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest);
         return run;
     }
 }

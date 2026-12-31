@@ -26,7 +26,7 @@ internal sealed partial class LiveRun
     /// <param name="client">A client of the server.</param>
     /// <param name="guildId">ID of the made-up server.</param>
     /// <returns>The run. The client stays the caller's to dispose of.</returns>
-    internal static LiveRun ForSteps(McpClient client, string guildId) => new(client, client, dataDirectory: string.Empty) { _guildId = guildId };
+    internal static LiveRun ForSteps(McpClient client, string guildId) => Rehearse(client, client, guildId);
 
     /// <summary>Starts Chordly as the member bot.</summary>
     /// <param name="token">The member bot's token.</param>

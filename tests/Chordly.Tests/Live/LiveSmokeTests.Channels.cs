@@ -491,7 +491,7 @@ public partial class LiveSmokeTests
                 "edit_member", "mute a member who is not in voice", "the bot is in no voice channel.", ["Discord error 40032", "The user is not connected to a voice channel."], Me(("mute", true)));
             try
             {
-                await using var voice = await LiveVoice.ConnectAsync(gateways, token, guild);
+                await using var voice = await run.Gateway.ConnectAsync(() => LiveVoice.ConnectAsync(gateways, token, guild));
                 await StatusAsync(voice, on.Voice);
                 try
                 {

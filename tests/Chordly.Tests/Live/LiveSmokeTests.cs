@@ -34,39 +34,48 @@ public partial class LiveSmokeTests
 
         await using var run = await LiveRun.StartAsync(guild);
         run.Times.Section("Before the steps");
-        await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
+        var bot = await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
         using var intent = LiveIntent.ForTestBot();
+        using var rest = LiveBot.CreateClient();
         await intent.SetAsync(on: true); // a run that was killed may have left either off
         await intent.SetContentAsync(on: true);
         await SweepAsync(run);
         try
         {
-            run.Times.Section("Reading everything");
-            var bot = await ReadEverythingAsync(run);
-            run.Times.Section("Fixtures");
-            await CoverFixturesAsync(run, bot);
-            run.Times.Section("Channels and roles, the basics");
-            await ChannelsAndRolesAsync(run, intent, bot);
-            run.Times.Section("Channels");
-            await CoverChannelsAsync(run, bot);
-            run.Times.Section("Members");
-            await CoverMembersAsync(run, bot);
-            run.Times.Section("Guards");
-            await CoverGuardsAsync(run, bot);
-            run.Times.Section("Messages");
-            await CoverMessagesAsync(run, bot);
-            run.Times.Section("Server");
-            await CoverServerAsync(run, bot);
-            run.Times.Section("Community");
-            await CoverCommunityAsync(run, bot);
-            run.Times.Section("Expressions");
-            await ExpressionsAsync(run);
-            run.Times.Section("Events");
-            await EventsAsync(run);
-            run.Times.Section("Moderation, rules and templates");
-            await ModerationRulesAndTemplatesAsync(run);
-            run.Times.Section("What is only previewed");
-            await DangerousAsync(run, bot);
+            // First what switches an intent of the bot, or counts or orders what the whole server has. The bot is seen to come
+            // online beside it, because after another connection Discord can still count the bot as online.
+            await run.SideBySideAsync(
+                ("Channels and roles, the basics", lane => ChannelsAndRolesAsync(lane, intent, bot)),
+                ("Shown online", ShownOnlineAsync));
+            run.Times.Section("Server, what is counted");
+            var scene = new ServerScene(run, rest, bot, ulong.Parse(guild, CultureInfo.InvariantCulture), Download: true);
+            var things = await CoverServerFirstAsync(scene);
+
+            // Then what does not disturb each other. Each part has channels and roles of its own.
+            ServerLog log = default;
+            MessagesLeft? messages = null;
+            await run.SideBySideAsync(
+                ("Reading everything", lane => ReadingPartAsync(lane, bot)),
+                ("Channels", lane => ChannelsPartAsync(lane, bot)),
+                ("Members", lane => CoverMembersAsync(lane, bot)),
+                ("Messages", async lane => messages = await CoverMessagesAsync(lane, bot)),
+                ("Server", async lane => log = await CoverServerBesideAsync(scene with { Run = lane }, things)),
+                ("Community", lane => CoverCommunityAsync(lane, bot)));
+
+            // Last what the other steps would disturb, or that would disturb them: no channel or role may change while a template is
+            // compared with the server, nobody can join while invites are paused, and an intent is off for everything the bot does.
+            await run.SideBySideAsync(
+                ("Templates and pauses", lane => TemplatesPartAsync(scene with { Run = lane }, things)),
+                ("Message Content intent", lane => messages?.News is { } news ? ContentIntentAsync(messages.At with { Run = lane }, news) : Task.CompletedTask));
+            run.Times.Section("Doctor");
+            await AttemptAsync(run, "--doctor", "with and without an intent", () => DoctorAsync(run));
+            run.Times.Section("What the parts left for last");
+            await CoverServerLastAsync(scene, things, log);
+            if (messages is not null)
+            {
+                await RemoveMessagesAsync(messages with { At = messages.At with { Run = run } });
+            }
+
             await run.CheckParametersAsync();
         }
         finally
@@ -100,6 +109,37 @@ public partial class LiveSmokeTests
         Assert.DoesNotContain(run.Steps, LiveRun.Fails);
     }
 
+    /// <summary>What mostly reads, and the first steps on expressions and events.</summary>
+    private static async Task ReadingPartAsync(LiveRun run, string bot)
+    {
+        await ReadEverythingAsync(run, bot);
+        run.Times.Section("Fixtures");
+        await CoverFixturesAsync(run, bot);
+        run.Times.Section("Expressions");
+        await ExpressionsAsync(run);
+        run.Times.Section("Events");
+        await EventsAsync(run);
+        run.Times.Section("What is only previewed");
+        await DangerousAsync(run, bot);
+    }
+
+    /// <summary>The channels, and then what changes the bot's nickname, one after the other.</summary>
+    private static async Task ChannelsPartAsync(LiveRun run, string bot)
+    {
+        await CoverChannelsAsync(run, bot);
+        run.Times.Section("Guards");
+        await CoverGuardsAsync(run, bot);
+        run.Times.Section("The bot's profile");
+        await CoverIdentityAsync(run, bot);
+    }
+
+    /// <summary>All steps on the server's template, of which it can have one.</summary>
+    private static async Task TemplatesPartAsync(ServerScene scene, ServerThings things)
+    {
+        await CoverServerAloneAsync(scene, things);
+        await ModerationRulesAndTemplatesAsync(scene.Run);
+    }
+
     private static string? IdIn(string? text, Regex pattern)
         => text is not null && pattern.Match(text) is { Success: true } match ? match.Groups[1].Value : null;
 
@@ -109,12 +149,14 @@ public partial class LiveSmokeTests
     /// Stops the run unless the bot is in the test server and no other. The run removes and makes things that belong to the bot
     /// wherever it is, such as its application emoji, so a bot that also serves a real server must not be used.
     /// </summary>
-    private static async Task RequireTestBotAsync(LiveRun run, string guild)
+    /// <returns>ID of the bot.</returns>
+    private static async Task<string> RequireTestBotAsync(LiveRun run, string guild)
     {
         var servers = await run.EveryServerAsync();
         Assert.True(
             OnlyInServer(servers, guild),
             "Nothing was changed. The live test needs a bot that is in the test server and no other. Asked which servers it is in, the bot answered:\n" + ServersToShow(servers, Environment.GetEnvironmentVariable("GITHUB_ACTIONS")));
+        return IdIn(servers, BotId()) ?? IdIn(servers) ?? NoSuchId;
     }
 
     /// <summary>
@@ -135,17 +177,18 @@ public partial class LiveSmokeTests
     /// <returns>True when the answer ends with a list of that server alone.</returns>
     internal static bool OnlyInServer(string identity, string guild)
         => Regex.IsMatch(identity, $@"\n\nServers \(1\):\n- [^\n]* \(ID: {Regex.Escape(guild)}\)( \[owner\])?\z");
-    private static async Task<string> ReadEverythingAsync(LiveRun run)
+
+    private static async Task ReadEverythingAsync(LiveRun run, string bot)
     {
-        string[] sections = ["preview", "vanity_url", "widget", "welcome_screen", "new_member_welcome", "onboarding", "join_requests", "integrations", "voice_regions", "templates", "prune_estimate"];
+        // Templates come later: Discord shows them only to a bot that sees every channel, and other steps hide one meanwhile.
+        string[] sections = ["preview", "vanity_url", "widget", "welcome_screen", "new_member_welcome", "onboarding", "join_requests", "integrations", "voice_regions", "prune_estimate"];
         await run.CallAsync("get_server", "summary");
         foreach (var section in sections)
         {
             await run.TryAsync("get_server", section, ("include", section));
         }
 
-        var identity = await run.CallAsync("get_bot_identity", "with servers and application", ("include", "servers,application"));
-        var bot = IdIn(identity, BotId()) ?? IdIn(identity) ?? NoSuchId;
+        await run.CallAsync("get_bot_identity", "with servers and application", ("include", "servers,application"));
         await run.CallAsync("list_channels", "all");
         await run.CallAsync("list_roles", "all");
         await run.CallAsync("list_threads", "active");
@@ -171,7 +214,6 @@ public partial class LiveSmokeTests
         }
 
         await run.TryAsync("search_messages", "by text", ("searchText", "chordly"), ("limit", 5));
-        return bot;
     }
 
     private static async Task ChannelsAndRolesAsync(LiveRun run, LiveIntent intent, string bot)
@@ -374,7 +416,7 @@ public partial class LiveSmokeTests
             listsAgain = await UntilAsync(async () => !(await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
         }
 
-        Assert.True(listsAgain, "Members still cannot be listed: check that the test bot's Server Members intent is on again.");
+        run.Check("get_members", "the intent is on again", listsAgain, "Members still cannot be listed: check that the test bot's Server Members intent is on again.");
         await run.RemoveAsync("delete_channel", "the intent thread", ("channelId", thread));
     }
 
