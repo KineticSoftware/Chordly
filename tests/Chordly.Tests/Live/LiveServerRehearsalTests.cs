@@ -45,34 +45,38 @@ public class LiveServerRehearsalTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.TooManyRequests, 0)]
-    [InlineData(HttpStatusCode.OK, 3)]
-    public async Task The_widget_is_left_out_when_discord_takes_too_few_edits_of_it(HttpStatusCode status, int left)
+    [InlineData("/widget", "ten edits", HttpStatusCode.TooManyRequests, 0)]
+    [InlineData("/widget", "ten edits", HttpStatusCode.OK, 3)]
+    [InlineData("/welcome-screen", "100 edits", HttpStatusCode.TooManyRequests, 0)]
+    [InlineData("/welcome-screen", "100 edits", HttpStatusCode.OK, 7)]
+    public async Task What_discord_takes_too_few_edits_of_is_left_out(string part, string limit, HttpStatusCode status, int left)
     {
         var fake = new LiveServerFake();
         var before = Settings(fake);
         var answer = fake.Discord.Override!;
-        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith("/widget", StringComparison.Ordinal) ? WidgetEdited(status, left) : answer(request);
+        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal) ? Edited(status, left) : answer(request);
 
         var run = await RehearseAsync(fake);
 
         Assert.Empty(run.Steps.Where(LiveRun.Fails).Select(step => step.Step));
-        Assert.Contains("ten edits", Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
-        Assert.Single(fake.Discord.Requests, request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith("/widget", StringComparison.Ordinal));
-        AssertWidgetExcused(run);
+        Assert.Contains(limit, Assert.Single(run.Steps, step => step.Outcome == Outcome.Skipped).Note, StringComparison.Ordinal);
+        Assert.Single(fake.Discord.Requests, request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal));
+        AssertExcused(run, part == "/widget" ? "widget" : "welcomeScreen");
         Assert.Equal(before, Settings(fake));
     }
 
     [Fact]
-    public async Task The_widget_is_edited_when_discord_takes_just_enough_edits_of_it()
+    public async Task Parts_are_edited_when_discord_takes_just_enough_edits_of_them()
     {
         var fake = new LiveServerFake();
-        FirstWidgetEdit(fake, () => WidgetEdited(HttpStatusCode.OK, left: 4));
+        FirstEdit(fake, "/widget", () => Edited(HttpStatusCode.OK, left: 4));
+        FirstEdit(fake, "/welcome-screen", () => Edited(HttpStatusCode.OK, left: 8));
 
         var run = await RehearseAsync(fake);
 
         Assert.DoesNotContain(run.Steps, step => step.Outcome == Outcome.Skipped);
         Assert.Contains(run.Steps, step => step is { Step: "widget off", Outcome: Outcome.Passed });
+        Assert.Contains(run.Steps, step => step is { Step: "the welcome screen off", Outcome: Outcome.Passed });
     }
 
     [Fact]
@@ -80,13 +84,13 @@ public class LiveServerRehearsalTests
     {
         var fake = new LiveServerFake();
         var before = Settings(fake);
-        FirstWidgetEdit(fake, () => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") });
+        FirstEdit(fake, "/widget", () => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("{}") });
 
         var run = await RehearseAsync(fake);
 
         Assert.Contains("left out", Assert.Single(run.Steps, LiveRun.Fails).Note, StringComparison.Ordinal);
         Assert.Contains(fake.Discord.Requests, request => request.Method == HttpMethod.Put && request.PathAndQuery.EndsWith("/onboarding", StringComparison.Ordinal));
-        AssertWidgetExcused(run);
+        AssertExcused(run, "widget");
         Assert.Equal(before, Settings(fake));
     }
 
@@ -127,14 +131,14 @@ public class LiveServerRehearsalTests
         return copy;
     }
 
-    /// <summary>Has the first edit of the widget answered in another way than the made-up server would.</summary>
-    private static void FirstWidgetEdit(LiveServerFake fake, Func<HttpResponseMessage> respond)
+    /// <summary>Has the first edit of a part answered in another way than the made-up server would.</summary>
+    private static void FirstEdit(LiveServerFake fake, string part, Func<HttpResponseMessage> respond)
     {
         var answer = fake.Discord.Override!;
         var edited = false;
         fake.Discord.Override = request =>
         {
-            if (edited || request.Method != HttpMethod.Patch || !request.PathAndQuery.EndsWith("/widget", StringComparison.Ordinal))
+            if (edited || request.Method != HttpMethod.Patch || !request.PathAndQuery.EndsWith(part, StringComparison.Ordinal))
             {
                 return answer(request);
             }
@@ -144,18 +148,18 @@ public class LiveServerRehearsalTests
         };
     }
 
-    /// <summary>That a run which left the widget out is not told off for parameters it did not use.</summary>
-    private static void AssertWidgetExcused(LiveRun run)
+    /// <summary>That a run which left a part out is not told off for parameters it did not use.</summary>
+    private static void AssertExcused(LiveRun run, string parameter)
     {
-        var widget = JsonElement.Parse("""{"type":"object","properties":{"widget":{"type":"object","properties":{"enabled":{"type":"boolean"},"channelId":{"type":"string"}}}}}""");
-        Assert.Empty(run.Coverage.Problems([("edit_server", widget)], new Dictionary<string, string>()));
+        var schema = JsonElement.Parse($$"""{"type":"object","properties":{"{{parameter}}":{"type":"object","properties":{"enabled":{"type":"boolean"} } } } }""");
+        Assert.Empty(run.Coverage.Problems([("edit_server", schema)], new Dictionary<string, string>()));
     }
 
-    /// <summary>Discord's answer to an edit of the widget, with how many more it takes this hour.</summary>
-    private static HttpResponseMessage WidgetEdited(HttpStatusCode status, int left)
+    /// <summary>Discord's answer to an edit, with how many more it takes this hour.</summary>
+    private static HttpResponseMessage Edited(HttpStatusCode status, int left)
     {
         HttpResponseMessage answer = new(status) { Content = new StringContent("""{"message":"You are being rate limited.","retry_after":3600,"global":false}""") };
-        answer.Headers.Add("X-RateLimit-Bucket", "widget");
+        answer.Headers.Add("X-RateLimit-Bucket", "edits");
         answer.Headers.Add("X-RateLimit-Limit", "10");
         answer.Headers.Add("X-RateLimit-Remaining", left.ToString());
         answer.Headers.Add("X-RateLimit-Reset-After", "3600");

@@ -1010,7 +1010,8 @@ public partial class LiveSmokeTests
     private static async Task WidgetAsync(ServerScene scene, LiveServerSettings settings, string channel)
     {
         var run = scene.Run;
-        if (await WidgetProblemAsync(scene, settings))
+        // Three edits here, and one to put it back.
+        if (await TooFewEditsAsync(scene, "widget", $"/guilds/{scene.Guild}/widget", (JsonObject)settings.Before.Widget.DeepClone(), needed: 4, "ten edits of it an hour"))
         {
             run.Coverage.LeaveOut("edit_server.widget");
             return;
@@ -1025,18 +1026,23 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>
-    /// Whether something keeps the widget from being edited as often as the steps need, which the report then says. Only an edit tells
-    /// how many more Discord takes, so this sends the settings that are there already.
+    /// Whether something keeps a part of the settings from being edited as often as the steps need, which the report then says. Only an
+    /// edit tells how many more Discord takes, so this makes one that changes nothing.
     /// </summary>
-    private static async Task<bool> WidgetProblemAsync(ServerScene scene, LiveServerSettings settings)
+    /// <param name="scene">What the steps share.</param>
+    /// <param name="part">What the report calls the part.</param>
+    /// <param name="route">Its route.</param>
+    /// <param name="same">An edit that sends what is there already.</param>
+    /// <param name="needed">How many edits the steps and the way back need after it.</param>
+    /// <param name="limit">How many Discord takes, for the report.</param>
+    private static async Task<bool> TooFewEditsAsync(ServerScene scene, string part, FormattableString route, JsonObject same, int needed, string limit)
     {
-        const int Edits = 4; // three by the steps, and one to put it back
         int? left;
         try
         {
             RestRequestProperties noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
-            await RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}/widget", (JsonObject)settings.Before.Widget.DeepClone(), noWait, LiveStop.Token);
-            left = scene.Limits?.Left(HttpMethod.Patch, "/widget");
+            await RawRest.SendAsync(scene.Rest, HttpMethod.Patch, route, same, noWait, LiveStop.Token);
+            left = scene.Limits?.Left(HttpMethod.Patch, route.ToString(CultureInfo.InvariantCulture));
         }
         catch (RestRateLimitedException)
         {
@@ -1044,16 +1050,16 @@ public partial class LiveSmokeTests
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {
-            scene.Run.Fail("edit_server", "how many edits of the widget Discord takes", "The widget is left out, because Discord did not take an edit that changes nothing: " + e.Message);
+            scene.Run.Fail("edit_server", $"how many edits of the {part} Discord takes", $"The {part} is left out, because Discord did not take an edit that changes nothing: " + e.Message);
             return true;
         }
 
-        if (left is null or >= Edits)
+        if (left is null || left >= needed)
         {
             return false;
         }
 
-        scene.Run.Skip("edit_server", $"the widget: Discord takes ten edits of it an hour, and {left} are left of the {Edits} this needs");
+        scene.Run.Skip("edit_server", $"the {part}: Discord takes {limit}, and {left} are left of the {needed} this needs");
         return true;
     }
 
@@ -1065,6 +1071,13 @@ public partial class LiveSmokeTests
         {
             // Discord does not document whether null takes the text away or leaves it, so it might not come off again.
             run.Skip("edit_server", "the welcome screen has no text, and it is not certain that a new one could be taken off again; give it a text to have it checked");
+            return;
+        }
+
+        // Five edits here, and one for each of the three tries to put it back.
+        if (await TooFewEditsAsync(scene, "welcome screen", $"/guilds/{scene.Guild}/welcome-screen", new JsonObject { ["description"] = old }, needed: 8, "100 edits of it a day"))
+        {
+            run.Coverage.LeaveOut("edit_server.welcomeScreen");
             return;
         }
 

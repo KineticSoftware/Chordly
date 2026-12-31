@@ -69,6 +69,35 @@ public class LiveServerSettingsTests
         Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
     }
 
+    [Fact]
+    public async Task A_limit_that_lasts_for_hours_is_not_waited_for_and_the_rest_is_put_back()
+    {
+        var fake = new LiveServerFake();
+        using var rest = fake.Discord.CreateClient();
+        var settings = await LiveServerSettings.ReadAsync(rest, GuildId);
+        settings.Patience = TimeSpan.FromSeconds(2);
+        fake.Welcome["description"] = "Changed";
+        fake.Onboarding["mode"] = 1;
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request =>
+        {
+            if (request.Method != HttpMethod.Patch || !request.PathAndQuery.EndsWith("/welcome-screen", StringComparison.Ordinal))
+            {
+                return answer(request);
+            }
+
+            HttpResponseMessage limited = new(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"message":"You are being rate limited.","retry_after":3600,"global":false}""") };
+            limited.Headers.Add("Retry-After", "3600");
+            limited.Headers.Add("X-RateLimit-Scope", "user");
+            return limited;
+        };
+
+        var left = await settings.RestoreAsync(TimeSpan.Zero).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Contains("welcome screen description", left);
+        Assert.Equal("0", LiveJson.Text(fake.Onboarding, "mode"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
