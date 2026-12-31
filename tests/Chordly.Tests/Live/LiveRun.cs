@@ -110,7 +110,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task ExpectAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, answer => Missing(answer, expected) is null, arguments);
         if (isError)
         {
             Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
@@ -140,7 +140,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="arguments">The tool's arguments.</param>
     public async Task LacksAsync(string tool, string step, string[] unwanted, params (string Name, object? Value)[] arguments)
     {
-        var (isError, text) = await RawAsync(_live, tool, arguments);
+        var (isError, text) = await SettledAsync(tool, answer => !Array.Exists(unwanted, part => answer.Contains(part, StringComparison.Ordinal)), arguments);
         if (isError)
         {
             Record(tool, step, Judge(text), text);
@@ -472,14 +472,45 @@ internal sealed partial class LiveRun : IAsyncDisposable
         return environment;
     }
 
+    /// <summary>
+    /// Calls a tool, and if it only reads, asks again for a moment while the answer is not right: Discord can be a little behind the
+    /// change that was just made. A tool that changes something is called once.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <param name="right">Whether an answer is as it should be.</param>
+    /// <param name="arguments">The tool's arguments.</param>
+    /// <returns>The last answer. An error ends it at once.</returns>
+    private async Task<(bool IsError, string Text)> SettledAsync(string tool, Predicate<string> right, (string Name, object? Value)[] arguments)
+    {
+        var patience = PatienceFor(tool, tries: 1);
+        while (true)
+        {
+            var answer = await RawAsync(_live, tool, arguments);
+            if (answer.IsError || right(answer.Text) || !await patience.WaitAsync())
+            {
+                return answer;
+            }
+        }
+    }
+
+    /// <summary>How long to go on asking for an answer that is not right yet.</summary>
+    /// <param name="tool">The tool. One that only reads is given a moment even when a single try was asked for.</param>
+    /// <param name="tries">How many tries with the usual wait in between it is to last for.</param>
+    /// <returns>The waits.</returns>
+    private LivePatience PatienceFor(string tool, int tries) => new(Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1, _beforeAnotherTry);
+
+    /// <summary>Whether a tool only reads, so that calling it again changes nothing. Chordly names its reading tools for it.</summary>
+    /// <param name="tool">The tool.</param>
+    /// <returns>True for a reading tool.</returns>
+    internal static bool Reads(string tool)
+        => tool.StartsWith("get_", StringComparison.Ordinal) || tool.StartsWith("list_", StringComparison.Ordinal)
+            || tool.StartsWith("read_", StringComparison.Ordinal) || tool.StartsWith("search_", StringComparison.Ordinal);
+
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
-        // Discord's rate limits are tight on some routes; a short pause keeps a long run from spending its time being told to wait.
-        var from = Stopwatch.GetTimestamp();
-        await Task.Delay(_betweenCalls, LiveStop.Token);
-        Times.Paused(Stopwatch.GetElapsedTime(from));
         arguments = await WithServerAsync(tool, arguments);
-        from = Stopwatch.GetTimestamp();
+        // No pause between calls: the server itself waits when Discord's rate limits ask for it.
+        var from = Stopwatch.GetTimestamp();
         var result = await client.CallToolAsync(tool, arguments.ToDictionary(a => a.Name, a => a.Value), cancellationToken: LiveStop.Token);
         Times.Called(Stopwatch.GetElapsedTime(from));
         // A previewed call changes nothing, so it shows nothing about its parameters. A rehearsal has one server for both.

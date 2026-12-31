@@ -151,7 +151,7 @@ public class LiveMessagesTests
         Assert.Equal(["late", "wrong", "an error"], run.Steps.Select(step => step.Step));
         Assert.Equal([false, true, true], run.Steps.Select(LiveRun.Fails));
         Assert.Equal("it is wrong", run.Steps[1].Note);
-        Assert.Equal(3, asked);
+        Assert.Equal(5, asked); // two, and then three for a read that is given a moment
     }
 
     [Fact]

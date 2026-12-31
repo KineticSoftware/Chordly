@@ -42,6 +42,55 @@ public class LiveRunServerTests
                 : answer(request);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_read_that_is_a_moment_behind_the_change_is_made_again(bool banned)
+    {
+        const string One = "111111111111111111";
+        var fake = new LiveServerFake();
+        var asked = 0;
+        var usual = fake.Discord.Override;
+        fake.Discord.Override = request => request.PathAndQuery.Contains("/bans/", StringComparison.Ordinal) && ++asked == 1 == banned
+            ? new(HttpStatusCode.NotFound) { Content = new StringContent(FakeDiscordHandler.Error(10026, "Unknown Ban"), null, "application/json") }
+            : request.PathAndQuery.Contains("/bans/", StringComparison.Ordinal)
+                ? new(HttpStatusCode.OK) { Content = new StringContent($$"""{"reason":null,"user":{"id":"{{One}}","username":"x","discriminator":"0","avatar":null} }""", null, "application/json") }
+                : usual?.Invoke(request);
+
+        var run = await RunAsync(fake, run => banned
+            ? run.LacksAsync("get_bans", "no longer free", ["is not banned"], ("userId", One))
+            : run.ExpectAsync("get_bans", "no longer banned", ["is not banned"], ("userId", One)));
+
+        Assert.Equal(Outcome.Passed, Assert.Single(run.Steps).Outcome);
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public async Task A_change_is_never_made_twice_for_an_answer_that_is_not_right()
+    {
+        var fake = new LiveServerFake();
+
+        var run = await RunAsync(fake, async run =>
+        {
+            await run.ExpectAsync("save_role", "one", ["not in the answer"], ("name", "once"));
+            await run.LacksAsync("save_role", "two", [""], ("name", "once"));
+            await run.ShowsAsync("save_role", "three", ["not in the answer"], ("name", "once"));
+        });
+
+        Assert.Equal([Outcome.Failed, Outcome.Failed, Outcome.Failed], run.Steps.Select(step => step.Outcome));
+        Assert.Equal(3, fake.Discord.Requests.Count(request => request.Method == HttpMethod.Post));
+    }
+
+    [Fact]
+    public async Task The_tools_taken_for_reading_ones_are_those_that_say_so()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+
+        var tools = await server.Client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.All(tools.Where(tool => LiveRun.Reads(tool.Name)), tool => Assert.True(tool.ProtocolTool.Annotations?.ReadOnlyHint, tool.Name));
+    }
+
     [Fact]
     public async Task A_check_that_Discord_refuses_is_a_failed_line_and_not_the_end()
     {
