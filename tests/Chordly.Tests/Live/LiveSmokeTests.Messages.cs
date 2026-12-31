@@ -547,7 +547,7 @@ public partial class LiveSmokeTests
         var mention = await HookAsync(run, "one that mentions the bot, for the intent checks", at.Hook, ("message", $"<@{at.Bot}> {Mentioning}"));
 
         // Searched for with the intent on first: a message Discord has not indexed yet is not found either way.
-        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 30, ("searchText", word));
+        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 61, ("searchText", word));
         return new NewsPost(source, target, arrived, word, [word, FileName, Title], webhook, mention);
     }
 
@@ -681,7 +681,7 @@ public partial class LiveSmokeTests
             => Asks(step, answer => LiveMessages.OrderProblem(answer, expected), 4, [("searchText", seeds.Word), .. filters]);
 
         // With nothing in the index, every search below would wait in vain. The index took 31 to 69 seconds in three runs of 2026-12-31 and
-        // over 90 in a fourth, so this lasts up to three minutes; it ends as soon as every message is found.
+        // was not done after 90 in a fourth, so this lasts up to three minutes; it ends as soon as every message is found.
         if (await Asks("every message with a word", answer => LiveMessages.Problem(answer, all, [seeds.AgeRestricted]), 61, ("searchText", seeds.Word), ("limit", 100)))
         {
             await Finds("with age-restricted channels", [plain, seeds.AgeRestricted], [], ("includeNsfw", true), ("limit", 100));
