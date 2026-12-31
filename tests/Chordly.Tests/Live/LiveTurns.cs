@@ -5,10 +5,18 @@ namespace Chordly.Tests.Live;
 /// <summary>
 /// Lets the parts of a run take turns at what Discord allows only a few times a minute for the whole server. Of several calls that
 /// wait for such a limit the client library lets any one go first, so an unlucky one could reach Chordly's time limit. Here they go
-/// in the order they came, and a call only starts, and its time only runs, once it has its turn.
+/// in the order they came, and a call only starts, and its time only runs, once it has its turn. The test bot's connection has a turn
+/// as well, see <see cref="Connection"/>.
 /// </summary>
 internal sealed class LiveTurns : IDisposable
 {
+    /// <summary>
+    /// The turn for what needs the test bot's connection to last, and for what may end it. Discord ends all of a bot's connections (code 4003)
+    /// when one of its privileged intents is switched off, whether they asked for it or not (discord-api-docs, issue 6970), and takes the bot
+    /// out of voice with that. What only connects, and does without the connection afterwards, needs no turn.
+    /// </summary>
+    public const string Connection = "connection";
+
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.Ordinal);
 
     /// <summary>The limit of the whole server that a call counts against.</summary>
@@ -52,6 +60,15 @@ internal sealed class LiveTurns : IDisposable
             turn.Release();
         }
     }
+
+    /// <summary>Does something once what waits for the same turn and came before it is done.</summary>
+    /// <param name="turn">The turn, such as <see cref="Connection"/>.</param>
+    /// <param name="work">Does it.</param>
+    public Task TakeAsync(string turn, Func<Task> work) => TakeAsync(turn, async () =>
+    {
+        await work();
+        return true;
+    });
 
     public void Dispose()
     {
