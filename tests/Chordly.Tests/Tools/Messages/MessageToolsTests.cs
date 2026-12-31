@@ -1015,27 +1015,47 @@ public class MessageToolsTests
         Assert.Equal(3, discord.Requests.Count(IsSearch));
     }
 
-    [Fact]
-    public async Task Server_wide_search_lists_no_message_twice_and_says_that_there_are_more()
+    [Theory]
+    [InlineData(100, 2, 15, 45, new[] { 0, 25, 45 })] // the second answer lacks some: they stay missing, and the text says so
+    [InlineData(100, 1, 15, 45, new[] { 0, 25, 50 })] // the first answer lacks some: the same
+    [InlineData(26, 1, 25, 26, new[] { 0, 25, 26 })] // one more is wanted and the next page only repeats: after that a full page, not a request for each repeat
+    public async Task Server_wide_search_lists_no_message_twice(int limit, int incomplete, int lacks, int found, int[] offsets)
     {
-        // Sixty messages, newest first. The second answer does not know the newest fifteen, so all others are fifteen places further up in it.
+        // Sixty messages, newest first. One answer does not know the newest ones, so all others are further up in it.
         var asked = 0;
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", request =>
         {
-            var known = Enumerable.Range(0, 60).Select(i => (ulong)(2000 - i)).Skip(++asked == 2 ? 15 : 0).ToArray();
-            var offset = int.Parse(System.Text.RegularExpressions.Regex.Match(request.PathAndQuery, @"[?&]offset=(\d+)").Groups[1].Value);
-            var hits = string.Join(",", known.Skip(offset).Take(25).Select(id => $"[{SearchHit(id, "hit")}]"));
+            var known = Enumerable.Range(0, 60).Select(i => (ulong)(2000 - i)).Skip(++asked == incomplete ? lacks : 0).ToArray();
+            var hits = string.Join(",", known.Skip(Number(request, "offset")).Take(Number(request, "limit")).Select(id => $"[{SearchHit(id, "hit")}]"));
             return (HttpStatusCode.OK, $$"""{"total_results":{{known.Length}},"messages":[{{hits}}]}""");
         });
         await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
 
-        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("limit", 100));
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("limit", limit));
 
         Assert.False(isError, text);
-        Assert.Contains("**Found 45 messages (Discord counts 60 in all)", text, StringComparison.Ordinal);
+        Assert.Contains($"**Found {found} messages (Discord counts 60 in all)", text, StringComparison.Ordinal);
         var ids = System.Text.RegularExpressions.Regex.Matches(text, @"\(ID: (\d+)\) \*\*\[").Select(match => match.Groups[1].Value).ToArray();
-        Assert.Equal(45, ids.Length);
+        Assert.Equal(found, ids.Length);
         Assert.Equal(ids.Distinct(), ids);
+        Assert.Equal(offsets, discord.Requests.Where(IsSearch).Select(request => Number(request, "offset")));
+
+        static int Number(FakeDiscordHandler.Recorded request, string name)
+            => int.Parse(System.Text.RegularExpressions.Regex.Match(request.PathAndQuery, $@"[?&]{name}=(\d+)").Groups[1].Value);
+    }
+
+    [Fact]
+    public async Task Server_wide_search_does_not_ask_past_the_highest_offset()
+    {
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", _ =>
+            (HttpStatusCode.OK, $$"""{"total_results":20000,"messages":[{{string.Join(",", Enumerable.Range(1, 25).Select(i => $"[{SearchHit((ulong)i, "hit")}]"))}}]}"""));
+        await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("offset", 9975), ("limit", 100));
+
+        Assert.False(isError, text);
+        Assert.Contains("**Found 25 messages (Discord counts 20000 in all)", text, StringComparison.Ordinal);
+        Assert.Single(discord.Requests, IsSearch);
     }
 
     [Fact]
