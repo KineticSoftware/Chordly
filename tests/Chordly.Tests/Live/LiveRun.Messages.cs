@@ -23,7 +23,7 @@ internal sealed partial class LiveRun
     public async Task<bool> JudgeAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        var patience = PatienceFor(tool, tries, arguments);
+        var patience = PatienceFor(tool, tries, arguments, _beforeAnotherTry);
         while (true)
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);

@@ -167,7 +167,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task ExpectSoonAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        LivePatience patience = new(20, _beforeAnotherTry);
+        var patience = PatienceFor(tool, tries: 21, arguments, _beforeAnotherTry);
         do
         {
             var (isError, text) = await RawAsync(_live, tool, arguments);
@@ -487,7 +487,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> SettledAsync(string tool, Func<bool, string, bool> right, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments); // once, so that every try is the same call
-        var patience = PatienceFor(tool, tries: 1, arguments);
+        var patience = PatienceFor(tool, tries: 1, arguments, _beforeAnotherTry);
         while (true)
         {
             var answer = await RawAsync(_live, tool, arguments);
@@ -502,11 +502,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
     /// <param name="tool">The tool. One that only reads is given a moment even when a single try was asked for.</param>
     /// <param name="tries">How many tries with the usual wait in between it is to last for.</param>
     /// <param name="arguments">Its arguments.</param>
+    /// <param name="usual">The usual wait.</param>
     /// <returns>The waits. Between searches they are longer from the start, as every try is one that a later search has to wait for.</returns>
-    private LivePatience PatienceFor(string tool, int tries, (string Name, object? Value)[] arguments)
+    internal static LivePatience PatienceFor(string tool, int tries, (string Name, object? Value)[] arguments, TimeSpan usual)
     {
         var waits = Reads(tool) ? Math.Max(tries - 1, 2) : tries - 1;
-        return LiveTurns.LimitOf(tool, arguments) == "search" ? new(waits, _beforeAnotherTry, 2 * _beforeAnotherTry) : new(waits, _beforeAnotherTry);
+        return LiveTurns.LimitOf(tool, arguments) == "search" ? new(waits, usual, 2 * usual) : new(waits, usual);
     }
 
     /// <summary>Whether a tool only reads, so that calling it again changes nothing. Chordly names its reading tools for it.</summary>
@@ -519,8 +520,8 @@ internal sealed partial class LiveRun : IAsyncDisposable
     private async Task<(bool IsError, string Text)> RawAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)
     {
         arguments = await WithServerAsync(tool, arguments);
-        var sameBot = client == _live || client == _preview; // another bot has limits of its own
-        return await Turns.TakeAsync(sameBot ? LiveTurns.LimitOf(tool, arguments) : null, () => SendAsync(client, tool, arguments));
+        var sameProcess = client == _live || client == _preview; // a process of its own keeps its own count, and none of the calls to one needs a turn
+        return await Turns.TakeAsync(sameProcess ? LiveTurns.LimitOf(tool, arguments) : null, () => SendAsync(client, tool, arguments));
     }
 
     private async Task<(bool IsError, string Text)> SendAsync(McpClient client, string tool, (string Name, object? Value)[] arguments)

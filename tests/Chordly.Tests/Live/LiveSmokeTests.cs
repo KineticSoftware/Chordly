@@ -134,7 +134,7 @@ public partial class LiveSmokeTests
         await CoverIdentityAsync(run, bot);
     }
 
-    /// <summary>All steps on the server's template, of which it can have one.</summary>
+    /// <summary>The server's template, of which it can have one, the pauses, and the first steps on auto moderation, one after the other.</summary>
     private static async Task TemplatesPartAsync(ServerScene scene, ServerThings things)
     {
         await CoverServerAloneAsync(scene, things);
@@ -422,10 +422,12 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>Waits a while for a change to take effect.</summary>
+    /// <param name="done">Whether it has.</param>
+    /// <param name="every">The time between two looks, or null to look often at first.</param>
     /// <returns>Whether it did.</returns>
-    private static async Task<bool> UntilAsync(Func<Task<bool>> done)
+    private static async Task<bool> UntilAsync(Func<Task<bool>> done, TimeSpan? every = null)
     {
-        LivePatience patience = new(15, TimeSpan.FromSeconds(2));
+        LivePatience patience = new(15, TimeSpan.FromSeconds(2), every);
         do
         {
             if (await done())

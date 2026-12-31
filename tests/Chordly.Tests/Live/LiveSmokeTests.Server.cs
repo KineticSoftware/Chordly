@@ -82,7 +82,7 @@ public partial class LiveSmokeTests
             => IdIn(await run.CallAsync("save_channel", $"{type}{suffix} channel for the server steps", ("name", $"{ServerPrefix}-{type}{suffix}"), ("type", type), ("categoryId", category)));
     }
 
-    /// <summary>The rules, webhooks and settings, which other steps neither see nor change.</summary>
+    /// <summary>The rules, webhooks and settings. Other steps read some of them meanwhile and make a rule of their own, and none checks what these steps change.</summary>
     /// <returns>What the audit log is asked about later.</returns>
     private static async Task<ServerLog> CoverServerBesideAsync(ServerScene scene, ServerThings things)
     {
@@ -1009,36 +1009,52 @@ public partial class LiveSmokeTests
     /// </summary>
     private static async Task WidgetAsync(ServerScene scene, LiveServerSettings settings, string channel)
     {
-        const int Edits = 4; // three here and one to put it back
         var run = scene.Run;
-        if (!await TakesWidgetEditsAsync(scene, settings, Edits))
+        if (await WidgetProblemAsync(scene, settings))
         {
-            run.Skip("edit_server", "the widget: Discord takes ten edits of it an hour, and earlier runs used them up");
             run.Coverage.LeaveOut("edit_server.widget");
             return;
         }
 
         await run.ShowsAsync("edit_server", "widget on, with a channel", [": widget."], ("widget", new { enabled = true, channelId = channel }));
         await run.ShowsSoonAsync("get_server", "the widget that is on", [$"Widget:\n - Enabled: True, invite channel: {channel}\n - Online: "], ("include", "widget"));
-        await run.ShowsAsync("edit_server", "the widget without a channel", [": widget."], ("widget", new { channelId = "" }));
-        await run.ShowsAsync("get_server", "the widget without a channel, still on", ["Widget:\n - Enabled: True, invite channel: none"], ("include", "widget"));
         await run.ShowsAsync("edit_server", "widget off", [": widget."], ("widget", new { enabled = false }));
-        await run.ShowsAsync("get_server", "the widget that is off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
+        await run.ShowsAsync("get_server", "the widget that is off, with its channel", [$"Widget:\n - Enabled: False, invite channel: {channel}"], ("include", "widget"));
+        await run.ShowsAsync("edit_server", "the widget without a channel", [": widget."], ("widget", new { channelId = "" }));
+        await run.ShowsAsync("get_server", "the widget without a channel, still off", ["Widget:\n - Enabled: False, invite channel: none"], ("include", "widget"));
     }
 
-    /// <summary>Whether Discord takes some more edits of the widget. Only an edit tells, so this sends the settings it has already.</summary>
-    private static async Task<bool> TakesWidgetEditsAsync(ServerScene scene, LiveServerSettings settings, int edits)
+    /// <summary>
+    /// Whether something keeps the widget from being edited as often as the steps need, which the report then says. Only an edit tells
+    /// how many more Discord takes, so this sends the settings that are there already.
+    /// </summary>
+    private static async Task<bool> WidgetProblemAsync(ServerScene scene, LiveServerSettings settings)
     {
+        const int Edits = 4; // three by the steps, and one to put it back
+        int? left;
         try
         {
             RestRequestProperties noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
             await RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}/widget", (JsonObject)settings.Before.Widget.DeepClone(), noWait, LiveStop.Token);
-            return scene.Limits?.Left(HttpMethod.Patch, "/widget") is not { } left || left >= edits;
+            left = scene.Limits?.Left(HttpMethod.Patch, "/widget");
         }
         catch (RestRateLimitedException)
         {
+            left = 0;
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
+            scene.Run.Fail("edit_server", "how many edits of the widget Discord takes", "The widget is left out, because Discord did not take an edit that changes nothing: " + e.Message);
+            return true;
+        }
+
+        if (left is null or >= Edits)
+        {
             return false;
         }
+
+        scene.Run.Skip("edit_server", $"the widget: Discord takes ten edits of it an hour, and {left} are left of the {Edits} this needs");
+        return true;
     }
 
     /// <summary>The welcome screen: all of it, then one part, which must leave the others as they are.</summary>

@@ -585,11 +585,12 @@ public partial class LiveSmokeTests
 
         private async Task SearchedAsync(string forum, ForumPosts posts)
         {
+            var betweenSearches = TimeSpan.FromSeconds(6); // later searches have to wait for every one of these
             (string, object?) here = ("channelId", forum), words = ("search", "post"), byAge = ("sortBy", "creation_time"), oldest = ("sortOrder", "asc");
             // It took Discord minutes to index a post when this was first tried (F-033), so this waits longer than one ExpectSoonAsync.
             for (var waits = 0; waits < 4; waits++)
             {
-                if (await UntilAsync(async () => (await run.QuietAsync("list_threads", here, words)).Contains("Found 3 posts", StringComparison.Ordinal)))
+                if (await UntilAsync(async () => (await run.QuietAsync("list_threads", here, words)).Contains("Found 3 posts", StringComparison.Ordinal), betweenSearches))
                 {
                     break;
                 }
@@ -604,7 +605,7 @@ public partial class LiveSmokeTests
 
             // A post can be found a while before it is in its place.
             await run.CallAsync("list_threads", "search, oldest first", here, words, byAge, oldest);
-            var ordered = await UntilAsync(async () => InOrder(await run.QuietAsync("list_threads", here, words, byAge, oldest), posts.One, posts.Two, posts.Three));
+            var ordered = await UntilAsync(async () => InOrder(await run.QuietAsync("list_threads", here, words, byAge, oldest), posts.One, posts.Two, posts.Three), betweenSearches);
             run.Check("list_threads", "the oldest post is first", ordered, "The posts are not from old to new.");
             var down = await run.CallAsync("list_threads", "search, newest first", here, words, byAge, ("sortOrder", "desc")) ?? string.Empty;
             run.Check("list_threads", "the newest post is first", InOrder(down, posts.Three, posts.Two, posts.One), "The posts are not from new to old.");
