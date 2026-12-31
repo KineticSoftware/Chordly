@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Chordly.Common;
 
@@ -23,7 +24,10 @@ internal sealed class SearchPage(int wanted) : IDisposable
     /// <summary>True when Discord has no index for the server yet.</summary>
     public bool Indexing { get; private set; }
 
-    /// <summary>Takes over one answer and adds its hits, up to the number wanted.</summary>
+    /// <summary>
+    /// Takes over one answer and adds its hits, up to the number wanted. A hit of an earlier answer is passed over: when an answer leaves
+    /// out newer messages, the others move up, and the next page repeats some of them.
+    /// </summary>
     /// <param name="answer">Discord's answer, which this disposes from now on, or null when it had no body.</param>
     /// <returns>How many groups of hits the answer had, or 0 when there is nothing more to ask for.</returns>
     public int Add(PooledJson? answer)
@@ -47,6 +51,7 @@ internal sealed class SearchPage(int wanted) : IDisposable
             Total = Math.Max(Total ?? 0, total.GetInt32());
         }
 
+        var earlier = Messages.Count;
         foreach (var group in groups.EnumerateArray())
         {
             if (!group.HasValue())
@@ -56,7 +61,7 @@ internal sealed class SearchPage(int wanted) : IDisposable
 
             foreach (var message in group.EnumerateArray())
             {
-                if (message.HasValue() && Messages.Count < wanted)
+                if (message.HasValue() && Messages.Count < wanted && !IsAmongFirst(earlier, message))
                 {
                     Messages.Add(message);
                 }
@@ -64,6 +69,29 @@ internal sealed class SearchPage(int wanted) : IDisposable
         }
 
         return groups.GetArrayLength();
+    }
+
+    /// <summary>Whether a message is one of the first ones here.</summary>
+    /// <param name="count">How many of them to look at.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>True when one of them has the same ID.</returns>
+    private bool IsAmongFirst(int count, JsonElement message)
+    {
+        if (count == 0 || message.Field("id"u8) is var id && !id.HasValue())
+        {
+            return false;
+        }
+
+        var raw = JsonMarshal.GetRawUtf8Value(id);
+        for (var i = 0; i < count; i++)
+        {
+            if (Messages[i].Field("id"u8) is var other && other.HasValue() && JsonMarshal.GetRawUtf8Value(other).SequenceEqual(raw))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Gives the memory of the answers back; the messages cannot be read after this.</summary>

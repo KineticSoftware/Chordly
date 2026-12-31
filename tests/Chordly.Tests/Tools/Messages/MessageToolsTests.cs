@@ -1016,6 +1016,29 @@ public class MessageToolsTests
     }
 
     [Fact]
+    public async Task Server_wide_search_lists_no_message_twice_and_says_that_there_are_more()
+    {
+        // Sixty messages, newest first. The second answer does not know the newest fifteen, so all others are fifteen places further up in it.
+        var asked = 0;
+        var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", request =>
+        {
+            var known = Enumerable.Range(0, 60).Select(i => (ulong)(2000 - i)).Skip(++asked == 2 ? 15 : 0).ToArray();
+            var offset = int.Parse(System.Text.RegularExpressions.Regex.Match(request.PathAndQuery, @"[?&]offset=(\d+)").Groups[1].Value);
+            var hits = string.Join(",", known.Skip(offset).Take(25).Select(id => $"[{SearchHit(id, "hit")}]"));
+            return (HttpStatusCode.OK, $$"""{"total_results":{{known.Length}},"messages":[{{hits}}]}""");
+        });
+        await using var server = await TestMcpServer.StartAsync(discord, defaultGuildId: GuildId.ToString());
+
+        var (isError, text) = await CallAsync(server, "search_messages", ("searchText", "hit"), ("limit", 100));
+
+        Assert.False(isError, text);
+        Assert.Contains("**Found 45 messages (Discord counts 60 in all)", text, StringComparison.Ordinal);
+        var ids = System.Text.RegularExpressions.Regex.Matches(text, @"\(ID: (\d+)\) \*\*\[").Select(match => match.Groups[1].Value).ToArray();
+        Assert.Equal(45, ids.Length);
+        Assert.Equal(ids.Distinct(), ids);
+    }
+
+    [Fact]
     public async Task Server_wide_search_starts_after_the_offset_and_counts_it_in_the_total()
     {
         var discord = new FakeDiscordHandler().On(HttpMethod.Get, $"/guilds/{GuildId}/messages/search", $$"""{"total_results":3,"messages":[[{{SearchHit(60, "third")}}]]}""");
