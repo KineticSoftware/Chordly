@@ -39,16 +39,25 @@ internal sealed partial class LiveRun
         return true;
     }
 
-    /// <summary>As <see cref="JudgeAsync"/>, without a line in the report, for what the run can still do something about.</summary>
+    /// <summary>
+    /// As <see cref="JudgeAsync"/>, for an answer the run can still do something about when it stays wrong: that gets no line in the
+    /// report, and neither does a right one. An error does.
+    /// </summary>
     /// <param name="tool">The tool.</param>
+    /// <param name="step">What was tried.</param>
     /// <param name="problem">What is wrong with an answer, or null when it is right.</param>
     /// <param name="tries">How long to go on asking, as for <see cref="JudgeAsync"/>.</param>
     /// <param name="arguments">The tool's arguments.</param>
-    /// <returns>What was still wrong at the end, or null when the answer was right.</returns>
-    public async Task<string?> SettlesAsync(string tool, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
+    /// <returns>What was still wrong at the end, or null when the answer was right or an error.</returns>
+    public async Task<string?> SettlesAsync(string tool, string step, Func<string, string?> problem, int tries, params (string Name, object? Value)[] arguments)
     {
         var (isError, text, wrong) = await JudgedAsync(tool, problem, tries, arguments);
-        return isError ? text : wrong;
+        if (isError)
+        {
+            Record(tool, step, Judge(text), text);
+        }
+
+        return wrong;
     }
 
     /// <summary>Calls a tool until its answer is right, an error comes or the time is over.</summary>

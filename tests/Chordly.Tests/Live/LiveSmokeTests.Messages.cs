@@ -663,12 +663,12 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>
-    /// The server-wide search. Most new messages can be found within a minute or two, but in some runs Discord still did not find one of them
-    /// after three (F-065), and nothing shows when it would. So after two minutes new messages are sent, once.
+    /// The server-wide search. Most new messages can be found within a minute or two, but in one run Discord still did not find one of them
+    /// after three (F-065), and nothing showed when it would. So after two minutes new messages are sent, once.
     /// </summary>
     private static async Task SearchingAsync(MessagePlace at, SearchSeeds seeds)
     {
-        if (await at.Run.SettlesAsync("search_messages", answer => LiveMessages.Problem(answer, [.. seeds.Ids.Values], []), tries: 41, ("searchText", seeds.Word), ("limit", 100)) is { } missing)
+        if (await at.Run.SettlesAsync("search_messages", "server-wide, the first messages to search for", answer => LiveMessages.Problem(answer, [.. seeds.Ids.Values], []), tries: 41, ("searchText", seeds.Word), ("limit", 100)) is { } missing)
         {
             at.Run.Skip("search_messages", "server-wide, the first messages to search for: Discord had not indexed all of them after two minutes, so new ones were sent. " + missing);
             await RemoveSeedsAsync(at.Run, seeds);
