@@ -14,8 +14,8 @@ public partial class LiveSmokeTests
         var guild = Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")!;
         await run.OutsideRefusalAsync(
             "get_server", "a server that does not exist", "the test sends a made-up ID.", ["Discord error 10004", "No server with that ID exists"], ("guildId", NoSuchId));
-        using var rest = LiveBot.CreateClient();
-        await new ChannelSteps(run, rest, new LiveVoice.Gateways(LiveVoice.Intents), LiveBot.Token(Environment.GetEnvironmentVariable), guild, bot).RunAsync();
+        using var rest = run.Bot.CreateClient();
+        await new ChannelSteps(run, rest, new LiveVoice.Gateways(LiveVoice.Intents), run.Bot.Token, guild, bot).RunAsync();
     }
 
     /// <summary>The steps on channels of their own: two categories, one channel of every kind, and a role.</summary>

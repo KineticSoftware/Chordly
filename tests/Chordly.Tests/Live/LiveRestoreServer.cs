@@ -12,10 +12,10 @@ namespace Chordly.Tests.Live;
 /// </summary>
 /// <param name="discord">The test bot.</param>
 /// <param name="guild">ID of the server.</param>
-/// <param name="bot">ID of the test bot.</param>
+/// <param name="bots">IDs of all the test bots, of which the first is the one that puts the settings back.</param>
 /// <param name="values">How the server should be set up.</param>
 /// <param name="warnings">Where warnings go.</param>
-internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild, ulong bot, LiveRestoreValues values, ISet<string> warnings)
+internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild, IReadOnlyList<ulong> bots, LiveRestoreValues values, ISet<string> warnings)
 {
     private const int TextType = 0, VoiceType = 2, CategoryType = 4, NewsType = 5;
 
@@ -192,39 +192,41 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
         }
         catch (RestException) when (id is not null)
         {
-            if (await OwnOverwriteAsync(id) is not null)
+            if ((await OverwritesAsync(id)).Any(overwrite => IdOf(overwrite) == bots[0]))
             {
                 throw;
             }
 
             await discord.SendAsync(
-                HttpMethod.Put, $"/channels/{id}/permissions/{bot}", new JsonObject { ["type"] = 1, ["allow"] = SendMessages, ["deny"] = "0" });
+                HttpMethod.Put, $"/channels/{id}/permissions/{bots[0]}", new JsonObject { ["type"] = 1, ["allow"] = SendMessages, ["deny"] = "0" });
             try
             {
                 await PatchServerAsync(RulesField, id);
             }
             finally
             {
-                await discord.DeleteAsync($"/channels/{id}/permissions/{bot}");
+                await discord.DeleteAsync($"/channels/{id}/permissions/{bots[0]}");
             }
         }
     }
 
-    /// <summary>The bot's own overwrite in a channel.</summary>
+    /// <summary>The permission overwrites of a channel.</summary>
     /// <param name="channel">ID of the channel.</param>
-    /// <returns>The overwrite, or null when there is none.</returns>
-    private async Task<JsonObject?> OwnOverwriteAsync(string channel)
-    {
-        var own = bot.ToString(CultureInfo.InvariantCulture);
-        return ((await discord.ObjectAsync($"/channels/{channel}"))["permission_overwrites"] as JsonArray)?
-            .OfType<JsonObject>().FirstOrDefault(overwrite => (string?)overwrite["id"] == own);
-    }
+    /// <returns>The overwrites.</returns>
+    private async Task<IEnumerable<JsonObject>> OverwritesAsync(string channel)
+        => (await discord.ObjectAsync($"/channels/{channel}"))["permission_overwrites"] is JsonArray overwrites ? overwrites.OfType<JsonObject>() : [];
+
+    /// <summary>Whom an overwrite is for.</summary>
+    /// <param name="overwrite">The overwrite.</param>
+    /// <returns>ID of the member or role, or 0 when there is none.</returns>
+    private static ulong IdOf(JsonObject overwrite)
+        => ulong.TryParse((string?)overwrite["id"], NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : 0;
 
     /// <summary>
-    /// Takes away the permission a killed run left the bot in the rules channel: an overwrite of exactly Send Messages, which is
-    /// what the live test adds.
+    /// Takes away the permission a killed run left a test bot in the rules channel: an overwrite of exactly Send Messages, which is
+    /// what the live test adds. Any of the bots can have been the one that ran.
     /// </summary>
-    /// <returns>The deletion, when it is there.</returns>
+    /// <returns>A deletion for each that is there.</returns>
     private async Task<IReadOnlyList<LiveFix>> RulesPermissionAsync()
     {
         string? channel = null;
@@ -234,12 +236,17 @@ internal sealed class LiveRestoreServer(LiveRestoreDiscord discord, ulong guild,
         }
 
         channel ??= (string?)(await discord.ObjectAsync($"/guilds/{guild}"))[RulesField];
-        if (channel is null || await OwnOverwriteAsync(channel) is not { } own || (string?)own["allow"] != SendMessages || (string?)own["deny"] != "0")
+        List<LiveFix> found = [];
+        foreach (var overwrite in channel is null ? [] : await OverwritesAsync(channel))
         {
-            return [];
+            var bot = IdOf(overwrite);
+            if (bots.Contains(bot) && (string?)overwrite["allow"] == SendMessages && (string?)overwrite["deny"] == "0")
+            {
+                found.Add(new("the bot's own permission in the rules channel", () => discord.DeleteAsync($"/channels/{channel}/permissions/{bot}")));
+            }
         }
 
-        return [new("the bot's own permission in the rules channel", () => discord.DeleteAsync($"/channels/{channel}/permissions/{bot}"))];
+        return found;
     }
 
     /// <summary>

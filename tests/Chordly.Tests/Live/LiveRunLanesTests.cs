@@ -162,4 +162,26 @@ public class LiveRunLanesTests
             throw new OperationCanceledException();
         }
     }
+
+    /// <summary>What runs beside the run, or through another process, acts as the same test bot.</summary>
+    /// <returns>A task.</returns>
+    [Fact]
+    public async Task Parts_and_other_processes_keep_the_test_bot()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+        LiveTestBot bot = new(3, "made-up");
+        var run = LiveRun.Rehearse(server.Client, server.Client, "1", bot);
+        LiveTestBot? inner = null;
+
+        await run.SideBySideAsync(("Outer", lane => lane.SideBySideAsync(("Inner", InnerAsync))));
+
+        Assert.Same(bot, inner);
+        Assert.Same(bot, run.Through(server.Client).Bot);
+
+        Task InnerAsync(LiveRun lane)
+        {
+            inner = lane.Bot;
+            return Task.CompletedTask;
+        }
+    }
 }

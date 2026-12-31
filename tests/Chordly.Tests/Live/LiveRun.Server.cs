@@ -15,9 +15,10 @@ internal sealed partial class LiveRun
     /// <param name="live">A client of the server that changes things.</param>
     /// <param name="preview">A client of the one in preview mode.</param>
     /// <param name="guildId">ID of the made-up server.</param>
+    /// <param name="bot">The test bot it is to have, or null for none.</param>
     /// <returns>The run. The clients stay the caller's to dispose of.</returns>
-    internal static LiveRun Rehearse(McpClient live, McpClient preview, string guildId)
-        => new(live, preview, dataDirectory: string.Empty, TimeSpan.Zero) { _guildId = guildId, Gateway = new(TimeProvider.System, TimeSpan.Zero) };
+    internal static LiveRun Rehearse(McpClient live, McpClient preview, string guildId, LiveTestBot? bot = null)
+        => new(live, preview, dataDirectory: string.Empty, TimeSpan.Zero) { _guildId = guildId, _bot = bot, Gateway = new(TimeProvider.System, TimeSpan.Zero) };
 
     /// <summary>
     /// Calls a tool whose answer must hold some texts, and returns the answer. Unlike <see cref="ExpectAsync"/>, a miss names only

@@ -13,7 +13,7 @@ internal sealed partial class LiveRun
     /// <param name="settings">The settings that differ; one with no value is taken away.</param>
     /// <returns>The variables.</returns>
     public Dictionary<string, string?> EnvironmentWith(string dataDirectory, params (string Name, string? Value)[] settings)
-        => EnvironmentWith(EnvironmentFor(_guildId, dataDirectory, preview: false, TokenFile), settings);
+        => EnvironmentWith(EnvironmentFor(_guildId, dataDirectory, preview: false, Bot), settings);
 
     /// <summary>Some variables with some of them changed.</summary>
     /// <param name="environment">The variables, which are changed in place.</param>

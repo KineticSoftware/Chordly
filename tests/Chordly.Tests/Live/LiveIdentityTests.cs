@@ -31,7 +31,7 @@ public class LiveIdentityTests
     [Fact]
     public void A_process_with_a_profile_is_held_to_the_test_server_and_leaves_out_what_is_not_given()
     {
-        var environment = LiveIdentity.EnvironmentFor("100000000000000007", "data", "bot.token", new LiveProfile("name", "about"));
+        var environment = LiveIdentity.EnvironmentFor("100000000000000007", "data", new LiveTestBot(1, "made-up", "bot.token"), new LiveProfile("name", "about"));
 
         Assert.Equal("100000000000000007", environment["CHORDLY_ALLOWED_GUILD_IDS"]);
         Assert.Equal("data", environment["CHORDLY_DATA_DIR"]);

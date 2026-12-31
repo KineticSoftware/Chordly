@@ -22,7 +22,7 @@ public partial class LiveSmokeTests
     private static async Task CoverMembersAsync(LiveRun run, string bot)
     {
         var accounts = LiveAccounts.Current;
-        if (accounts.Problem(bot) is { } problem)
+        if (AccountsProblem(accounts, bot, Environment.GetEnvironmentVariable) is { } problem)
         {
             run.Fail("edit_member", "find the other two bots", problem);
             return;
@@ -35,11 +35,19 @@ public partial class LiveSmokeTests
         await GuardedAsync(run, "edit_member", "start the member bot", () => CoverWithAsync(run, bot, accounts));
     }
 
+    /// <summary>What is wrong with the other two bots. They must be none of the test bots, also of those that are not running.</summary>
+    /// <param name="accounts">The other two bots.</param>
+    /// <param name="bot">ID of the bot that is running.</param>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <returns>The problem, or null.</returns>
+    internal static string? AccountsProblem(LiveAccounts accounts, string bot, Func<string, string?> environment)
+        => accounts.Problem([bot, .. LiveBotPool.Ids(environment)]);
+
     private static async Task CoverWithAsync(LiveRun run, string bot, LiveAccounts accounts)
     {
         var pause = TimeSpan.FromMilliseconds(400);
-        using var rest = LiveBot.CreateClient();
-        var listener = LiveBot.Token(Environment.GetEnvironmentVariable);
+        using var rest = run.Bot.CreateClient();
+        var listener = run.Bot.Token;
         if (accounts.MemberToken is not { } token || accounts.Member is not { } member)
         {
             await new BanSteps(run, run.TestBot(pause), rest, bot, accounts.BanTarget).RunAsync();

@@ -29,6 +29,9 @@ jobs:
     # passed as secrets, which looks like a mistake and is not: without it their values show in the public log.
     secrets:
       DISCORD_TEST_BOT_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+      DISCORD_TEST_BOT_TOKEN_2: ${{ secrets.DISCORD_TEST_BOT_TOKEN_2 }}
+      DISCORD_TEST_BOT_TOKEN_3: ${{ secrets.DISCORD_TEST_BOT_TOKEN_3 }}
+      DISCORD_TEST_BOT_TOKEN_4: ${{ secrets.DISCORD_TEST_BOT_TOKEN_4 }}
       DISCORD_TEST_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
       DISCORD_TEST_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
       DISCORD_TEST_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}

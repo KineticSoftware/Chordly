@@ -16,7 +16,7 @@ public partial class LiveSmokeTests
 
     private static async Task CoverCommunityAsync(LiveRun run, string bot)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = run.Bot.CreateClient();
         var guild = ulong.Parse(Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")!, CultureInfo.InvariantCulture);
 
         var reason = NewReasons();
@@ -77,7 +77,7 @@ public partial class LiveSmokeTests
 
     private static async Task CoverIdentityAsync(LiveRun run, string bot)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = run.Bot.CreateClient();
         await IdentityAsync(run, rest, ulong.Parse(run.GuardedServerId, CultureInfo.InvariantCulture), bot, NewReasons());
     }
 
@@ -625,7 +625,7 @@ public partial class LiveSmokeTests
             await File.WriteAllBytesAsync(banner, PictureBytes(320), LiveStop.Token);
 
             string? startedAvatar = null, startedBanner = null;
-            var first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner));
+            var first = await LiveIdentity.StartAsync(run.Bot, server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner));
             try
             {
                 await UntilAsync(() => Task.FromResult(IsApplied(first) || LiveRun.IsTooFast(first.Said)));
@@ -642,7 +642,7 @@ public partial class LiveSmokeTests
                 // Discord refused all of the profile because of the pictures, so the rest is applied without them.
                 run.Skip(Tool, "a profile with pictures at the start: " + LiveRun.TooFast);
                 await first.DisposeAsync();
-                first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test"));
+                first = await LiveIdentity.StartAsync(run.Bot, server, folder, new LiveProfile(Started, "Started by the live test"));
             }
 
             await using (first)
@@ -664,7 +664,7 @@ public partial class LiveSmokeTests
             await ReasonsArriveAsync(run, bot, "GuildUserUpdate", "a new nickname", changedReason);
 
             // The same folder and the first nickname again: what was chosen in the server comes before what is configured.
-            await using (var second = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test")))
+            await using (var second = await LiveIdentity.StartAsync(run.Bot, server, folder, new LiveProfile(Started, "Started by the live test")))
             {
                 run.Check(Tool, "a profile is applied after a restart", await UntilAsync(() => Task.FromResult(IsApplied(second))), second.Said);
                 await ShowsAsync("the nickname that was remembered", Kept);

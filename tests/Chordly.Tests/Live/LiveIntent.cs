@@ -21,9 +21,10 @@ internal sealed class LiveIntent : IDisposable
 
     private LiveIntent(RestClient rest) => _rest = rest;
 
-    /// <summary>A client for the bot the server processes use.</summary>
+    /// <summary>A client for the bot of a run.</summary>
+    /// <param name="bot">The bot, whose own intents are switched.</param>
     /// <returns>The client.</returns>
-    public static LiveIntent ForTestBot() => new(LiveBot.CreateClient());
+    public static LiveIntent For(LiveTestBot bot) => new(bot.CreateClient());
 
     /// <summary>The bot's username, which a member search can look for.</summary>
     /// <returns>The name.</returns>
