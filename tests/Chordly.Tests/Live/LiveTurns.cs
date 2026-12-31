@@ -9,6 +9,12 @@ namespace Chordly.Tests.Live;
 /// </summary>
 internal sealed class LiveTurns : IDisposable
 {
+    /// <summary>
+    /// The turn for what needs the test bot's connection to last, and for what may end it. Discord can end a bot's connections (code 4003)
+    /// when one of its privileged intents is switched, and takes it out of voice with that.
+    /// </summary>
+    public const string Connection = "connection";
+
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _turns = new(StringComparer.Ordinal);
 
     /// <summary>The limit of the whole server that a call counts against.</summary>
@@ -52,6 +58,15 @@ internal sealed class LiveTurns : IDisposable
             turn.Release();
         }
     }
+
+    /// <summary>Does something once what waits for the same turn and came before it is done.</summary>
+    /// <param name="turn">The turn, such as <see cref="Connection"/>.</param>
+    /// <param name="work">Does it.</param>
+    public Task TakeAsync(string turn, Func<Task> work) => TakeAsync(turn, async () =>
+    {
+        await work();
+        return true;
+    });
 
     public void Dispose()
     {
