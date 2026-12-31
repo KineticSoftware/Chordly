@@ -31,6 +31,7 @@ This folder has two kinds of documents. The guides are for people who run Chordl
 | [../PLAN.md](../PLAN.md) | The plan, the design and the phases |
 | [REQUIREMENTS.md](REQUIREMENTS.md) | What must be true (`R-xxx`), where each requirement came from, and how it is checked |
 | [FINDINGS.md](FINDINGS.md) | What was learned about how Discord behaves (`F-xxx`) |
+| [LIVE-TEST-RESTORE.md](LIVE-TEST-RESTORE.md) | How the live test server is put back after a run that could not do it itself |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to build, test and send a change |
 | [LIVE-TEST-FIXTURES.md](LIVE-TEST-FIXTURES.md) | What the live test needs on Discord: a server, three bots and what a person sets up once |
 | [../SECURITY.md](../SECURITY.md) | How to report a security problem |

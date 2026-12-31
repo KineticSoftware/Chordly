@@ -79,8 +79,8 @@ internal sealed class LiveServerSettings
     /// <param name="text">The server's name or description, or null.</param>
     /// <returns>The text, or null when nothing else is left of it.</returns>
     internal static string? Unmarked(string? text)
-        => text is null || !text.EndsWith(Mark.Trim(), StringComparison.Ordinal) ? text
-            : text[..^Mark.Trim().Length].TrimEnd() is { Length: > 0 } rest ? rest : null;
+        => text is null || !(" " + text).EndsWith(Mark, StringComparison.Ordinal) ? text
+            : text.Length > Mark.Length && text[..^Mark.Length].TrimEnd() is { Length: > 0 } rest ? rest : null;
 
     /// <summary>A text with the run's mark at its end, cut so that it stays within a limit.</summary>
     /// <param name="text">The text, or null.</param>

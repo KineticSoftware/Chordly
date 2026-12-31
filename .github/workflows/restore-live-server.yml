@@ -1,0 +1,120 @@
+# Puts the Discord test server back as it should be (LiveRestoreJob, see docs/LIVE-TEST-RESTORE.md). It only runs when another
+# workflow calls it: live.yml before the live test, and live-restore.yml after it. The callers see to it that no live test runs at
+# the same time.
+#
+# The server's settings are repository variables. Those that name the server or hold free text arrive here as secrets, so that
+# GitHub hides them in the log; the plain words and numbers are read from the variables below, as hiding them would replace
+# common words all through the log.
+name: Restore the live test server
+
+on:
+  workflow_call:
+    secrets:
+      DISCORD_TEST_BOT_TOKEN:
+        required: false
+      DISCORD_TEST_GUILD_ID:
+        required: false
+      DISCORD_TEST_MEMBER_TOKEN:
+        required: false
+      DISCORD_TEST_BAN_USER_ID:
+        required: false
+      CHORDLY_LIVE_SERVER_NAME:
+        required: false
+      CHORDLY_LIVE_SERVER_DESCRIPTION:
+        required: false
+      CHORDLY_LIVE_SERVER_ICON:
+        required: false
+      CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_RULES_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_UPDATES_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_AFK_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_WIDGET_CHANNEL:
+        required: false
+      CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION:
+        required: false
+      CHORDLY_LIVE_SERVER_WELCOME_CHANNELS:
+        required: false
+      CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS:
+        required: false
+      CHORDLY_LIVE_SERVER_BOT_NICKNAME:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  restore:
+    name: Restore the test server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: The test bot's secrets are set
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          GUILD: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "$GUILD" ]; then
+            echo "::error::Set the DISCORD_TEST_BOT_TOKEN and DISCORD_TEST_GUILD_ID repository secrets."
+            exit 1
+          fi
+      - name: Build
+        run: dotnet build tests/Chordly.Tests --configuration Release
+      # A skipped test counts as not run, so asking for at least one makes a skip fail. The report names nothing of the server's.
+      - name: Put the test server back
+        shell: bash
+        env:
+          CHORDLY_LIVE_RESTORE: "1"
+          CHORDLY_LIVE_RESTORE_REPORT: ${{ runner.temp }}/restore.txt
+          CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+          CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+          CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+          CHORDLY_LIVE_SERVER_NAME: ${{ secrets.CHORDLY_LIVE_SERVER_NAME }}
+          CHORDLY_LIVE_SERVER_DESCRIPTION: ${{ secrets.CHORDLY_LIVE_SERVER_DESCRIPTION }}
+          CHORDLY_LIVE_SERVER_ICON: ${{ secrets.CHORDLY_LIVE_SERVER_ICON }}
+          CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL }}
+          CHORDLY_LIVE_SERVER_RULES_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_RULES_CHANNEL }}
+          CHORDLY_LIVE_SERVER_UPDATES_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_UPDATES_CHANNEL }}
+          CHORDLY_LIVE_SERVER_AFK_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_AFK_CHANNEL }}
+          CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL }}
+          CHORDLY_LIVE_SERVER_WIDGET_CHANNEL: ${{ secrets.CHORDLY_LIVE_SERVER_WIDGET_CHANNEL }}
+          CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION: ${{ secrets.CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION }}
+          CHORDLY_LIVE_SERVER_WELCOME_CHANNELS: ${{ secrets.CHORDLY_LIVE_SERVER_WELCOME_CHANNELS }}
+          CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS: ${{ secrets.CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS }}
+          CHORDLY_LIVE_SERVER_BOT_NICKNAME: ${{ secrets.CHORDLY_LIVE_SERVER_BOT_NICKNAME }}
+          CHORDLY_LIVE_SERVER_VERIFICATION_LEVEL: ${{ vars.CHORDLY_LIVE_SERVER_VERIFICATION_LEVEL }}
+          CHORDLY_LIVE_SERVER_NOTIFICATIONS: ${{ vars.CHORDLY_LIVE_SERVER_NOTIFICATIONS }}
+          CHORDLY_LIVE_SERVER_CONTENT_FILTER: ${{ vars.CHORDLY_LIVE_SERVER_CONTENT_FILTER }}
+          CHORDLY_LIVE_SERVER_LOCALE: ${{ vars.CHORDLY_LIVE_SERVER_LOCALE }}
+          CHORDLY_LIVE_SERVER_AFK_TIMEOUT: ${{ vars.CHORDLY_LIVE_SERVER_AFK_TIMEOUT }}
+          CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH: ${{ vars.CHORDLY_LIVE_SERVER_DISCOVERY_SPLASH }}
+          CHORDLY_LIVE_SERVER_BOOST_BAR: ${{ vars.CHORDLY_LIVE_SERVER_BOOST_BAR }}
+          CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL_FLAGS: ${{ vars.CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL_FLAGS }}
+          CHORDLY_LIVE_SERVER_WIDGET: ${{ vars.CHORDLY_LIVE_SERVER_WIDGET }}
+          CHORDLY_LIVE_SERVER_WELCOME_SCREEN: ${{ vars.CHORDLY_LIVE_SERVER_WELCOME_SCREEN }}
+          CHORDLY_LIVE_SERVER_ONBOARDING: ${{ vars.CHORDLY_LIVE_SERVER_ONBOARDING }}
+          CHORDLY_LIVE_SERVER_ONBOARDING_MODE: ${{ vars.CHORDLY_LIVE_SERVER_ONBOARDING_MODE }}
+        run: |
+          status=0
+          dotnet test --project tests/Chordly.Tests --configuration Release --no-build -- --filter-class "*LiveRestoreJob" --minimum-expected-tests 1 2>&1 | sed -u 's/##\[/## [/g' || status=$?
+          if [ -f "$CHORDLY_LIVE_RESTORE_REPORT" ]; then
+            sed 's/##\[/## [/g' "$CHORDLY_LIVE_RESTORE_REPORT"
+          fi
+          exit "$status"

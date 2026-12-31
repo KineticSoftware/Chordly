@@ -194,7 +194,7 @@ public sealed class InviteTools(RestClient rest, GuildResolver guilds)
     private async Task<string> DescribeInviteAsync(string inviteCode, bool? withCounts, bool withTargetUsers, ScheduledEventId? scheduledEvent, CancellationToken cancellationToken)
     {
         var code = InviteCodes.Parse(inviteCode);
-        var invite = await DiscordErrors.RunAsync(() => rest.GetInviteAsync(code, withCounts ?? true, withExpiration: true, guildScheduledEventId: scheduledEvent?.Value, cancellationToken: cancellationToken), nameof(GetInvites));
+        var invite = await DiscordErrors.RunAsync(() => rest.GetInviteAsync(code, withCounts ?? true, withExpiration: true, guildScheduledEventId: scheduledEvent?.Value, cancellationToken: cancellationToken), "GetInvite");
         var targets = withTargetUsers ? await TargetUsersTextAsync(code, cancellationToken) : null;
         return InviteText.Details(invite, targets);
     }

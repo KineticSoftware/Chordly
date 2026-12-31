@@ -1,0 +1,47 @@
+# Puts the Discord test server back after every live test, however it ended (docs/LIVE-TEST-RESTORE.md): a run that is cancelled
+# or times out cannot be relied on to tidy up after itself. It can also be started by hand (Actions, Live restore, Run workflow).
+#
+# It has the test bot's secrets and runs after runs for pull requests, so it takes nothing from the run that set it off. After a
+# live test GitHub runs it on the default branch, and that is what is checked out; no other commit can be named.
+name: Live restore
+
+on:
+  workflow_run:
+    workflows: [Live test]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The group of live.yml, so that this never runs while a live test does.
+concurrency:
+  group: live-discord-test
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  restore:
+    name: Live restore
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'skipped' }}
+    uses: ./.github/workflows/restore-live-server.yml
+    # GitHub hides secrets in its logs, but not variables. The variables that name the server or hold free text are therefore
+    # passed as secrets, which looks like a mistake and is not: without it their values show in the public log.
+    secrets:
+      DISCORD_TEST_BOT_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+      DISCORD_TEST_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
+      DISCORD_TEST_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
+      DISCORD_TEST_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}
+      CHORDLY_LIVE_SERVER_NAME: ${{ vars.CHORDLY_LIVE_SERVER_NAME }}
+      CHORDLY_LIVE_SERVER_DESCRIPTION: ${{ vars.CHORDLY_LIVE_SERVER_DESCRIPTION }}
+      CHORDLY_LIVE_SERVER_ICON: ${{ vars.CHORDLY_LIVE_SERVER_ICON }}
+      CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_SYSTEM_CHANNEL }}
+      CHORDLY_LIVE_SERVER_RULES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_RULES_CHANNEL }}
+      CHORDLY_LIVE_SERVER_UPDATES_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_UPDATES_CHANNEL }}
+      CHORDLY_LIVE_SERVER_AFK_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_AFK_CHANNEL }}
+      CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_SAFETY_ALERTS_CHANNEL }}
+      CHORDLY_LIVE_SERVER_WIDGET_CHANNEL: ${{ vars.CHORDLY_LIVE_SERVER_WIDGET_CHANNEL }}
+      CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION: ${{ vars.CHORDLY_LIVE_SERVER_WELCOME_DESCRIPTION }}
+      CHORDLY_LIVE_SERVER_WELCOME_CHANNELS: ${{ vars.CHORDLY_LIVE_SERVER_WELCOME_CHANNELS }}
+      CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS: ${{ vars.CHORDLY_LIVE_SERVER_ONBOARDING_CHANNELS }}
+      CHORDLY_LIVE_SERVER_BOT_NICKNAME: ${{ vars.CHORDLY_LIVE_SERVER_BOT_NICKNAME }}

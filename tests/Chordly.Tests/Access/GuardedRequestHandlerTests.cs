@@ -148,19 +148,83 @@ public class GuardedRequestHandlerTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.OK)]
-    [InlineData(HttpStatusCode.Forbidden)]
-    public async Task An_invite_discord_hides_and_no_list_holds_is_not_deleted(HttpStatusCode list)
+    [InlineData(HttpStatusCode.OK, "ABC")]
+    [InlineData(HttpStatusCode.OK, "abcd")]
+    [InlineData(HttpStatusCode.OK, "ab")]
+    [InlineData(HttpStatusCode.Forbidden, "")]
+    public async Task An_invite_discord_hides_and_no_list_holds_is_not_deleted(HttpStatusCode list, string listed)
     {
         var discord = Discord()
             .On(HttpMethod.Get, "/invites/abc", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden)
-            .On(HttpMethod.Get, $"/guilds/{Mine}/invites", list == HttpStatusCode.OK ? "[" + FakeDiscordHandler.InviteJson("ABC", 5, guildId: 100) + "]" : FakeDiscordHandler.Error(50013, "Missing Permissions"), list);
+            .On(HttpMethod.Get, $"/guilds/{Mine}/invites", list == HttpStatusCode.OK ? "[" + FakeDiscordHandler.InviteJson(listed, 5, guildId: 100) + "]" : FakeDiscordHandler.Error(50013, "Missing Permissions"), list);
         using var rest = discord.CreateClient(Policies.From(new() { AllowedGuildIds = Mine }));
 
         var refused = await Assert.ThrowsAsync<RestException>(() => rest.DeleteInviteAsync("abc", cancellationToken: TestContext.Current.CancellationToken));
 
         Assert.Equal(50013, refused.Error?.Code);
         NothingChanged(discord);
+    }
+
+    /// <summary>Both ways round, as the order in which the servers are searched is not promised.</summary>
+    /// <param name="holder">The server whose list holds the invite; the other one refuses.</param>
+    /// <param name="other">The other server.</param>
+    [Theory]
+    [InlineData(Mine, Theirs)]
+    [InlineData(Theirs, Mine)]
+    public async Task A_hidden_invite_is_found_when_another_allowed_server_refuses_its_list(string holder, string other)
+    {
+        var discord = HiddenInvite()
+            .On(HttpMethod.Get, $"/guilds/{holder}/invites", "[" + FakeDiscordHandler.InviteJson("abc", 5) + "]")
+            .On(HttpMethod.Get, $"/guilds/{other}/invites", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden)
+            .On(HttpMethod.Delete, "/invites/abc", FakeDiscordHandler.InviteJson("abc", 5));
+
+        using var response = await DeleteInviteAsync(discord, $"{Mine},{Theirs}");
+
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal("DELETE /invites/abc", Sent(discord).Last());
+    }
+
+    /// <summary>NetCord waits and tries again only when it is told of the limit; the first refusal reads as a missing permission.</summary>
+    /// <param name="limited">The server whose list was asked for too often; the other one does not hold the invite.</param>
+    /// <param name="other">The other server.</param>
+    [Theory]
+    [InlineData(Mine, Theirs)]
+    [InlineData(Theirs, Mine)]
+    public async Task A_rate_limit_on_a_list_is_passed_on(string limited, string other)
+    {
+        var discord = HiddenInvite()
+            .On(HttpMethod.Get, $"/guilds/{limited}/invites", """{"message":"You are being rate limited.","retry_after":1}""", HttpStatusCode.TooManyRequests)
+            .On(HttpMethod.Get, $"/guilds/{other}/invites", "[]");
+
+        using var response = await DeleteInviteAsync(discord, $"{Mine},{Theirs}");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        NothingChanged(discord);
+    }
+
+    [Fact]
+    public async Task An_invite_of_no_server_is_not_deleted()
+    {
+        var discord = Discord().On(HttpMethod.Get, "/invites/abc", """{"code":"abc","type":1,"channel":{"id":"9","type":3,"name":"friends"}}""");
+
+        await Assert.ThrowsAsync<McpException>(() => DeleteInviteAsync(discord, Mine));
+
+        NothingChanged(discord);
+    }
+
+    /// <summary>A Discord that does not show invite abc, as it is for other people.</summary>
+    private static FakeDiscordHandler HiddenInvite()
+        => Discord().On(HttpMethod.Get, "/invites/abc", FakeDiscordHandler.Error(50013, "Missing Permissions"), HttpStatusCode.Forbidden);
+
+    /// <summary>Asks the guard itself to delete invite abc.</summary>
+    /// <param name="discord">The Discord behind it.</param>
+    /// <param name="allowed">The allowed servers.</param>
+    /// <returns>What the guard answers.</returns>
+    private static async Task<HttpResponseMessage> DeleteInviteAsync(FakeDiscordHandler discord, string allowed)
+    {
+        using var guard = Guard(discord, allowed);
+        using var request = new HttpRequestMessage(HttpMethod.Delete, "https://discord.com/api/v10/invites/abc");
+        return await guard.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -416,8 +480,8 @@ public class GuardedRequestHandlerTests
         return covered;
     }
 
-    private static NetCord.Rest.IRestRequestHandler Guard(FakeDiscordHandler inner, string? direct = null)
-        => Chordly.Access.GuardedRequestHandler.Wrap(inner, Policies.From(new ChordlyOptions { AllowedGuildIds = Mine, DirectMessages = direct }));
+    private static NetCord.Rest.IRestRequestHandler Guard(FakeDiscordHandler inner, string allowed = Mine, string? direct = null)
+        => Chordly.Access.GuardedRequestHandler.Wrap(inner, Policies.From(new ChordlyOptions { AllowedGuildIds = allowed, DirectMessages = direct }));
 
     /// <summary>Every look-up says the thing is in the given server; everything else succeeds.</summary>
     private static HttpResponseMessage Answer(FakeDiscordHandler.Recorded request, string server)

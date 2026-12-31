@@ -248,7 +248,10 @@ public partial class LiveSmokeTests
 
             var one = await SaveAsync(
                 "create_thread", "a post with a tag and its own settings", ("channelId", on.Forum), ("name", Name + "post one"), ("content", "one"), ("tagIds", gamma), ("autoArchiveMinutes", 60), ("slowmode", 5));
+            // Discord sorts posts by the whole second they were made in (F-063), so no two of these may share one.
+            await Task.Delay(s_postGap, LiveStop.Token);
             var two = await SaveAsync("create_thread", "a post with two tags", ("channelId", on.Forum), ("name", Name + "post two"), ("content", "two"), ("tagIds", $"{gamma},{alpha}"));
+            await Task.Delay(s_postGap, LiveStop.Token);
             var three = await SaveAsync("create_thread", "a post without tags", ("channelId", on.Forum), ("name", Name + "post three"), ("content", "three"));
             if (one is null || two is null || three is null)
             {
@@ -266,6 +269,9 @@ public partial class LiveSmokeTests
             await ThreadKeptAsync("save_channel", "a post starts with the forum's slowmode for new threads", three, new() { ["rate_limit_per_user"] = 25 });
             return new(one, two, three, alpha, gamma);
         }
+
+        /// <summary>The time between two posts whose order is checked: over a second, with room for a request that is quicker than the one before.</summary>
+        private static readonly TimeSpan s_postGap = TimeSpan.FromSeconds(2);
 
         private sealed record ForumPosts(string One, string Two, string Three, string Alpha, string Gamma);
 

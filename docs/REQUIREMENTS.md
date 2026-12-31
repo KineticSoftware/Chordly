@@ -206,6 +206,7 @@ The plan is in [PLAN.md](../PLAN.md) §17.
 | R-120 | Direct messages and mentions of the bot can be fetched by a tool, using no privileged intent | User | Phase 6 | Tests with a fake gateway; a live check on the scratch server | Parked | Parked 2026-12-23 until the server itself can keep such a chat from reaching other channels (PLAN.md §17) |
 | R-121 | A change to existing channels, roles and overwrites can be planned, applied only if nothing drifted, and restored | User | Phase 6 | Tests for drift, partial failure and restore | Planned | |
 | R-122 | A set of new categories, channels and roles can be planned, applied and removed again | User | Phase 6 | Tests; a live check on the scratch server | Planned | Built only if the owner says so after change plans work (PLAN.md §17) |
+| R-123 | The live test server is put back before and after every live test, however the test ended, without the run's help, changing nothing in any other server and naming nothing of the server's in a log | User | Phase 6 | Tests against the fake Discord; a run on the test server | In progress | `LiveRestoreJob`, `restore-live-server.yml`, `live-restore.yml` and `live.yml`; docs/LIVE-TEST-RESTORE.md. First run against Discord 2026-12-30, with nothing to put back |
 
 ## Milestone close-out checklist
 

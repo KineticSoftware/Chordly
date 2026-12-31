@@ -216,6 +216,9 @@ public partial class LiveSmokeTests
         }
     }
 
+    /// <summary>How often a channel is read, three seconds apart, before a message that was deleted must be off its list.</summary>
+    private const int DeletedTries = 5;
+
     private static async Task DeletingAsync(MessagePlace at)
     {
         var (run, channel) = (at.Run, at.Main);
@@ -232,7 +235,8 @@ public partial class LiveSmokeTests
 
         var (kept, gone) = (ids[3], ids[..3].ToArray());
         await run.CallAsync("delete_message", "three at once", ("channelId", channel), ("messageIds", gone), ("reason", at.Reason));
-        await run.JudgeAsync("read_messages", "without the three", answer => LiveMessages.Problem(answer, [kept], gone), tries: 1, ("channelId", channel));
+        // Discord can still list a message for a moment after it was deleted (F-063).
+        await run.JudgeAsync("read_messages", "without the three", answer => LiveMessages.Problem(answer, [kept], gone), tries: DeletedTries, ("channelId", channel));
         await run.ExpectSoonAsync("get_audit_log", "the reason of a bulk delete", [LiveMessages.Reason(at.Reason)], ("userId", at.Bot), ("actionType", "MessageBulkDelete"), ("limit", 10));
 
         // An ID made for the time it stands for is enough: Discord goes by the ID, and the run cannot have a message that old.
@@ -249,7 +253,7 @@ public partial class LiveSmokeTests
         }
 
         await run.CallAsync("delete_message", "a webhook's message, as the bot", ("channelId", channel), ("messageId", theirs));
-        await run.JudgeAsync("read_messages", "without the webhook's message", answer => LiveMessages.Problem(answer, [theirsToo, kept], [theirs]), tries: 1, ("channelId", channel));
+        await run.JudgeAsync("read_messages", "without the webhook's message", answer => LiveMessages.Problem(answer, [theirsToo, kept], [theirs]), tries: DeletedTries, ("channelId", channel));
 
         (string, object?)[] own = [("channelId", channel), ("targetType", "member"), ("targetId", at.Bot)];
         if (await run.CallAsync("set_channel_permissions", "take Manage Messages from the bot", [.. own, ("denyPermissions", "MANAGE_MESSAGES")]) is null)
@@ -260,7 +264,7 @@ public partial class LiveSmokeTests
         const string Why = "without Manage Messages the bot can only delete its own messages.";
         await run.RefusalAsync("delete_message", "a webhook's message, without Manage Messages", Why, ["Discord error 50013", "Manage Messages"], ("channelId", channel), ("messageId", theirsToo));
         await run.CallAsync("delete_message", "its own, without Manage Messages", ("channelId", channel), ("messageId", kept));
-        await run.JudgeAsync("read_messages", "what it could and could not delete", answer => LiveMessages.Problem(answer, [theirsToo], [kept]), tries: 1, ("channelId", channel));
+        await run.JudgeAsync("read_messages", "what it could and could not delete", answer => LiveMessages.Problem(answer, [theirsToo], [kept]), tries: DeletedTries, ("channelId", channel));
         await run.CallAsync("remove_channel_permissions", "give Manage Messages back", own);
     }
 

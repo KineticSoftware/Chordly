@@ -302,10 +302,14 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
                 owner = read(json.RootElement);
             }
         }
-        else if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith(InvitePath, StringComparison.Ordinal)
-            && await FindInviteAsync(apiRoot, path[InvitePath.Length..], cancellationToken) is { } guild)
+        else if (response.StatusCode == HttpStatusCode.Forbidden && path.StartsWith(InvitePath, StringComparison.Ordinal))
         {
-            response.Dispose();
+            var (guild, limited) = await FindInviteAsync(apiRoot, path[InvitePath.Length..], cancellationToken);
+            if (guild is null)
+            {
+                return await RelayAsync(limited ?? response, cancellationToken);
+            }
+
             owner = new Owner(guild);
         }
         else
@@ -330,13 +334,24 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
     /// <param name="apiRoot">The API root.</param>
     /// <param name="code">The invite's code.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The server it belongs to, or null when it is in no list the bot may read.</returns>
-    private async Task<GuildId?> FindInviteAsync(string apiRoot, string code, CancellationToken cancellationToken)
+    /// <returns>
+    /// The server it belongs to, or null when it is in no list the bot may read. Then also Discord's answer when it was asked for a
+    /// list too often, so that the request is tried again instead of being told it lacks a permission.
+    /// </returns>
+    private async Task<(GuildId? Guild, HttpResponseMessage? Limited)> FindInviteAsync(string apiRoot, string code, CancellationToken cancellationToken)
     {
+        HttpResponseMessage? limited = null;
         foreach (var guild in policy.ListedServers)
         {
             using var lookup = new HttpRequestMessage(HttpMethod.Get, string.Create(CultureInfo.InvariantCulture, $"{apiRoot}guilds/{guild}/invites"));
-            using var response = await inner.SendAsync(lookup, cancellationToken);
+            var answer = await inner.SendAsync(lookup, cancellationToken);
+            if (answer.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                limited = answer;
+                continue;
+            }
+
+            using var response = answer;
             if (!response.IsSuccessStatusCode)
             {
                 continue;
@@ -348,12 +363,12 @@ internal sealed class GuardedRequestHandler(IRestRequestHandler inner, AccessPol
             {
                 if (invite.TryGetProperty("code", out var listed) && listed.ValueEquals(code))
                 {
-                    return guild;
+                    return (guild, null);
                 }
             }
         }
 
-        return null;
+        return (null, limited);
     }
 
     /// <summary>Refuses an owner that is outside the limits.</summary>

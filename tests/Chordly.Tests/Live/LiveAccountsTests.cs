@@ -57,6 +57,13 @@ public class LiveAccountsTests
     [Fact]
     public void The_id_is_in_the_token() => Assert.Equal(Bot, LiveAccounts.IdOf(FakeDiscordHandler.Token));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("a.b")]
+    [InlineData("!!.b.c")]
+    [InlineData("aGVsbG8.b.c")]
+    public void What_is_no_bot_token_has_no_id(string? token) => Assert.Null(LiveAccounts.IdOf(token));
+
     private static string Token(string id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(id)).TrimEnd('=') + ".abcdef.0123456789";
 
     private static LiveAccounts Read(string? token, string? target)
