@@ -7,9 +7,9 @@ namespace Chordly.Tests.Live;
 /// What the live test makes under its own name, and the way to remove it. Every name is checked here, strictly, so that nothing
 /// else is ever deleted. Invites, webhooks, threads and stage instances go with their channel.
 /// </summary>
-/// <param name="discord">The test bot.</param>
+/// <param name="bots">The test bots. The first removes what is the server's, but for a channel that only another one sees.</param>
 /// <param name="guild">ID of the server.</param>
-internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong guild)
+internal sealed partial class LiveRestoreSweep(IReadOnlyList<LiveRestoreAccount> bots, ulong guild)
 {
     private const int CategoryType = 4;
 
@@ -17,6 +17,7 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
     /// <returns>The parts.</returns>
     public IEnumerable<LivePart> Parts()
     {
+        var discord = bots[0].Discord;
         yield return new("AutoMod rules", () => LookAsync(
             "an AutoMod rule of the live test",
             () => discord.ListAsync($"/guilds/{guild}/auto-moderation/rules"),
@@ -37,7 +38,11 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
             () => discord.ListAsync($"/guilds/{guild}/emojis"),
             "id",
             id => discord.DeleteAsync($"/guilds/{guild}/emojis/{id}")));
-        yield return new("application emoji", ApplicationEmojiAsync);
+        foreach (var bot in bots)
+        {
+            yield return new(bot.Who + "'s application emoji", () => ApplicationEmojiAsync(bot));
+        }
+
         yield return new("stickers", () => LookAsync(
             "a sticker of the live test",
             () => discord.ListAsync($"/guilds/{guild}/stickers"),
@@ -45,16 +50,11 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
             id => discord.DeleteAsync($"/guilds/{guild}/stickers/{id}")));
         yield return new("sounds", () => LookAsync(
             "a sound of the live test",
-            () => ItemsAsync($"/guilds/{guild}/soundboard-sounds"),
+            () => ItemsAsync(discord, $"/guilds/{guild}/soundboard-sounds"),
             "sound_id",
             id => discord.DeleteAsync($"/guilds/{guild}/soundboard-sounds/{id}")));
 
-        // Categories last, so that what is in one does not move out of it first.
-        yield return new("channels", () => LookAsync(
-            "a channel of the live test",
-            async () => [.. (await discord.ListAsync($"/guilds/{guild}/channels")).OrderBy(channel => (int?)channel["type"] == CategoryType)],
-            "id",
-            id => discord.DeleteAsync($"/channels/{id}")));
+        yield return new("channels", ChannelsAsync);
 
         // A bot may not delete the role of an integration.
         yield return new("roles", () => LookAsync(
@@ -93,23 +93,50 @@ internal sealed partial class LiveRestoreSweep(LiveRestoreDiscord discord, ulong
         return found;
     }
 
-    /// <summary>The application emoji, which belong to the bot and not to the server.</summary>
-    /// <returns>A deletion for each of the test's.</returns>
-    private async Task<IReadOnlyList<LiveFix>> ApplicationEmojiAsync()
+    /// <summary>
+    /// The channels. The live test hides one from everybody but the bot that runs, and Discord leaves such a channel out of the list
+    /// of any other bot and does not let it delete the channel. So every bot is asked, and a channel is deleted by the first that sees it.
+    /// </summary>
+    /// <returns>A deletion for each of the test's, categories last, so that what is in one does not move out of it first.</returns>
+    private async Task<IReadOnlyList<LiveFix>> ChannelsAsync()
     {
-        var application = (string?)(await discord.ObjectAsync($"/applications/@me"))["id"];
+        List<LiveFix> found = [], categories = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (var bot in bots)
+        {
+            foreach (var channel in await bot.Discord.ListAsync($"/guilds/{guild}/channels"))
+            {
+                if (IsTestName((string?)channel["name"]) && (string?)channel["id"] is { } id && seen.Add(id))
+                {
+                    var what = bot == bots[0] ? "a channel of the live test" : $"a channel of the live test that only {bot.Who} sees";
+                    ((int?)channel["type"] == CategoryType ? categories : found).Add(new(what, () => bot.Discord.DeleteAsync($"/channels/{id}")));
+                }
+            }
+        }
+
+        found.AddRange(categories);
+        return found;
+    }
+
+    /// <summary>The application emoji, which belong to the bot and not to the server.</summary>
+    /// <param name="bot">The bot.</param>
+    /// <returns>A deletion for each of the test's.</returns>
+    private static async Task<IReadOnlyList<LiveFix>> ApplicationEmojiAsync(LiveRestoreAccount bot)
+    {
+        var application = (string?)(await bot.Discord.ObjectAsync($"/applications/@me"))["id"];
         return await LookAsync(
-            "an application emoji of the live test",
-            () => ItemsAsync($"/applications/{application}/emojis"),
+            bot.Who + "'s application emoji of the live test",
+            () => ItemsAsync(bot.Discord, $"/applications/{application}/emojis"),
             "id",
-            id => discord.DeleteAsync($"/applications/{application}/emojis/{id}"));
+            id => bot.Discord.DeleteAsync($"/applications/{application}/emojis/{id}"));
     }
 
     /// <summary>A list that Discord sends inside an object.</summary>
+    /// <param name="bot">The bot that asks.</param>
     /// <param name="route">The route.</param>
     /// <returns>The list's objects.</returns>
-    private async Task<IReadOnlyList<JsonObject>> ItemsAsync(FormattableString route)
-        => (await discord.ObjectAsync(route))["items"] is JsonArray items ? [.. items.OfType<JsonObject>()] : throw new LiveRestoreException("Discord sent no list.");
+    private static async Task<IReadOnlyList<JsonObject>> ItemsAsync(LiveRestoreDiscord bot, FormattableString route)
+        => (await bot.ObjectAsync(route))["items"] is JsonArray items ? [.. items.OfType<JsonObject>()] : throw new LiveRestoreException("Discord sent no list.");
 
     [GeneratedRegex(@"\Achordly[-_]live(?:[-_ ]|\z)")]
     private static partial Regex TestName();

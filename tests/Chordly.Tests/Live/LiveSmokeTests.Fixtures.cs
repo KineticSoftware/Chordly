@@ -8,7 +8,7 @@ public partial class LiveSmokeTests
     private static async Task CoverFixturesAsync(LiveRun run, string bot)
     {
         var channel = IdIn(await run.QuietAsync("list_channels", ("nameContains", LiveFixtures.ChannelName)));
-        var found = channel is null ? null : await LiveFixtures.FindAsync(channel);
+        var found = channel is null ? null : await LiveFixtures.FindAsync(run.Bot, channel);
         var happening = (await run.QuietAsync("get_events")).Split('\n').FirstOrDefault(line => line.Contains(LiveFixtures.EventName, StringComparison.Ordinal));
         if (found is null || IdIn(happening) is not { } eventId)
         {

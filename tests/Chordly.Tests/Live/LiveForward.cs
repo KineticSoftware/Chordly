@@ -26,15 +26,16 @@ internal static class LiveForward
         ["Forwarded message (original author unknown): ", Text, "(Attachment ID: ", "`" + FileName + "`", "Embed: `" + Title + "`"];
 
     /// <summary>Posts a message with text, an embed and a file in one channel, and forwards it to another.</summary>
+    /// <param name="bot">The test bot of the run.</param>
     /// <param name="from">ID of the channel the message is posted in.</param>
     /// <param name="to">ID of the channel it is forwarded to.</param>
     /// <returns>ID of the forward.</returns>
-    public static async Task<string> PostAsync(string from, string to)
+    public static async Task<string> PostAsync(LiveTestBot bot, string from, string to)
     {
         var source = ulong.Parse(from, System.Globalization.CultureInfo.InvariantCulture);
         var target = ulong.Parse(to, System.Globalization.CultureInfo.InvariantCulture);
         var cancellationToken = LiveStop.Token;
-        using var rest = LiveBot.CreateClient();
+        using var rest = bot.CreateClient();
         using var file = new MemoryStream("chordly live test"u8.ToArray());
         var message = await rest.SendMessageAsync(source, Source(file), cancellationToken: cancellationToken);
         var forward = await rest.SendMessageAsync(target, ForwardOf(source, message.Id), cancellationToken: cancellationToken);

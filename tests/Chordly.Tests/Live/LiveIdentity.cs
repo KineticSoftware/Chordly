@@ -31,11 +31,12 @@ internal sealed class LiveIdentity : IAsyncDisposable
     public string Said => _said.LastOrDefault() ?? "The process said nothing about the profile.";
 
     /// <summary>Starts a process and waits until it can be called.</summary>
+    /// <param name="bot">The test bot of the run.</param>
     /// <param name="guildId">The only server it may act in.</param>
     /// <param name="dataDirectory">Where it keeps the names it is to remember.</param>
     /// <param name="profile">The profile it applies.</param>
     /// <returns>The process.</returns>
-    public static async Task<LiveIdentity> StartAsync(string guildId, string dataDirectory, LiveProfile profile)
+    public static async Task<LiveIdentity> StartAsync(LiveTestBot bot, string guildId, string dataDirectory, LiveProfile profile)
     {
         ConcurrentQueue<string> said = new();
         var transport = new StdioClientTransport(new StdioClientTransportOptions
@@ -43,7 +44,7 @@ internal sealed class LiveIdentity : IAsyncDisposable
             Name = "chordly-identity",
             Command = "dotnet",
             Arguments = [typeof(ServiceCollectionExtensions).Assembly.Location],
-            EnvironmentVariables = EnvironmentFor(guildId, dataDirectory, Environment.GetEnvironmentVariable("CHORDLY_DISCORD_TOKEN_FILE"), profile),
+            EnvironmentVariables = EnvironmentFor(guildId, dataDirectory, bot, profile),
             StandardErrorLines = line =>
             {
                 if (line.Contains("bot identity", StringComparison.Ordinal))
@@ -71,12 +72,12 @@ internal sealed class LiveIdentity : IAsyncDisposable
     /// <summary>What the process is started with: as the run's own, and the profile.</summary>
     /// <param name="guildId">The only server it may act in.</param>
     /// <param name="dataDirectory">Where it keeps the names it is to remember.</param>
-    /// <param name="tokenFile">The developer's CHORDLY_DISCORD_TOKEN_FILE, if set.</param>
+    /// <param name="bot">The test bot of the run.</param>
     /// <param name="profile">The profile it applies.</param>
     /// <returns>The variables; one with no value is taken away from the process.</returns>
-    internal static Dictionary<string, string?> EnvironmentFor(string guildId, string dataDirectory, string? tokenFile, LiveProfile profile)
+    internal static Dictionary<string, string?> EnvironmentFor(string guildId, string dataDirectory, LiveTestBot bot, LiveProfile profile)
     {
-        var environment = LiveRun.EnvironmentFor(guildId, dataDirectory, preview: false, tokenFile);
+        var environment = LiveRun.EnvironmentFor(guildId, dataDirectory, preview: false, bot);
         environment["CHORDLY_BOT_APPLY_IDENTITY"] = "true";
         environment["CHORDLY_BOT_NICKNAME"] = profile.Nickname;
         environment["CHORDLY_BOT_BIO"] = profile.Bio;

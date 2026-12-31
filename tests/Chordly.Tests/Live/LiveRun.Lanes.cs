@@ -28,6 +28,7 @@ internal sealed partial class LiveRun
         var lanes = Array.ConvertAll(parts, _ => new LiveRun(_live, _preview, _dataDirectory, _beforeAnotherTry)
         {
             _guildId = _guildId,
+            _bot = _bot,
             _takeServer = _takeServer,
             NoRoleEdits = NoRoleEdits,
             Coverage = Coverage,

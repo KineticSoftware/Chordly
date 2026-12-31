@@ -4,7 +4,7 @@ namespace Chordly.Tests.Live;
 public class LiveContainerTests
 {
     private static Dictionary<string, string?> Environment()
-        => LiveContainer.EnvironmentFor(LiveRun.EnvironmentFor("100000000000000007", "data", preview: false, "test-bot.token"), "the bot token", "the http token");
+        => LiveContainer.EnvironmentFor(LiveRun.EnvironmentFor("100000000000000007", "data", preview: false, new LiveTestBot(1, "made-up", "test-bot.token")), "the bot token", "the http token");
 
     [Fact]
     public void No_value_is_on_the_command_line()
@@ -38,4 +38,32 @@ public class LiveContainerTests
     [InlineData("", null)]
     public void The_port_is_read_from_Dockers_answer(string answer, string? address)
         => Assert.Equal(address, LiveContainer.AddressIn(answer)?.ToString());
+
+    /// <summary>Docker is given the token of the bot that runs and no other, neither another test bot's nor the member bot's.</summary>
+    [Fact]
+    public void Docker_gets_one_bots_token()
+    {
+        var environment = Environment();
+
+        Assert.Equal("the bot token", environment["CHORDLY_DISCORD_TOKEN"]);
+        Assert.All(LiveTestBot.NoTokens().Keys.Where(name => name != "CHORDLY_DISCORD_TOKEN"), name => Assert.True(environment.TryGetValue(name, out var value) && value is null, name));
+    }
+
+    /// <summary>What needs no token, such as removing the container, is run without any.</summary>
+    [Fact]
+    public void Docker_gets_no_token_for_the_rest()
+    {
+        IReadOnlyDictionary<string, string?>? given = null;
+
+        _ = LiveContainer.DockerAsync(
+            (_, _, environment) =>
+            {
+                given = environment;
+                return Task.FromResult<LiveExit>(null!);
+            },
+            ["rm", "name"]);
+
+        Assert.NotNull(given);
+        Assert.All(LiveTestBot.NoTokens().Keys, name => Assert.True(given.TryGetValue(name, out var value) && value is null, name));
+    }
 }

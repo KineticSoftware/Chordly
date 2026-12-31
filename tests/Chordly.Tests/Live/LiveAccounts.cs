@@ -37,11 +37,11 @@ internal sealed record LiveAccounts(string? MemberToken, string? BanTarget)
     }
 
     /// <summary>Why the bots must not be used, or null. No account may be another one, or a step could remove the wrong bot.</summary>
-    /// <param name="bot">User ID of the test bot.</param>
+    /// <param name="bots">User IDs of the test bots, that of the run and any others that are set.</param>
     /// <returns>What is wrong, without any ID, or null.</returns>
-    public string? Problem(string bot)
-        => Member is not null && Member == bot ? $"{MemberVariable} is the test bot's own token; it must be another bot's."
-            : BanTarget is not null && (BanTarget == bot || BanTarget == Member) ? $"{BanVariable} is the ID of a bot that is in the test server; it must be one that is in no server."
+    public string? Problem(params string[] bots)
+        => Member is not null && bots.Contains(Member) ? $"{MemberVariable} is the token of a test bot; it must be another bot's."
+            : BanTarget is not null && (bots.Contains(BanTarget) || BanTarget == Member) ? $"{BanVariable} is the ID of a bot that is in the test server; it must be one that is in no server."
             : null;
 
     /// <summary>A note without the bots' IDs or the token, because the report is public.</summary>

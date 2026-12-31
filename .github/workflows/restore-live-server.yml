@@ -12,6 +12,12 @@ on:
     secrets:
       DISCORD_TEST_BOT_TOKEN:
         required: false
+      DISCORD_TEST_BOT_TOKEN_2:
+        required: false
+      DISCORD_TEST_BOT_TOKEN_3:
+        required: false
+      DISCORD_TEST_BOT_TOKEN_4:
+        required: false
       DISCORD_TEST_GUILD_ID:
         required: false
       DISCORD_TEST_MEMBER_TOKEN:
@@ -83,6 +89,9 @@ jobs:
           CHORDLY_LIVE_RESTORE: "1"
           CHORDLY_LIVE_RESTORE_REPORT: ${{ runner.temp }}/restore.txt
           CHORDLY_DISCORD_TOKEN: ${{ secrets.DISCORD_TEST_BOT_TOKEN }}
+          CHORDLY_LIVE_BOT_TOKEN_2: ${{ secrets.DISCORD_TEST_BOT_TOKEN_2 }}
+          CHORDLY_LIVE_BOT_TOKEN_3: ${{ secrets.DISCORD_TEST_BOT_TOKEN_3 }}
+          CHORDLY_LIVE_BOT_TOKEN_4: ${{ secrets.DISCORD_TEST_BOT_TOKEN_4 }}
           CHORDLY_LIVE_GUILD_ID: ${{ secrets.DISCORD_TEST_GUILD_ID }}
           CHORDLY_LIVE_MEMBER_TOKEN: ${{ secrets.DISCORD_TEST_MEMBER_TOKEN }}
           CHORDLY_LIVE_BAN_USER_ID: ${{ secrets.DISCORD_TEST_BAN_USER_ID }}

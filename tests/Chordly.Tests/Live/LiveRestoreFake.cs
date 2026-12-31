@@ -21,9 +21,14 @@ internal sealed class LiveRestoreFake
 
     private int _pictures;
 
+    /// <summary>The first test bot, which most tests are about.</summary>
+    private readonly Account _first = new(Bot);
+
+    private readonly Dictionary<string, Account> _others = new(StringComparer.Ordinal);
+
     public LiveRestoreFake()
     {
-        Handler.Override = Answer;
+        Handler.Override = request => Answer(_first, request);
         Lists[$"/guilds/{Guild}/channels"] = [Channel(General, "general"), Channel(Rules, "rules"), Channel(Lounge, "lounge", 2)];
         foreach (var path in (string[])
             [
@@ -39,7 +44,7 @@ internal sealed class LiveRestoreFake
         Members[Member] = new JsonObject { ["nick"] = null, ["flags"] = 0, ["mute"] = false, ["deaf"] = false, ["roles"] = new JsonArray() };
     }
 
-    public FakeDiscordHandler Handler { get; } = new();
+    public FakeDiscordHandler Handler => _first.Handler;
 
     public JsonObject Server { get; } = new()
     {
@@ -70,11 +75,14 @@ internal sealed class LiveRestoreFake
 
     public JsonObject Onboarding { get; } = new() { ["enabled"] = false, ["mode"] = 0, ["default_channel_ids"] = new JsonArray() };
 
-    /// <summary>The bot's application; 1 is a flag no edit changes.</summary>
-    public JsonObject Application { get; } = new() { ["id"] = Text(Bot), ["flags"] = (1 << 15) | (1 << 19) | 1 };
+    /// <summary>The bot's application.</summary>
+    public JsonObject Application => _first.Application;
 
     /// <summary>The servers the bot is in.</summary>
-    public JsonArray Servers { get; } = [new JsonObject { ["id"] = Text(Guild), ["name"] = "Test server" }];
+    public JsonArray Servers => _first.Servers;
+
+    /// <summary>Channels that one bot alone sees, by ID, with the ID of that bot.</summary>
+    public Dictionary<string, ulong> SeenByOne { get; } = new(StringComparer.Ordinal);
 
     public Dictionary<string, JsonArray> Lists { get; } = new(StringComparer.Ordinal);
 
@@ -92,7 +100,7 @@ internal sealed class LiveRestoreFake
     public Func<FakeDiscordHandler.Recorded, int?>? Refuse { get; set; }
 
     /// <summary>The requests that change something, as "METHOD /path".</summary>
-    public IReadOnlyList<string> Writes => [.. Handler.Requests.Where(request => request.Method != HttpMethod.Get).Select(request => $"{request.Method} {request.PathAndQuery}")];
+    public IReadOnlyList<string> Writes => _first.Writes;
 
     /// <summary>An ID as Discord sends it.</summary>
     /// <param name="id">The ID.</param>
@@ -130,13 +138,27 @@ internal sealed class LiveRestoreFake
     /// <returns>The token.</returns>
     public static string TokenOf(ulong id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(Text(id))).TrimEnd('=') + ".abcdef.0123456789012345678901234567";
 
+    /// <summary>Adds one more test bot to the server.</summary>
+    /// <param name="id">Its user ID.</param>
+    /// <returns>The bot; its token is that of <see cref="TokenOf"/>.</returns>
+    public Account AddBot(ulong id)
+    {
+        Account account = new(id);
+        account.Handler.Override = request => Answer(account, request);
+        Lists[$"/applications/{id}/emojis"] = [];
+        Lists[$"/applications/{id}/commands"] = [];
+        Members[id] = new JsonObject { ["nick"] = null, ["avatar"] = null, ["banner"] = null, ["roles"] = new JsonArray() };
+        _others[TokenOf(id)] = account;
+        return account;
+    }
+
     /// <summary>Runs a restore against this server, without waiting between rounds.</summary>
     /// <param name="others">Variables besides the two it needs.</param>
     /// <returns>What it did.</returns>
     public async Task<LiveRestored> RunAsync(params (string Name, string? Value)[] others)
     {
         using var http = new HttpClient(new Cdn(Pictures));
-        return await LiveRestoreJob.RunAsync(Environment(others), _ => Handler.CreateClient(), http, TimeSpan.Zero);
+        return await LiveRestoreJob.RunAsync(Environment(others), token => (_others.GetValueOrDefault(token) ?? _first).Handler.CreateClient(), http, TimeSpan.Zero);
     }
 
     /// <summary>Puts an icon on the server.</summary>
@@ -149,9 +171,10 @@ internal sealed class LiveRestoreFake
     }
 
     /// <summary>Answers one request.</summary>
+    /// <param name="account">The bot that asks.</param>
     /// <param name="request">The request.</param>
     /// <returns>The answer.</returns>
-    private HttpResponseMessage Answer(FakeDiscordHandler.Recorded request)
+    private HttpResponseMessage Answer(Account account, FakeDiscordHandler.Recorded request)
     {
         if (Refuse?.Invoke(request) is { } code)
         {
@@ -160,41 +183,47 @@ internal sealed class LiveRestoreFake
 
         var path = request.PathAndQuery.Split('?')[0];
         var body = request.Body is null ? null : JsonNode.Parse(request.Body) as JsonObject;
-        return Route(request.Method.Method, path, path.Split('/', StringSplitOptions.RemoveEmptyEntries), body)
+        return Route(account, request.Method.Method, path, path.Split('/', StringSplitOptions.RemoveEmptyEntries), body)
             ?? Response(HttpStatusCode.NotFound, new JsonObject { ["code"] = 0, ["message"] = "404: Not Found" });
     }
 
     /// <summary>Does what a request asks.</summary>
+    /// <param name="account">The bot that asks.</param>
     /// <param name="method">The HTTP method.</param>
     /// <param name="path">The path.</param>
     /// <param name="segments">Its segments.</param>
     /// <param name="body">What was sent.</param>
     /// <returns>The answer, or null when there is nothing there.</returns>
-    private HttpResponseMessage? Route(string method, string path, string[] segments, JsonObject? body)
+    private HttpResponseMessage? Route(Account account, string method, string path, string[] segments, JsonObject? body)
     {
         var server = "/guilds/" + Text(Guild);
         if (method == "GET")
         {
+            if (path == server + "/channels")
+            {
+                return Response(HttpStatusCode.OK, new JsonArray([.. Lists[path].Where(channel => Sees(account, (string?)channel!["id"])).Select(channel => channel!.DeepClone())]));
+            }
+
             if (Lists.TryGetValue(path, out var list))
             {
-                var wrapped = path.EndsWith("/soundboard-sounds", StringComparison.Ordinal) || path == $"/applications/{Bot}/emojis";
+                var wrapped = path.EndsWith("/soundboard-sounds", StringComparison.Ordinal) || (path.StartsWith("/applications/", StringComparison.Ordinal) && path.EndsWith("/emojis", StringComparison.Ordinal));
                 return Response(HttpStatusCode.OK, wrapped ? new JsonObject { ["items"] = list.DeepClone() } : list);
             }
 
             if (path == "/users/@me/guilds")
             {
-                return Response(HttpStatusCode.OK, Servers);
+                return Response(HttpStatusCode.OK, account.Servers);
             }
 
             if (path == "/users/@me")
             {
-                return Response(HttpStatusCode.OK, new JsonObject { ["id"] = Text(Bot), ["username"] = "bot" });
+                return Response(HttpStatusCode.OK, new JsonObject { ["id"] = Text(account.Id), ["username"] = "bot" });
             }
         }
 
         if (path == "/applications/@me")
         {
-            return Merge(Application, body);
+            return Merge(account.Application, body);
         }
 
         if (path == server)
@@ -239,10 +268,10 @@ internal sealed class LiveRestoreFake
 
         return segments switch
         {
-            ["guilds", _, "members", var who] => MemberOf(who) is { } member ? Merge(member, body) : null,
-            ["guilds", _, "members", var who, "roles", var role] when method == "DELETE" => Take((JsonArray)MemberOf(who)!["roles"]!, item => (string?)item == role),
+            ["guilds", _, "members", var who] => MemberOf(account, who) is { } member ? Merge(member, body) : null,
+            ["guilds", _, "members", var who, "roles", var role] when method == "DELETE" => Take((JsonArray)MemberOf(account, who)!["roles"]!, item => (string?)item == role),
             ["guilds", _, "bans", var user] => Ban(method, ulong.Parse(user, CultureInfo.InvariantCulture)),
-            ["channels", var channel] => ChannelRoute(method, channel),
+            ["channels", var channel] => Sees(account, channel) ? ChannelRoute(method, channel) : null,
             ["channels", var channel, "permissions", var user] => Overwrite(method, channel, user, body),
             _ when method == "DELETE" && Lists.TryGetValue(path[..path.LastIndexOf('/')], out var list)
                 => Take(list, item => (string?)(item!["id"] ?? item["code"] ?? item["sound_id"]) == segments[^1]),
@@ -268,9 +297,16 @@ internal sealed class LiveRestoreFake
     }
 
     /// <summary>The member a path names.</summary>
+    /// <param name="account">The bot that asks.</param>
     /// <param name="who">An ID, or the bot itself.</param>
     /// <returns>The member, or null.</returns>
-    private JsonObject? MemberOf(string who) => Members.GetValueOrDefault(who == "@me" ? Bot : ulong.Parse(who, CultureInfo.InvariantCulture));
+    private JsonObject? MemberOf(Account account, string who) => Members.GetValueOrDefault(who == "@me" ? account.Id : ulong.Parse(who, CultureInfo.InvariantCulture));
+
+    /// <summary>Whether a bot sees a channel. Discord leaves one that it does not see out of the bot's list.</summary>
+    /// <param name="account">The bot.</param>
+    /// <param name="channel">ID of the channel.</param>
+    /// <returns>False when the channel is another bot's alone.</returns>
+    private bool Sees(Account account, string? channel) => channel is null || !SeenByOne.TryGetValue(channel, out var only) || only == account.Id;
 
     /// <summary>Reads or lifts a ban.</summary>
     /// <param name="method">The HTTP method.</param>
@@ -355,6 +391,26 @@ internal sealed class LiveRestoreFake
     /// <returns>The answer.</returns>
     private static HttpResponseMessage Response(HttpStatusCode status, JsonNode json)
         => new(status) { Content = new StringContent(json.ToJsonString(), Encoding.UTF8, "application/json") };
+
+    /// <summary>A test bot, and what is its own and not the server's.</summary>
+    /// <param name="id">Its user ID.</param>
+    internal sealed class Account(ulong id)
+    {
+        /// <summary>Its user ID.</summary>
+        public ulong Id => id;
+
+        /// <summary>What it asked.</summary>
+        public FakeDiscordHandler Handler { get; } = new();
+
+        /// <summary>Its application; 1 is a flag no edit changes.</summary>
+        public JsonObject Application { get; } = new() { ["id"] = Text(id), ["flags"] = (1 << 15) | (1 << 19) | 1 };
+
+        /// <summary>The servers it is in.</summary>
+        public JsonArray Servers { get; } = [new JsonObject { ["id"] = Text(Guild), ["name"] = "Test server" }];
+
+        /// <summary>Its requests that change something, as "METHOD /path".</summary>
+        public IReadOnlyList<string> Writes => [.. Handler.Requests.Where(request => request.Method != HttpMethod.Get).Select(request => $"{request.Method} {request.PathAndQuery}")];
+    }
 
     /// <summary>Serves the pictures, as Discord's CDN does.</summary>
     /// <param name="pictures">The files by hash.</param>

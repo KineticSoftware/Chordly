@@ -86,12 +86,11 @@ internal sealed partial class LiveRun
     /// <returns>The variables; one with no value is taken away from the process.</returns>
     internal static Dictionary<string, string?> EnvironmentForMember(string guildId, string dataDirectory, string token, params (string Name, string? Value)[] settings)
     {
-        var environment = EnvironmentFor(guildId, dataDirectory, preview: false, tokenFile: null);
+        var environment = EnvironmentFor(guildId, dataDirectory, preview: false, bot: null);
         environment["CHORDLY_DISCORD_TOKEN"] = token;
         // The test bot's token must not win over the member bot's, wherever it is set.
         environment["CHORDLY_DISCORD_TOKEN_FILE"] = null;
         environment["Discord__Token"] = null;
-        environment[LiveAccounts.MemberVariable] = null;
         environment[LiveAccounts.BanVariable] = null;
         foreach (var (name, value) in settings)
         {

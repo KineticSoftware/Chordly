@@ -36,11 +36,12 @@ internal sealed record LiveFixtures(string Channel, string Message, string Poll,
     public const string EventName = "Chordly fixture event";
 
     /// <summary>Looks for the person's message and the poll in the channel.</summary>
+    /// <param name="bot">The test bot of the run.</param>
     /// <param name="channel">ID of the channel.</param>
     /// <returns>What was found, or null when one of them is not there.</returns>
-    public static async Task<LiveFixtures?> FindAsync(string channel)
+    public static async Task<LiveFixtures?> FindAsync(LiveTestBot bot, string channel)
     {
-        using var rest = LiveBot.CreateClient();
+        using var rest = bot.CreateClient();
         List<(ulong Id, ulong Author, bool IsBot, string Content, string? Poll)> messages = [];
         await foreach (var message in rest.GetMessagesAsync(ulong.Parse(channel, CultureInfo.InvariantCulture)).WithCancellation(LiveStop.Token))
         {

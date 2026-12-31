@@ -29,13 +29,14 @@ internal sealed partial class LiveServerFake
     private ulong _lastId = 700000000000000000;
     private int _countReads;
 
-    /// <summary>A server with a bot, a role for it, a rules channel and an audit log of 250 older entries.</summary>
-    public LiveServerFake()
+    /// <summary>A server with a bot, a role for it, a rules channel and an audit log.</summary>
+    /// <param name="logged">How many older entries the log has.</param>
+    public LiveServerFake(int logged = 250)
     {
         Discord = new FakeDiscordHandler { Override = Answer };
         _roles[GuildId.ToString(CultureInfo.InvariantCulture)] = Role(GuildId.ToString(CultureInfo.InvariantCulture), "@everyone", 0, "1024");
         _roles[BotRole] = Role(BotRole, "test-bot", 5, HeldPermissions);
-        for (var i = 0; i < 250; i++)
+        for (var i = 0; i < logged; i++)
         {
             Log(12, NextId());
         }

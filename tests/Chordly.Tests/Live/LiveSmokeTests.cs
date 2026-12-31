@@ -32,18 +32,21 @@ public partial class LiveSmokeTests
         var guild = Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID");
         Assert.SkipWhen(string.IsNullOrWhiteSpace(guild), "Set CHORDLY_LIVE_GUILD_ID to a server set aside for testing, and CHORDLY_DISCORD_TOKEN_FILE, to run this.");
 
-        await using var run = await LiveRun.StartAsync(guild);
+        var bots = LiveBotPool.Read(Environment.GetEnvironmentVariable);
+        var start = LiveBotPool.Start(Environment.GetEnvironmentVariable, bots.Count);
+        var choice = await LiveBotPool.ChooseAsync(bots, start, guild, Prefix + "-limits", _ => new LiveLimits(new RestRequestHandler()));
+        await using var run = await LiveRun.StartAsync(guild, choice.Bot);
         run.Times.Section("Before the steps");
-        var bot = await RequireTestBotAsync(run, guild); // before anything is changed, the sweep included
-        using var intent = LiveIntent.ForTestBot();
+        var bot = await RequireTestBotAsync(run, guild); // before the first tool that changes anything, the sweep included
+        using var intent = LiveIntent.For(run.Bot);
         using var limits = new LiveLimits(new RestRequestHandler());
-        using var rest = LiveBot.CreateClient(limits);
+        using var rest = run.Bot.CreateClient(limits);
         await intent.SetAsync(on: true); // a run that was killed may have left either off
         await intent.SetContentAsync(on: true);
         await SweepAsync(run);
         try
         {
-            await RequireRolesAsync(run, rest, limits, guild);
+            RequireRoles(run, choice);
 
             // First what switches an intent of the bot, or counts or orders what the whole server has. The bot is seen to come
             // online beside it, because after another connection Discord can still count the bot as online.
@@ -98,10 +101,10 @@ public partial class LiveSmokeTests
 
                 if (Environment.GetEnvironmentVariable("CHORDLY_LIVE_TIMES") is { Length: > 0 } times)
                 {
-                    await File.WriteAllTextAsync(times, run.Times.Report(), CancellationToken.None);
+                    await File.WriteAllTextAsync(times, choice.Report() + "\n\n" + run.Times.Report(), CancellationToken.None);
                 }
 
-                TestContext.Current.TestOutputHelper?.WriteLine(report);
+                TestContext.Current.TestOutputHelper?.WriteLine(choice.Report() + "\n\n" + report);
             }
         }
 
@@ -113,30 +116,30 @@ public partial class LiveSmokeTests
     }
 
     /// <summary>
-    /// Asks how many roles Discord still lets the bot make and edit. With too few new ones the run ends here: most parts need a role,
-    /// and each would wait for it in vain. With too few edits only the steps that make them are left out.
+    /// Goes by how many roles Discord still lets the chosen bot make and edit. With too few new ones the run ends here: most parts need
+    /// a role, and each would wait for it in vain. With too few edits only the steps that make them are left out.
     /// </summary>
-    internal static async Task RequireRolesAsync(LiveRun run, RestClient rest, LiveLimits limits, string guild)
+    /// <param name="run">The run, whose report also names the bots that were passed over.</param>
+    /// <param name="choice">The bot that was chosen.</param>
+    internal static void RequireRoles(LiveRun run, LiveBotChoice choice)
     {
-        LiveRoleLimits left;
-        try
+        foreach (var passed in choice.PassedOver)
         {
-            left = await LiveRoleLimits.AskAsync(rest, limits, guild, Prefix + "-limits");
-        }
-        catch (Exception e) when (LiveStop.IsFailedRequest(e))
-        {
-            // One failed request is no reason to try nothing.
-            run.Fail("save_role", "how many roles Discord lets the bot make and edit", "Discord did not answer: " + e.Message);
-            return;
+            run.Skip(passed.Bot.ToString(), passed.Why ?? string.Empty);
         }
 
-        if (left.NoRun is { } none)
+        if (choice.NoRun is { } none)
         {
-            run.Fail("save_role", "how many roles Discord lets the bot make", none);
+            run.Fail("save_role", "how many roles Discord lets the bot make", choice.Answer.Why ?? none);
             Assert.Fail(none);
         }
 
-        if (left.NoEdits is { } few)
+        if (choice.Answer.Problem is { } unknown)
+        {
+            // One failed request is no reason to try nothing.
+            run.Fail("save_role", "how many roles Discord lets the bot make and edit", unknown);
+        }
+        else if (choice.Answer.Left?.NoEdits is { } few)
         {
             run.LeaveOutRoleEdits(few);
         }
@@ -382,7 +385,7 @@ public partial class LiveSmokeTests
         string forward;
         try
         {
-            forward = await LiveForward.PostAsync(source, target);
+            forward = await LiveForward.PostAsync(run.Bot, source, target);
         }
         catch (Exception e) when (LiveStop.IsFailedRequest(e))
         {

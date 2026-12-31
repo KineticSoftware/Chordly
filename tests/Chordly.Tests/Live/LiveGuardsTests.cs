@@ -221,7 +221,7 @@ public class LiveGuardsTests
     public void A_setting_that_differs_replaces_the_usual_one_or_takes_it_away()
     {
         var environment = LiveRun.EnvironmentWith(
-            LiveRun.EnvironmentFor("1", "data", preview: false, tokenFile: null), [("CHORDLY_PREVIEW", "true"), ("CHORDLY_DISCORD_GUILD_ID", null)]);
+            LiveRun.EnvironmentFor("1", "data", preview: false, bot: null), [("CHORDLY_PREVIEW", "true"), ("CHORDLY_DISCORD_GUILD_ID", null)]);
 
         Assert.Equal("true", environment["CHORDLY_PREVIEW"]);
         Assert.Null(environment["CHORDLY_DISCORD_GUILD_ID"]);
