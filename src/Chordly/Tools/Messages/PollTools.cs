@@ -14,7 +14,7 @@ namespace Chordly.Tools.Messages;
 public sealed class PollTools(RestClient rest)
 {
     /// <summary>
-    /// List who voted for one answer of a poll. Answer IDs start at 1 in the order the answers were given
+    /// List who voted for one answer of a poll. read_messages shows the ID in front of each answer
     /// </summary>
     /// <param name="channelId">Discord channel ID</param>
     /// <param name="messageId">ID of the message that holds the poll</param>
@@ -24,7 +24,7 @@ public sealed class PollTools(RestClient rest)
     /// <returns>The text the model reads.</returns>
     [McpServerTool(Name = "get_poll_voters", Title = "Get poll voters", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = true)]
     [RequiresDiscordPermissions(Permissions.ViewChannel | Permissions.ReadMessageHistory)]
-    [Description("List who voted for one answer of a poll. Answer IDs start at 1 in the order the answers were given")]
+    [Description("List who voted for one answer of a poll. read_messages shows the ID in front of each answer")]
     public async Task<string> GetPollVoters(
         [Description("Discord channel ID")] string channelId,
         [Description("ID of the message that holds the poll")] string messageId,

@@ -485,7 +485,7 @@ public partial class LiveSmokeTests
             if (await run.CallAsync("end_poll", "a poll of two hours", poll) is not null)
             {
                 run.Check("end_poll", "the poll is over", await UntilAsync(async () => HasEnded(await MessageAsync(at, channel, asked))), "Discord still takes votes.");
-                await run.ExpectAsync("read_messages", "a poll that is over", ["Poll: `Two hours?` (ended ", "final votes)"], poll);
+                await run.ExpectSoonAsync("read_messages", "a poll that is over", ["Poll: `Two hours?` (ended ", "final votes)"], poll);
             }
         }
 

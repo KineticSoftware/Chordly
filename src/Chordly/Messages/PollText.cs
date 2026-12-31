@@ -12,6 +12,9 @@ namespace Chordly.Messages;
 /// </summary>
 internal static class PollText
 {
+    /// <summary>Stands in for the name of a custom emoji that Discord did not send, as in <see cref="ReactionText"/>.</summary>
+    private const string NoName = "unknown";
+
     /// <summary>Adds the poll of a message.</summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="poll">The poll; null adds nothing.</param>
@@ -31,7 +34,7 @@ internal static class PollText
             sb.Append("\n    ").Append(answer.AnswerId).Append(". ");
             if (answer.PollMedia.Emoji is { } emoji)
             {
-                MessageFormatter.AppendName(sb, emoji.Name);
+                MessageFormatter.AppendName(sb, emoji.Name ?? NoName);
                 if (emoji.Id is { } id)
                 {
                     sb.Append(':').Append(id);
@@ -80,7 +83,7 @@ internal static class PollText
             sb.Append("\n    ").Append(answerId).Append(". ");
             if (media.Field("emoji"u8) is var emoji && emoji.HasValue())
             {
-                MessageFormatter.AppendName(sb, Text(emoji.Field("name"u8), buffer));
+                MessageFormatter.AppendName(sb, emoji.Field("name"u8).TryGetText(buffer, out var name) ? name : NoName);
                 if (emoji.Field("id"u8).TryGetText(buffer, out var id))
                 {
                     sb.Append(':').Append(id);
@@ -128,7 +131,10 @@ internal static class PollText
         return false;
     }
 
-    /// <summary>Adds the first line: the question, when the poll ends and how it is voted on.</summary>
+    /// <summary>
+    /// Adds the first line: the question, when the poll ends and how it is voted on. After the end Discord takes a while to count the votes
+    /// for good, and the line says so until then.
+    /// </summary>
     /// <param name="sb">The builder the text is added to.</param>
     /// <param name="question">The question.</param>
     /// <param name="ends">When it ends or ended, or null when Discord gives no time.</param>
@@ -139,14 +145,16 @@ internal static class PollText
     {
         sb.Append("\n  Poll: ");
         AppendAnswer(sb, question);
-        sb.Append(isFinal ? " (ended" : ends is null ? " (no end" : " (ends");
+        var isOver = isFinal || ends <= DateTimeOffset.UtcNow;
+        sb.Append(isOver ? " (ended" : ends is null ? " (no end" : " (ends");
         if (ends is { } time)
         {
             sb.Append(' ');
             MessageFormatter.AppendTimestamp(sb, time);
         }
 
-        sb.Append(several ? ", several answers allowed" : ", one answer each").Append(isFinal ? ", final votes)" : hasResults ? ")" : ", votes unknown)");
+        sb.Append(several ? ", several answers allowed" : ", one answer each").Append(
+            isFinal ? ", final votes)" : !hasResults ? ", votes unknown)" : isOver ? ", votes not final yet)" : ")");
     }
 
     /// <summary>Adds the text of a question or an answer as code, or nothing when Discord sent none.</summary>
