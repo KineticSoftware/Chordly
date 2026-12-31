@@ -18,7 +18,7 @@ public class SearchPageTests
         Assert.Equal(2, page.Add(await AnswerAsync("""{"total_results":8,"messages":[[{"id":"3"}],[{"id":"4"}]]}""")));
 
         Assert.Equal(["1", "2", "3"], page.Messages.Select(m => m.GetProperty("id").GetString()!));
-        Assert.Equal(8, page.Total);
+        Assert.Equal(9, page.Total);
         Assert.False(page.Indexing);
     }
 
@@ -31,6 +31,31 @@ public class SearchPageTests
 
         Assert.Single(page.Messages);
         Assert.Null(page.Total);
+    }
+
+    [Fact]
+    public async Task A_message_of_an_earlier_answer_is_passed_over_but_counts_for_the_offset()
+    {
+        using var page = new SearchPage(25);
+
+        page.Add(await AnswerAsync("""{"messages":[[{"id":"1"}],[{"id":"12"}]]}"""));
+
+        Assert.Equal(3, page.Add(await AnswerAsync("""{"messages":[[{"id":"12"}],[{"id":"2"}],[{"id":"1"}]]}""")));
+        Assert.Equal(["1", "12", "2"], page.Messages.Select(m => m.GetProperty("id").GetString()!));
+    }
+
+    [Theory]
+    [InlineData(60, 45, 60)]
+    [InlineData(45, 60, 60)]
+    public async Task The_total_is_the_highest_that_discord_gave(int first, int second, int expected)
+    {
+        using var page = new SearchPage(100);
+
+        page.Add(await AnswerAsync($$"""{"total_results":{{first}},"messages":[[{"id":"1"}]]}"""));
+        page.Add(await AnswerAsync($$"""{"total_results":{{second}},"messages":[[{"id":"2"}]]}"""));
+        page.Add(await AnswerAsync("""{"messages":[[{"id":"3"}]]}"""));
+
+        Assert.Equal(expected, page.Total);
     }
 
     [Theory]

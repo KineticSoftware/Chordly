@@ -15,6 +15,9 @@ internal sealed record MessageSearch
     /// <summary>Discord returns at most this many hits per request.</summary>
     internal const int PageSize = 25;
 
+    /// <summary>The highest offset Discord takes.</summary>
+    private const int MaxOffset = 9975;
+
     private const int MaxContentLength = 1024;
 
     private static readonly string[] s_authorTypes = ["user", "bot", "webhook"];
@@ -167,7 +170,7 @@ internal sealed record MessageSearch
         SortOrder = args.SortOrder is null
             ? null
             : ToolArguments.Choice(args.SortOrder, "sortOrder", ("asc", "asc"), ("ascending", "asc"), ("oldest", "asc"), ("desc", "desc"), ("descending", "desc"), ("newest", "desc")),
-        Offset = ToolArguments.OptionalRange(args.Offset, 0, 9975, "offset") ?? 0,
+        Offset = ToolArguments.OptionalRange(args.Offset, 0, MaxOffset, "offset") ?? 0,
     };
 
     /// <summary>The query string for one page of hits.</summary>
@@ -215,9 +218,12 @@ internal sealed record MessageSearch
         try
         {
             var offset = Offset;
-            while (page.Messages.Count < wanted)
+            while (page.Messages.Count < wanted && offset <= MaxOffset)
             {
-                var query = Query(Math.Min(PageSize, wanted - page.Messages.Count), offset);
+                // A page brings fewer new hits than it has when it repeats some of an earlier one. From then on every page is a full one:
+                // with only a few hits left to find, small pages could take a request for each repeat.
+                var repeats = offset - Offset > page.Messages.Count;
+                var query = Query(repeats ? PageSize : Math.Min(PageSize, wanted - page.Messages.Count), offset);
                 var groups = page.Add(await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/messages/search", cancellationToken, query));
                 offset += groups;
 
