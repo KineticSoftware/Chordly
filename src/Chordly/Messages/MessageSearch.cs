@@ -219,12 +219,14 @@ internal sealed record MessageSearch
             {
                 var query = Query(Math.Min(PageSize, wanted - page.Messages.Count), offset);
                 var groups = page.Add(await RawRest.GetPooledAsync(rest, $"/guilds/{guild}/messages/search", cancellationToken, query));
-                if (groups == 0)
+                offset += groups;
+
+                // Every request counts against a tight limit of Discord's, so none is made only to be told that nothing is left. The
+                // total decides, not the length of the page: Discord says that a page can be short with more to come.
+                if (groups == 0 || offset >= page.Total)
                 {
                     break;
                 }
-
-                offset += groups;
             }
 
             return page;
