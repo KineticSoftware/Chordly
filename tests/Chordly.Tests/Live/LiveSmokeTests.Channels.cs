@@ -549,15 +549,21 @@ public partial class LiveSmokeTests
             await run.ExpectAsync("get_channel", "a live stage", ["Live stage: First topic (GuildOnly)"], here);
             await LoggedAsync("why a stage was started", "StageInstanceCreate", null);
 
-            await voice.JoinAsync(stage);
-            await run.ExpectSoonAsync("get_members", "in the audience of a stage", [OnStage(stage, suppressed: true)], Me(voice: true));
             // The bot itself and a member by ID are two routes of Discord's.
             foreach (var (who, member) in new[] { ("the bot itself", null), ("a member, by ID", bot) })
             {
+                // Each time anew, as Discord once took the bot out of the stage between the two.
+                await voice.JoinAsync(stage);
+                await run.ExpectSoonAsync("get_members", "in the audience of a stage: " + who, [OnStage(stage, suppressed: true)], Me(voice: true));
                 await run.CallAsync("edit_voice_state", "let speak: " + who, here, ("suppress", false), ("userId", member));
                 await run.ExpectSoonAsync("get_members", "allowed to speak: " + who, [OnStage(stage, suppressed: false)], Me(voice: true));
                 await run.CallAsync("edit_voice_state", "back to the audience: " + who, here, ("suppress", true), ("userId", member));
                 await run.ExpectSoonAsync("get_members", "back in the audience: " + who, [OnStage(stage, suppressed: true)], Me(voice: true));
+            }
+
+            if (run.Steps.Any(step => step.Tool == "edit_voice_state" && LiveRun.Fails(step)))
+            {
+                run.Fail("edit_voice_state", "what the bot was told of its place in voice", voice.Losses);
             }
 
             await run.ExpectAsync("set_stage_instance", "change the topic of a live stage", ["Updated the stage in channel " + stage, "Second topic (GuildOnly)"], here, ("topic", "Second topic"));
