@@ -547,7 +547,7 @@ public partial class LiveSmokeTests
         var mention = await HookAsync(run, "one that mentions the bot, for the intent checks", at.Hook, ("message", $"<@{at.Bot}> {Mentioning}"));
 
         // Searched for with the intent on first: a message Discord has not indexed yet is not found either way.
-        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 30, ("searchText", word));
+        await run.JudgeAsync("search_messages", "server-wide for others' text, content intent on", answer => LiveMessages.Problem(answer, [arrived], []), tries: 61, ("searchText", word));
         return new NewsPost(source, target, arrived, word, [word, FileName, Title], webhook, mention);
     }
 
@@ -672,16 +672,19 @@ public partial class LiveSmokeTests
         string[] Of(params string[] names) => [.. names.Select(name => seeds.Ids[name])];
         string plain = seeds.Ids["plain"], reply = seeds.Ids["reply"], webhook = seeds.Ids["webhook"];
 
-        // A filter can lag behind the text, so each gets a few more tries once the text is found.
+        // One full answer does not mean that the next one is full: while Discord takes in new messages, the same search is answered now with
+        // all of them and now with only some (F-065). So every search goes on for up to a minute, and ends as soon as it is right.
+        const int Tries = 21;
         Task<bool> Asks(string step, Func<string, string?> problem, int tries, params (string, object?)[] filters)
             => run.JudgeAsync("search_messages", "server-wide, " + step, problem, tries, filters);
         Task<bool> Finds(string step, string[] wanted, string[] unwanted, params (string, object?)[] filters)
-            => Asks(step, answer => LiveMessages.Problem(answer, wanted, unwanted), 4, [("searchText", seeds.Word), .. filters]);
+            => Asks(step, answer => LiveMessages.Problem(answer, wanted, unwanted), Tries, [("searchText", seeds.Word), .. filters]);
         Task<bool> Lists(string step, string[] expected, params (string, object?)[] filters)
-            => Asks(step, answer => LiveMessages.OrderProblem(answer, expected), 4, [("searchText", seeds.Word), .. filters]);
+            => Asks(step, answer => LiveMessages.OrderProblem(answer, expected), Tries, [("searchText", seeds.Word), .. filters]);
 
-        // With nothing in the index, every search below would wait in vain.
-        if (await Asks("every message with a word", answer => LiveMessages.Problem(answer, all, [seeds.AgeRestricted]), 30, ("searchText", seeds.Word), ("limit", 100)))
+        // With nothing in the index, every search below would wait in vain. The index took 31 to 69 seconds in three runs of 2026-12-31 and
+        // was not done after 90 in a fourth, so this lasts up to three minutes; it ends as soon as every message is found.
+        if (await Asks("every message with a word", answer => LiveMessages.Problem(answer, all, [seeds.AgeRestricted]), 61, ("searchText", seeds.Word), ("limit", 100)))
         {
             await Finds("with age-restricted channels", [plain, seeds.AgeRestricted], [], ("includeNsfw", true), ("limit", 100));
             await Finds("in a named server", [plain], [], ("guildId", Environment.GetEnvironmentVariable("CHORDLY_LIVE_GUILD_ID")), ("limit", 100));
@@ -713,11 +716,11 @@ public partial class LiveSmokeTests
             await Finds("that have none of those", [plain], Of(things), ("has", string.Join(',', things.Select(thing => "not_" + thing))));
 
             // A forward has no text of its own, so this is also a search with filters alone.
-            await Asks("that have: snapshot, with no text", answer => LiveMessages.Problem(answer, [seeds.Forward], [reply]), 4, ("has", "snapshot"), ("minId", plain));
+            await Asks("that have: snapshot, with no text", answer => LiveMessages.Problem(answer, [seeds.Forward], [reply]), Tries, ("has", "snapshot"), ("minId", plain));
 
             // The channel of many pins is still being filled, so this one ends at the forward and starts with the oldest.
             var afterForward = (Number(seeds.Forward) + 1).ToString(CultureInfo.InvariantCulture);
-            await Asks("that do not have: snapshot, with no text", answer => LiveMessages.Problem(answer, [reply], [seeds.Forward]), 4, ("has", "not_snapshot"), ("minId", plain), ("maxId", afterForward), ("sortOrder", "asc"), ("limit", 100));
+            await Asks("that do not have: snapshot, with no text", answer => LiveMessages.Problem(answer, [reply], [seeds.Forward]), Tries, ("has", "not_snapshot"), ("minId", plain), ("maxId", afterForward), ("sortOrder", "asc"), ("limit", 100));
             await LinkEmbedsAsync(at, seeds, Finds);
             await Finds("by embed type: sound", [], [plain, .. Of("video", "sound")], ("embedType", "sound"));
 
@@ -725,9 +728,9 @@ public partial class LiveSmokeTests
             await Lists("oldest first, without the first", [.. all.Skip(1).Take(2)], ("sortOrder", "asc"), ("offset", 1), ("limit", 2));
             await Lists("newest first", [all[^1], all[^2]], ("sortOrder", "desc"), ("limit", 2));
             await Finds("by relevance", all, [], ("sortBy", "relevance"), ("limit", 100));
-            await Asks("how many there are in all", answer => answer.Contains(LiveMessages.TwoOfMore, StringComparison.Ordinal) ? null : "The answer does not say that there are more.", 1, ("searchText", seeds.Word), ("limit", 2));
-            await Asks("words that are far apart", answer => LiveMessages.Problem(answer, [plain], []), 3, ("searchText", seeds.Near), ("slop", 10));
-            await Asks("words that must be together", answer => LiveMessages.Problem(answer, [], [plain]), 3, ("searchText", seeds.Near), ("slop", 0));
+            await Asks("how many there are in all", answer => answer.Contains(LiveMessages.TwoOfMore, StringComparison.Ordinal) ? null : "The answer does not say that there are more.", Tries, ("searchText", seeds.Word), ("limit", 2));
+            await Asks("words that are far apart", answer => LiveMessages.Problem(answer, [plain], []), Tries, ("searchText", seeds.Near), ("slop", 10));
+            await Asks("words that must be together", answer => LiveMessages.Problem(answer, [], [plain]), Tries, ("searchText", seeds.Near), ("slop", 0));
         }
 
         await run.RemoveAsync("delete_channel", "the channel that was searched", ("channelId", seeds.Channel));
