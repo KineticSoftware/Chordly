@@ -43,6 +43,8 @@ public partial class LiveSmokeTests
         await SweepAsync(run);
         try
         {
+            await RequireRolesAsync(run, rest, limits, guild);
+
             // First what switches an intent of the bot, or counts or orders what the whole server has. The bot is seen to come
             // online beside it, because after another connection Discord can still count the bot as online.
             await run.SideBySideAsync(
@@ -108,6 +110,36 @@ public partial class LiveSmokeTests
         Assert.Equal(string.Empty, string.Join(", ", missed));
         Assert.Empty(await LeftAsync(run));
         Assert.DoesNotContain(run.Steps, LiveRun.Fails);
+    }
+
+    /// <summary>
+    /// Asks how many roles Discord still lets the bot make and edit. With too few new ones the run ends here: most parts need a role,
+    /// and each would wait for it in vain. With too few edits only the steps that make them are left out.
+    /// </summary>
+    internal static async Task RequireRolesAsync(LiveRun run, RestClient rest, LiveLimits limits, string guild)
+    {
+        LiveRoleLimits left;
+        try
+        {
+            left = await LiveRoleLimits.AskAsync(rest, limits, guild, Prefix + "-limits");
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
+            // One failed request is no reason to try nothing.
+            run.Fail("save_role", "how many roles Discord lets the bot make and edit", "Discord did not answer: " + e.Message);
+            return;
+        }
+
+        if (left.NoRun is { } none)
+        {
+            run.Fail("save_role", "how many roles Discord lets the bot make", none);
+            Assert.Fail(none);
+        }
+
+        if (left.NoEdits is { } few)
+        {
+            run.LeaveOutRoleEdits(few);
+        }
     }
 
     /// <summary>What mostly reads, and the first steps on expressions and events.</summary>
@@ -236,7 +268,11 @@ public partial class LiveSmokeTests
         }
         else
         {
-            await run.CallAsync("save_role", "edit", ("roleId", role), ("name", Prefix + "-role-edited"), ("hoist", true));
+            if (!run.SkipsRoleEdit("save_role", "an edit of the test role"))
+            {
+                await run.CallAsync("save_role", "edit", ("roleId", role), ("name", Prefix + "-role-edited"), ("hoist", true));
+            }
+
             await run.CallAsync("reorder_roles", "to the bottom", ("moves", new[] { new { roleId = role, position = 1 } }));
             await run.CallAsync("get_permissions", "of the new role", ("roleId", role));
             await run.CallAsync("get_members", "of the new role", ("roleId", role));

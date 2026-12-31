@@ -27,6 +27,23 @@ public class LiveServerRehearsalTests
         Assert.Equal(0, fake.Left);
         Assert.Equal(before, Settings(fake));
         Assert.Equal("Old name", LiveJson.Text(fake.Member, "nick"));
+        Assert.Equal((LiveRoleLimits.ServerNew, LiveRoleLimits.ServerEdits - 1), LiveRoleLimitsTests.Count(fake.Discord)); // no picture from an address here
+    }
+
+    [Fact]
+    public async Task Without_edits_of_roles_the_rest_is_still_checked_and_the_report_says_what_is_not()
+    {
+        var fake = new LiveServerFake();
+        var before = Settings(fake);
+
+        var run = await RehearseAsync(fake, noRoleEdits: "none left");
+
+        Assert.Empty(run.Steps.Where(LiveRun.Fails).Select(step => $"{step.Tool}: {step.Step}: {step.Outcome}: {step.Note}"));
+        Assert.All(run.Steps.Where(step => step.Outcome == Outcome.Skipped), step => Assert.EndsWith(": none left", step.Note, StringComparison.Ordinal));
+        Assert.Contains(run.Steps, step => step.Step == "sync only");
+        Assert.Equal((LiveRoleLimits.ServerNew, 0), LiveRoleLimitsTests.Count(fake.Discord));
+        Assert.Equal(0, fake.Left);
+        Assert.Equal(before, Settings(fake));
     }
 
     [Fact]
@@ -171,13 +188,18 @@ public class LiveServerRehearsalTests
         Assert.Empty(run.Coverage.Problems([("edit_server", schema)], new Dictionary<string, string>()));
     }
 
-    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake, TimeSpan? patience = null)
+    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake, TimeSpan? patience = null, string? noRoleEdits = null)
     {
         await using var live = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString());
         await using var preview = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString(), configure: options => options.Preview = true);
         using LiveLimits limits = new(fake.Discord);
         using RestClient rest = new(new BotToken(FakeDiscordHandler.Token), new RestClientConfiguration { RequestHandler = limits });
         var run = LiveRun.Rehearse(live.Client, preview.Client, GuildId.ToString());
+        if (noRoleEdits is not null)
+        {
+            run.LeaveOutRoleEdits(noRoleEdits);
+        }
+
         await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, limits, patience);
         return run;
     }

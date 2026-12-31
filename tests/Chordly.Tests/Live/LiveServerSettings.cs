@@ -117,7 +117,7 @@ internal sealed class LiveServerSettings
             {
                 left = await RestoreOnceAsync();
             }
-            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
+            catch (Exception e) when (e is RestException or RestRateLimitedException or HttpRequestException or OperationCanceledException)
             {
                 left = ["the settings could not be read: " + e.Message];
             }
@@ -231,7 +231,7 @@ internal sealed class LiveServerSettings
                 using CancellationTokenSource limit = new(Patience);
                 await RawRest.SendAsync(_rest, method, route, body, properties: null, limit.Token);
             }
-            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
+            catch (Exception e) when (e is RestException or RestRateLimitedException or HttpRequestException or OperationCanceledException)
             {
                 refused.Add($"{part}: {e.Message}");
             }

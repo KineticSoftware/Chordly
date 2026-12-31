@@ -211,18 +211,28 @@ public partial class LiveSmokeTests
         }
 
         await run.LeftBehindAsync("save_role", "the new role", scene.Role(upper), ("name", ServerPrefix + "-upper"), ("hoist", "true"), ("mentionable", "true"), ("permissions", ViewAndSend));
-        await run.ShowsAsync(
-            "save_role", "edit every plain setting", ["Color: #57F287\nHoisted: False\nMentionable: False\nPermissions: " + ViewOnly],
-            ("roleId", upper), ("name", ServerPrefix + "-edited"), ("color", 0x57F287), ("hoist", false), ("mentionable", false), ("permissions", ViewOnly), ("reason", LiveReason));
-        await run.LeftBehindAsync(
-            "save_role", "the edited role", scene.Role(upper), ("name", ServerPrefix + "-edited"), ("hoist", "false"), ("mentionable", "false"), ("permissions", ViewOnly), ("colors.primary_color", "5763719"));
-        await run.ShowsAsync("save_role", "edit one setting", ["Color: #57F287\nHoisted: False\nMentionable: True\nPermissions: " + ViewOnly], ("roleId", upper), ("mentionable", true));
+        if (!run.SkipsRoleEdit("save_role", "edits of a new role"))
+        {
+            await EditRoleAsync(scene, upper);
+        }
 
         await RoleOrderAsync(scene, upper, lower);
         await RoleRefusalsAsync(scene, lower);
         await run.RemoveAsync("delete_role", "the lower role", ("roleId", lower));
         await run.LacksAsync("list_roles", "without the lower role", [lower]);
         return upper;
+    }
+
+    /// <summary>Edits every plain setting of a role, and then one alone.</summary>
+    private static async Task EditRoleAsync(ServerScene scene, string upper)
+    {
+        var run = scene.Run;
+        await run.ShowsAsync(
+            "save_role", "edit every plain setting", ["Color: #57F287\nHoisted: False\nMentionable: False\nPermissions: " + ViewOnly],
+            ("roleId", upper), ("name", ServerPrefix + "-edited"), ("color", 0x57F287), ("hoist", false), ("mentionable", false), ("permissions", ViewOnly), ("reason", LiveReason));
+        await run.LeftBehindAsync(
+            "save_role", "the edited role", scene.Role(upper), ("name", ServerPrefix + "-edited"), ("hoist", "false"), ("mentionable", "false"), ("permissions", ViewOnly), ("colors.primary_color", "5763719"));
+        await run.ShowsAsync("save_role", "edit one setting", ["Color: #57F287\nHoisted: False\nMentionable: True\nPermissions: " + ViewOnly], ("roleId", upper), ("mentionable", true));
     }
 
     /// <summary>The order of two roles both ways round, and that the bot can place none at or above its own.</summary>
@@ -263,6 +273,11 @@ public partial class LiveSmokeTests
             "reorder_roles", "above the bot's own role", "a bot can only place roles below its own highest one.", ["Discord error 50013"],
             ("moves", new[] { new { roleId = lower, position = highest + 1 } }));
 
+        if (run.SkipsRoleEdit("save_role", "a role and a permission the bot may not edit"))
+        {
+            return;
+        }
+
         // The value the role has already, so that nothing changes should Discord ever allow it.
         await run.RefusalAsync(
             "save_role", "the bot's own highest role", "a bot cannot edit its own highest role.", ["Discord error 50013"],
@@ -283,6 +298,24 @@ public partial class LiveSmokeTests
     private static async Task RoleRefusalsAsync(ServerScene scene, string role)
     {
         var run = scene.Run;
+        if (!run.SkipsRoleEdit("save_role", "what a server with no boosts cannot give a role"))
+        {
+            await RoleBoostsAsync(scene, role);
+        }
+
+        const string Never = "Chordly does not do this.";
+        string[] administrator = ["Refusing to give a role the Administrator permission."];
+        await run.RefusalAsync("save_role", "Administrator by name", Never, administrator, ("roleId", role), ("permissionNames", "ADMINISTRATOR"));
+        await run.RefusalAsync("save_role", "Administrator by number", Never, administrator, ("roleId", role), ("permissions", "8"));
+        await run.RefusalAsync("save_role", "@everyone", Never, ["Cannot edit the @everyone role"], ("roleId", scene.Server), ("mentionable", false));
+        await run.RefusalAsync("delete_role", "@everyone", Never, ["Cannot delete the @everyone role"], ("roleId", scene.Server));
+        await run.RefusalAsync("reorder_roles", "@everyone", Never, ["Cannot move the @everyone role"], ("moves", new[] { new { roleId = scene.Server, position = 1 } }));
+    }
+
+    /// <summary>The colours and pictures that Discord refuses a role on a server with no boosts. A refused edit counts as one.</summary>
+    private static async Task RoleBoostsAsync(ServerScene scene, string role)
+    {
+        var run = scene.Run;
         const string NoColors = "gradient role colors need a perk that a server with no boosts lacks.";
         string[] colorsRefused = ["Discord error 670006", "gradient role colors need the enhanced role colors perk"];
         await run.RefusalAsync("save_role", "a gradient", NoColors, colorsRefused, ("roleId", role), ("color", 0x5865F2), ("secondaryColor", 0x57F287));
@@ -299,14 +332,6 @@ public partial class LiveSmokeTests
         }
 
         await run.RefusalAsync("save_role", "an emoji", NoIcons, iconsRefused, ("roleId", role), ("unicodeEmoji", "🦊"));
-
-        const string Never = "Chordly does not do this.";
-        string[] administrator = ["Refusing to give a role the Administrator permission."];
-        await run.RefusalAsync("save_role", "Administrator by name", Never, administrator, ("roleId", role), ("permissionNames", "ADMINISTRATOR"));
-        await run.RefusalAsync("save_role", "Administrator by number", Never, administrator, ("roleId", role), ("permissions", "8"));
-        await run.RefusalAsync("save_role", "@everyone", Never, ["Cannot edit the @everyone role"], ("roleId", scene.Server), ("mentionable", false));
-        await run.RefusalAsync("delete_role", "@everyone", Never, ["Cannot delete the @everyone role"], ("roleId", scene.Server));
-        await run.RefusalAsync("reorder_roles", "@everyone", Never, ["Cannot move the @everyone role"], ("moves", new[] { new { roleId = scene.Server, position = 1 } }));
     }
 
     /// <summary>The line <c>list_roles</c> must have for a role with one colour.</summary>
@@ -736,8 +761,12 @@ public partial class LiveSmokeTests
                 "save_template", "a link instead of a code", "the tool takes the code alone, because it becomes part of an address.", ["is not a template code"],
                 ("code", "https://discord.new/" + code), ("description", "not saved"));
 
-            await run.CallAsync("save_role", "a change the template does not have", ("roleId", role), ("hoist", true));
-            await run.ShowsSoonAsync("get_server", "a template that is behind", [$" - {ServerPrefix}-template | code {code} | used 0 times | has unsynced changes"], ("include", "templates"));
+            if (!run.SkipsRoleEdit("save_template", "a template that is behind the server"))
+            {
+                await run.CallAsync("save_role", "a change the template does not have", ("roleId", role), ("hoist", true));
+                await run.ShowsSoonAsync("get_server", "a template that is behind", [$" - {ServerPrefix}-template | code {code} | used 0 times | has unsynced changes"], ("include", "templates"));
+            }
+
             await run.ShowsAsync("save_template", "sync only", [", synced with the server."], ("code", code), ("sync", true));
             await run.LacksAsync("get_server", "a template that is up to date", ["has unsynced changes"], ("include", "templates"));
         }
@@ -891,7 +920,7 @@ public partial class LiveSmokeTests
             await run.CallAsync("edit_server", "the rules channel there was", ("rulesChannelId", rules));
             await run.LeftBehindAsync("edit_server", "the rules channel there was, as Discord has it", scene.Get($"/guilds/{scene.Guild}"), ("rules_channel_id", rules));
         }
-        catch (RestException e)
+        catch (Exception e) when (e is RestException or RestRateLimitedException)
         {
             run.Fail("edit_server", "rules channel", "The bot could not be allowed to write in the rules channel: " + e.Message);
         }
@@ -909,7 +938,7 @@ public partial class LiveSmokeTests
             {
                 await request(limit.Token);
             }
-            catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
+            catch (Exception e) when (e is RestException or RestRateLimitedException or HttpRequestException or OperationCanceledException)
             {
                 run.Fail("edit_server", "rules channel", failure + ": " + e.Message);
             }
@@ -1170,7 +1199,11 @@ public partial class LiveSmokeTests
         var run = scene.Run;
         const string Tool = "get_audit_log";
         await LoggedAsync("a new role", "RoleCreate", "RoleCreate", role);
-        await LoggedAsync("an edited role, by the action's number", "31", "RoleUpdate", role, "| changed: ");
+        if (!run.SkipsRoleEdit(Tool, "an edited role, by the action's number"))
+        {
+            await LoggedAsync("an edited role, by the action's number", "31", "RoleUpdate", role, "| changed: ");
+        }
+
         await LoggedAsync("a nickname", "guild_user_update", "GuildUserUpdate", scene.Bot);
         await LoggedAsync("a role that was given", "GuildUserRoleUpdate", "GuildUserRoleUpdate", scene.Bot);
         await LoggedAsync("an edited server", "GuildUpdate", "GuildUpdate", scene.Server, "| changed: ");

@@ -24,6 +24,9 @@ public partial class LiveSmokeTests
         /// <summary>What the test bot has in each channel. The steps never change that.</summary>
         private readonly Dictionary<string, Permissions> _heldByBot = [];
 
+        /// <summary>What the role gives the member bot, or null when that is not certain. It is made with nothing.</summary>
+        private Permissions? _held = 0;
+
         /// <summary>One call and what it takes.</summary>
         /// <param name="Tool">The tool.</param>
         /// <param name="Step">What is tried.</param>
@@ -39,7 +42,11 @@ public partial class LiveSmokeTests
             await GuardedAsync(_run, "create_thread", "what threads need", ThreadPermissionsAsync);
             await GuardedAsync(_run, "save_channel", "what channels, invites and webhooks need", ChannelPermissionsAsync);
             await FreeAsync(_text, View);
-            await GuardedAsync(_run, "get_server", "what the server's own settings need", ServerPermissionsAsync);
+            if (!_run.SkipsRoleEdit("get_server", "what the server's own settings, roles, events and bans need"))
+            {
+                await GuardedAsync(_run, "get_server", "what the server's own settings need", ServerPermissionsAsync);
+            }
+
             await HoldAsync(0);
         }
 
@@ -270,6 +277,11 @@ public partial class LiveSmokeTests
                 new("save_channel", "voice status, in the channel", second, View | Permissions.Connect | Permissions.SetVoiceChannelStatus, Permissions.SetVoiceChannelStatus), ["Updated voice channel"],
                 ("channelId", second), ("voiceStatus", "Live test"));
             await FreeAsync(second, View | Permissions.Connect);
+            if (_run.SkipsRoleEdit("edit_member", "what muting, deafening and moving need"))
+            {
+                return;
+            }
+
             await NeedsAsync(new("edit_member", "mute, of itself", null, Permissions.MuteUsers, Permissions.MuteUsers), ["server-muted"], ("userId", _member), ("mute", true));
             await NeedsAsync(new("edit_member", "deafen, of itself", null, Permissions.DeafenUsers, Permissions.DeafenUsers), ["server-deafened"], ("userId", _member), ("deafen", true));
             await NeedsAsync(new("edit_member", "move, of itself", null, Permissions.MoveUsers, Permissions.MoveUsers), ["moved to voice channel"], ("userId", _member), ("voiceChannelId", first));
@@ -292,6 +304,11 @@ public partial class LiveSmokeTests
         /// <returns>The answer, or null when it was not as expected.</returns>
         private async Task<string?> NeedsAsync(Need need, string[] expected, params (string Name, object? Value)[] arguments)
         {
+            if (need.Where is null && _run.SkipsRoleEdit(need.Tool, need.Step + ", without and with " + Label(need.Without)))
+            {
+                return null;
+            }
+
             await WithoutAsync(need, arguments);
             return await OnlyAsync(need with { Step = need.Step + ", with " + Label(need.Without) }, expected, arguments);
         }
@@ -379,7 +396,14 @@ public partial class LiveSmokeTests
                 throw new InvalidOperationException("The member bot is never given Administrator.");
             }
 
-            await RawRest.SendAsync(stage.BotRest, HttpMethod.Patch, $"/guilds/{_guild}/roles/{_grant}", new JsonObject { ["permissions"] = Number(permissions) }, null, CancellationToken.None);
+            // Discord counts the edits of a day, so one that changes nothing is not made.
+            if (permissions != _held)
+            {
+                _held = null;
+                await RawRest.SendAsync(stage.BotRest, HttpMethod.Patch, $"/guilds/{_guild}/roles/{_grant}", new JsonObject { ["permissions"] = Number(permissions) }, null, CancellationToken.None);
+                _held = permissions;
+            }
+
             return await SettledAsync(ReadAsync, ~(Permissions)0, permissions | _everyone);
 
             async Task<Permissions> ReadAsync()

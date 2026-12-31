@@ -201,5 +201,5 @@ internal static class LiveGuards
     /// <param name="exception">What was thrown.</param>
     /// <returns>Discord's own words, or the kind of fault alone: other messages can repeat what a server wrote, and the report is public.</returns>
     public static string Note(Exception exception)
-        => exception is RestException or HttpRequestException ? exception.Message : exception.GetType().Name + " (its message is left out of a public report)";
+        => exception is RestException or RestRateLimitedException or HttpRequestException ? exception.Message : exception.GetType().Name + " (its message is left out of a public report)";
 }

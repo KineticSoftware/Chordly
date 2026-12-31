@@ -21,9 +21,9 @@ internal static class LiveStop
         await steps();
     }
 
-    /// <summary>Whether a request to Discord failed on its own: refused, lost, or not answered in time, and not cancelled by the test.</summary>
+    /// <summary>Whether a request to Discord failed on its own: refused, also for a limit, lost, or not answered in time, and not cancelled by the test.</summary>
     /// <param name="exception">What was thrown.</param>
     /// <returns>True when the rest of the run can go on.</returns>
     public static bool IsFailedRequest(Exception exception)
-        => exception is RestException or HttpRequestException || (exception is OperationCanceledException && !Token.IsCancellationRequested);
+        => exception is RestException or RestRateLimitedException or HttpRequestException || (exception is OperationCanceledException && !Token.IsCancellationRequested);
 }
