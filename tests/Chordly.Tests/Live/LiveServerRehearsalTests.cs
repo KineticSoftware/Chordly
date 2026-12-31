@@ -54,7 +54,7 @@ public class LiveServerRehearsalTests
         var fake = new LiveServerFake();
         var before = Settings(fake);
         var answer = fake.Discord.Override!;
-        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal) ? Edited(status, left) : answer(request);
+        fake.Discord.Override = request => request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith(part, StringComparison.Ordinal) ? LiveServerFake.Limited(status, left) : answer(request);
 
         var run = await RehearseAsync(fake);
 
@@ -66,11 +66,27 @@ public class LiveServerRehearsalTests
     }
 
     [Fact]
+    public async Task Taking_the_rules_channels_permission_away_does_not_wait_for_hours()
+    {
+        var fake = new LiveServerFake();
+        var answer = fake.Discord.Override!;
+        fake.Discord.Override = request => IsTakenAway(request.Method, request.PathAndQuery) ? LiveServerFake.Limited(HttpStatusCode.TooManyRequests, left: 0) : answer(request);
+
+        var run = await RehearseAsync(fake, TimeSpan.FromSeconds(2)).WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+
+        Assert.Contains("could not be taken away", Assert.Single(run.Steps, LiveRun.Fails).Note, StringComparison.Ordinal);
+        Assert.Single(fake.Discord.Requests, request => IsTakenAway(request.Method, request.PathAndQuery));
+
+        static bool IsTakenAway(HttpMethod method, string path)
+            => method == HttpMethod.Delete && path.EndsWith($"/channels/555000000000000001/permissions/{LiveServerFake.BotId}", StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Parts_are_edited_when_discord_takes_just_enough_edits_of_them()
     {
         var fake = new LiveServerFake();
-        FirstEdit(fake, "/widget", () => Edited(HttpStatusCode.OK, left: 4));
-        FirstEdit(fake, "/welcome-screen", () => Edited(HttpStatusCode.OK, left: 8));
+        FirstEdit(fake, "/widget", () => LiveServerFake.Limited(HttpStatusCode.OK, left: 4));
+        FirstEdit(fake, "/welcome-screen", () => LiveServerFake.Limited(HttpStatusCode.OK, left: 8));
 
         var run = await RehearseAsync(fake);
 
@@ -155,32 +171,14 @@ public class LiveServerRehearsalTests
         Assert.Empty(run.Coverage.Problems([("edit_server", schema)], new Dictionary<string, string>()));
     }
 
-    /// <summary>Discord's answer to an edit, with how many more it takes this hour.</summary>
-    private static HttpResponseMessage Edited(HttpStatusCode status, int left)
-    {
-        HttpResponseMessage answer = new(status) { Content = new StringContent("""{"message":"You are being rate limited.","retry_after":3600,"global":false}""") };
-        answer.Headers.Add("X-RateLimit-Bucket", "edits");
-        answer.Headers.Add("X-RateLimit-Limit", "10");
-        answer.Headers.Add("X-RateLimit-Remaining", left.ToString());
-        answer.Headers.Add("X-RateLimit-Reset-After", "3600");
-        answer.Headers.Add("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString());
-        if (status == HttpStatusCode.TooManyRequests)
-        {
-            answer.Headers.Add("Retry-After", "3600");
-            answer.Headers.Add("X-RateLimit-Scope", "user");
-        }
-
-        return answer;
-    }
-
-    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake)
+    private static async Task<LiveRun> RehearseAsync(LiveServerFake fake, TimeSpan? patience = null)
     {
         await using var live = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString());
         await using var preview = await TestMcpServer.StartAsync(fake.Discord, GuildId.ToString(), configure: options => options.Preview = true);
         using LiveLimits limits = new(fake.Discord);
         using RestClient rest = new(new BotToken(FakeDiscordHandler.Token), new RestClientConfiguration { RequestHandler = limits });
         var run = LiveRun.Rehearse(live.Client, preview.Client, GuildId.ToString());
-        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, limits);
+        await LiveSmokeTests.ServerStepsAsync(run, LiveServerFake.BotId.ToString(), GuildId.ToString(), rest, limits, patience);
         return run;
     }
 }

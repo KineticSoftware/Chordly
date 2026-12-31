@@ -99,7 +99,7 @@ internal sealed class LiveServerSettings
 
     /// <summary>
     /// Puts back every setting that is not as it was, and does not stop when the run is cancelled. Each part is tried on its own, a
-    /// few times, so one refusal does not keep the others from being put back.
+    /// few times, so one refusal does not keep the others from being put back. All parts are read first, though: when one cannot be read, none is put back.
     /// </summary>
     /// <param name="pause">How long to wait before another try.</param>
     /// <returns>The settings that could not be put back; empty when all is as it was.</returns>

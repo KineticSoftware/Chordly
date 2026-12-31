@@ -36,9 +36,10 @@ public partial class LiveSmokeTests
     /// <param name="server">ID of the server.</param>
     /// <param name="rest">A client for the same bot, for what no tool shows.</param>
     /// <param name="limits">What Discord said of its limits, or null.</param>
-    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, LiveLimits? limits = null)
+    /// <param name="patience">How long a request may take that no tool makes, or null for the usual time.</param>
+    internal static async Task ServerStepsAsync(LiveRun run, string bot, string server, RestClient rest, LiveLimits? limits = null, TimeSpan? patience = null)
     {
-        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false, limits);
+        var scene = new ServerScene(run, rest, bot, ulong.Parse(server, CultureInfo.InvariantCulture), Download: false, limits) { Patience = patience ?? TimeSpan.FromMinutes(1) };
         var things = await CoverServerFirstAsync(scene);
         var log = await CoverServerBesideAsync(scene, things);
         await CoverServerAloneAsync(scene, things);
@@ -171,13 +172,21 @@ public partial class LiveSmokeTests
     /// <param name="Limits">What Discord said of its limits, or null when nobody listens.</param>
     private sealed record ServerScene(LiveRun Run, RestClient Rest, string Bot, ulong Guild, bool Download, LiveLimits? Limits = null)
     {
+        /// <summary>How long a request may take that is made here, not by a tool. Some of Discord's limits last for hours, and the client library would wait for them.</summary>
+        public TimeSpan Patience { get; init; } = TimeSpan.FromMinutes(1);
+
         /// <summary>ID of the server as text.</summary>
         public string Server => Guild.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Asks Discord for something without a tool.</summary>
         /// <param name="route">The route.</param>
         /// <returns>The request, not yet made.</returns>
-        public Func<Task<JsonNode?>> Get(FormattableString route) => () => RawRest.GetAsync(Rest, route, LiveStop.Token);
+        public Func<Task<JsonNode?>> Get(FormattableString route) => async () =>
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(LiveStop.Token);
+            limit.CancelAfter(Patience);
+            return await RawRest.GetAsync(Rest, route, limit.Token);
+        };
 
         /// <summary>One of the server's roles, as Discord has it. No tool shows whether a role is hoisted or mentionable later on.</summary>
         /// <param name="id">ID of the role.</param>
@@ -889,15 +898,16 @@ public partial class LiveSmokeTests
         finally
         {
             // Back first, whatever happened: without the permission the bot can no longer do it.
-            await TryAsync("The rules channel could not be put back", () => RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}", new JsonObject { ["rules_channel_id"] = rules }, properties: null, CancellationToken.None));
-            await TryAsync("What the bot was allowed in the rules channel could not be taken away", () => scene.Rest.DeleteGuildChannelPermissionAsync(place, bot, cancellationToken: CancellationToken.None));
+            await TryAsync("The rules channel could not be put back", token => RawRest.SendAsync(scene.Rest, HttpMethod.Patch, $"/guilds/{scene.Guild}", new JsonObject { ["rules_channel_id"] = rules }, properties: null, token));
+            await TryAsync("What the bot was allowed in the rules channel could not be taken away", token => scene.Rest.DeleteGuildChannelPermissionAsync(place, bot, cancellationToken: token));
         }
 
-        async Task TryAsync(string failure, Func<Task> request)
+        async Task TryAsync(string failure, Func<CancellationToken, Task> request)
         {
+            using CancellationTokenSource limit = new(scene.Patience); // and not the test's own: this is done even when it is cancelled
             try
             {
-                await request();
+                await request(limit.Token);
             }
             catch (Exception e) when (e is RestException or HttpRequestException or OperationCanceledException)
             {
