@@ -75,6 +75,30 @@ public class LiveRunLanesTests
     }
 
     [Fact]
+    public async Task Parts_and_parts_within_them_leave_out_the_edits_of_roles_too()
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+        var run = LiveRun.ForUnitTest(server.Client);
+        run.LeaveOutRoleEdits("none left");
+
+        await run.SideBySideAsync(("Outer", OuterAsync));
+
+        Assert.Equal(["outer: none left", "inner: none left"], run.Steps.Select(step => step.Note));
+
+        static Task OuterAsync(LiveRun lane)
+        {
+            Assert.True(lane.SkipsRoleEdit("save_role", "outer"));
+            return lane.SideBySideAsync(("Inner", InnerAsync));
+        }
+
+        static Task InnerAsync(LiveRun lane)
+        {
+            Assert.True(lane.SkipsRoleEdit("save_role", "inner"));
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task Parts_take_turns_at_the_gateway_and_at_searches_of_the_server()
     {
         await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");

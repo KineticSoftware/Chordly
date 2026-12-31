@@ -42,11 +42,10 @@ internal readonly record struct LiveRoleLimits(int? New, int? Edits)
     /// <returns>What is left.</returns>
     public static async Task<LiveRoleLimits> AskAsync(RestClient rest, LiveLimits limits, string guild, string name)
     {
-        RestRequestProperties noWait = new() { RateLimitHandling = RestRateLimitHandling.RetryGlobal };
         string role;
         try
         {
-            var made = await RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/roles", new JsonObject { ["name"] = name, ["permissions"] = "0" }, noWait, LiveStop.Token);
+            var made = await RawRest.SendAsync(rest, HttpMethod.Post, $"/guilds/{guild}/roles", new JsonObject { ["name"] = name, ["permissions"] = "0" }, null, LiveStop.Token);
             role = (string)made!["id"]!;
         }
         catch (RestRateLimitedException)
@@ -57,7 +56,7 @@ internal readonly record struct LiveRoleLimits(int? New, int? Edits)
         var left = limits.Left(HttpMethod.Post, "/roles");
         try
         {
-            await RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/roles/{role}", new JsonObject { ["name"] = name }, noWait, LiveStop.Token);
+            await RawRest.SendAsync(rest, HttpMethod.Patch, $"/guilds/{guild}/roles/{role}", new JsonObject { ["name"] = name }, null, LiveStop.Token);
             return new(left, limits.Left(HttpMethod.Patch, role));
         }
         catch (RestRateLimitedException)
@@ -66,7 +65,19 @@ internal readonly record struct LiveRoleLimits(int? New, int? Edits)
         }
         finally
         {
+            await DeleteAsync(rest, guild, role);
+        }
+    }
+
+    /// <summary>Deletes the role. When that fails the numbers still count: the sweep at the end of the run finds the role by its name.</summary>
+    private static async Task DeleteAsync(RestClient rest, string guild, string role)
+    {
+        try
+        {
             await RawRest.SendEmptyAsync(rest, HttpMethod.Delete, $"/guilds/{guild}/roles/{role}", null, CancellationToken.None);
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
         }
     }
 }

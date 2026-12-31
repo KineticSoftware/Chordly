@@ -63,7 +63,7 @@ Discord counts some requests of the test bot over a day, and a run uses some of 
 
 So about 12 runs a day can go on for days, and about 16 in a row use up the role edits. The widget takes ten edits an hour, and is skipped the same way. New pictures for the bot are refused after a few runs in a short time; Discord does not say how many it takes, and those steps are skipped then. The report has a line for whatever was skipped.
 
-No request that the test makes without a tool waits more than two minutes for a limit. One that would is refused, and the report names it.
+A request that the test makes without a tool does not wait for a limit that lasts longer than two minutes. It fails at once, and the report names it. A tool call ends after 120 seconds.
 
 ## The container image
 

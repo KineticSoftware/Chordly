@@ -54,12 +54,61 @@ public class LiveRoleLimitsTests
         => (discord.Requests.Count(request => request.Method == HttpMethod.Post && request.PathAndQuery.EndsWith("/roles", StringComparison.Ordinal)),
             discord.Requests.Count(request => request.Method == HttpMethod.Patch && request.PathAndQuery.Contains("/roles/", StringComparison.Ordinal)));
 
-    private static async Task<(LiveRoleLimits Left, List<string> Requests)> AskAsync(HttpMethod? refused)
+    [Fact]
+    public async Task What_was_read_still_counts_when_the_role_cannot_be_deleted()
+    {
+        var (left, _) = await AskAsync(refused: null, deleted: HttpStatusCode.InternalServerError);
+
+        Assert.Equal(new LiveRoleLimits(240, 900), left);
+    }
+
+    [Fact]
+    public async Task A_short_limit_is_waited_for_and_not_taken_for_none_left()
+    {
+        var tries = 0;
+        var (left, requests) = await AskAsync(refused: null, first: () => ++tries == 1 ? Answer(HttpStatusCode.TooManyRequests, "0", reset: "0.1", retry: "0") : null);
+
+        Assert.Equal(new LiveRoleLimits(240, 900), left);
+        Assert.Equal(4, requests.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_request_is_one_failed_line_and_the_run_goes_on_with_its_edits()
+    {
+        var run = await RequireAsync(new FakeDiscordHandler { Override = _ => new(HttpStatusCode.InternalServerError) });
+
+        Assert.Equal(Outcome.Failed, Assert.Single(run.Steps).Outcome);
+        Assert.Null(run.NoRoleEdits);
+    }
+
+    [Fact]
+    public async Task With_too_few_edits_the_run_goes_on_without_them_and_with_too_few_new_roles_it_ends()
+    {
+        var few = await RequireAsync(new FakeDiscordHandler { Override = request => Answer(HttpStatusCode.OK, request.Method == HttpMethod.Post ? "240" : "3") });
+        var none = await Assert.ThrowsAnyAsync<Xunit.Sdk.XunitException>(() => RequireAsync(new FakeDiscordHandler { Override = _ => Answer(HttpStatusCode.OK, "3") }));
+
+        Assert.Contains("3 more times", few.NoRoleEdits, StringComparison.Ordinal);
+        Assert.Empty(few.Steps);
+        Assert.Contains("make 3 more roles", none.Message, StringComparison.Ordinal);
+    }
+
+    private static async Task<LiveRun> RequireAsync(FakeDiscordHandler fake)
+    {
+        await using var server = await TestMcpServer.StartAsync(new FakeDiscordHandler(), "1");
+        var run = LiveRun.ForUnitTest(server.Client);
+        using LiveLimits limits = new(fake);
+        using var rest = LiveBot.CreateClient(FakeDiscordHandler.Token, limits);
+        await LiveSmokeTests.RequireRolesAsync(run, rest, limits, "1");
+        return run;
+    }
+
+    private static async Task<(LiveRoleLimits Left, List<string> Requests)> AskAsync(
+        HttpMethod? refused, HttpStatusCode deleted = HttpStatusCode.NoContent, Func<HttpResponseMessage?>? first = null)
     {
         var fake = new FakeDiscordHandler
         {
-            Override = request => request.Method == refused ? Answer(HttpStatusCode.TooManyRequests, "0")
-                : request.Method == HttpMethod.Delete ? new(HttpStatusCode.NoContent)
+            Override = request => first?.Invoke() is { } early ? early : request.Method == refused ? Answer(HttpStatusCode.TooManyRequests, "0")
+                : request.Method == HttpMethod.Delete ? new(deleted)
                 : Answer(HttpStatusCode.OK, request.Method == HttpMethod.Post ? "240" : "900"),
         };
         using LiveLimits limits = new(fake);
@@ -70,10 +119,10 @@ public class LiveRoleLimitsTests
         return (left, [.. fake.Requests.Select(request => $"{request.Method} {request.PathAndQuery}")]);
     }
 
-    private static HttpResponseMessage Answer(HttpStatusCode status, string left)
+    private static HttpResponseMessage Answer(HttpStatusCode status, string left, string reset = "86400", string retry = "86")
     {
         HttpResponseMessage answer = new(status) { Content = new StringContent($$"""{"id":"{{Role}}"}""") };
-        foreach (var (name, value) in new[] { ("Bucket", "roles"), ("Limit", "1000"), ("Remaining", left), ("Reset-After", "86400"), ("Reset", "0") })
+        foreach (var (name, value) in new[] { ("Bucket", "roles"), ("Limit", "1000"), ("Remaining", left), ("Reset-After", reset), ("Reset", "0") })
         {
             answer.Headers.Add("X-RateLimit-" + name, value);
         }
@@ -81,7 +130,7 @@ public class LiveRoleLimitsTests
         if (status == HttpStatusCode.TooManyRequests)
         {
             answer.Headers.Add("X-RateLimit-Scope", "user");
-            answer.Headers.Add("Retry-After", "86");
+            answer.Headers.Add("Retry-After", retry);
         }
 
         return answer;

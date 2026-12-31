@@ -14,7 +14,7 @@ namespace Chordly.Tests.Live;
 /// <param name="inner">Sends the requests.</param>
 internal sealed class LiveLimits(IRestRequestHandler inner) : IRestRequestHandler
 {
-    /// <summary>The longest a request waits for a limit. The limits that every run meets last a minute or less.</summary>
+    /// <summary>The longest limit that a request waits for. The limits that every run meets last a minute or less.</summary>
     internal static readonly TimeSpan LongestWait = TimeSpan.FromMinutes(2);
 
     private readonly ConcurrentDictionary<(HttpMethod Method, string Route), int> _left = new();
@@ -37,29 +37,48 @@ internal sealed class LiveLimits(IRestRequestHandler inner) : IRestRequestHandle
             _left[(method, path[(path.LastIndexOf('/') + 1)..])] = (int)left;
         }
 
-        var retry = response.Headers.RetryAfter?.Delta ?? TimeSpan.Zero;
         var reset = TimeSpan.FromSeconds(Number(response, "X-RateLimit-Reset-After") ?? 0);
-        var wait = retry > reset ? retry : reset;
-        if (wait <= LongestWait)
-        {
-            return response;
-        }
-
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
         {
-            response.Dispose();
-
-            throw new RestRateLimitedException(new Route(method, Named(path)), (int)Math.Min(wait.TotalMilliseconds, int.MaxValue), RateLimitScope.User);
+            await RefusedAsync(response, reset, method, path, cancellationToken);
         }
 
-        // The library does not learn of this limit, so it never waits for it. Once it is used up Discord refuses, as above.
-        foreach (var name in (string[])["X-RateLimit-Bucket", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Reset-After"])
+        if (reset > LongestWait)
         {
-            response.Headers.Remove(name);
+            // The library does not learn of this limit, so it never waits for it. Once it is used up Discord refuses.
+            foreach (var name in (string[])["X-RateLimit-Bucket", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "X-RateLimit-Reset-After"])
+            {
+                response.Headers.Remove(name);
+            }
         }
 
         return response;
     }
+
+    /// <summary>
+    /// Ends a request that a long limit refused. For a short one it waits as long as Discord asks where the library would not: of the
+    /// bot's own limits the library goes by the reset alone, and would ask again at once when that is over sooner.
+    /// </summary>
+    private static async Task RefusedAsync(HttpResponseMessage response, TimeSpan reset, HttpMethod method, string path, CancellationToken cancellationToken)
+    {
+        var retry = response.Headers.RetryAfter?.Delta ?? TimeSpan.Zero;
+        var own = response.Headers.TryGetValues("X-RateLimit-Scope", out var scope) && scope.FirstOrDefault() == "user";
+
+        // The reset is about the bot's own limit on the route, so it only counts when that is what refused the request.
+        var usedUp = own && Number(response, "X-RateLimit-Remaining") is 0 ? reset : TimeSpan.Zero;
+        var wait = retry > usedUp ? retry : usedUp;
+        if (wait > LongestWait)
+        {
+            response.Dispose();
+            throw new RestRateLimitedException(new Route(method, Named(path)), (int)Math.Min(wait.TotalMilliseconds, int.MaxValue), RateLimitScope.User);
+        }
+
+        if (own && retry > usedUp)
+        {
+            await Task.Delay(retry - usedUp, cancellationToken);
+        }
+    }
+
 
     /// <inheritdoc />
     public void AddDefaultHeader(string name, IEnumerable<string> values) => inner.AddDefaultHeader(name, values);

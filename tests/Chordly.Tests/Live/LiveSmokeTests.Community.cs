@@ -626,7 +626,16 @@ public partial class LiveSmokeTests
 
             string? startedAvatar = null, startedBanner = null;
             var first = await LiveIdentity.StartAsync(server, folder, new LiveProfile(Started, "Started by the live test", avatar, banner));
-            await UntilAsync(() => Task.FromResult(IsApplied(first) || LiveRun.IsTooFast(first.Said)));
+            try
+            {
+                await UntilAsync(() => Task.FromResult(IsApplied(first) || LiveRun.IsTooFast(first.Said)));
+            }
+            catch
+            {
+                await first.DisposeAsync(); // the run was cancelled
+                throw;
+            }
+
             var pictures = !LiveRun.IsTooFast(first.Said);
             if (!pictures)
             {

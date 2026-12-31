@@ -115,6 +115,12 @@ internal sealed partial class LiveRun : IAsyncDisposable
     public async Task ExpectAsync(string tool, string step, string[] expected, params (string Name, object? Value)[] arguments)
     {
         var (isError, text) = await SettledAsync(tool, (isError, answer) => isError || Missing(answer, expected) is null, arguments);
+        RecordExpected(tool, step, isError, text, expected);
+    }
+
+    /// <summary>Keeps the line for a call that is expected to work and whose answer must hold some texts.</summary>
+    private void RecordExpected(string tool, string step, bool isError, string text, string[] expected)
+    {
         if (isError)
         {
             Record(tool, step, PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed, text);
@@ -153,10 +159,7 @@ internal sealed partial class LiveRun : IAsyncDisposable
             return false;
         }
 
-        var missing = isError ? null : Missing(text, expected);
-        Record(
-            tool, step, !isError && missing is null ? Outcome.Passed : isError && PermissionError().IsMatch(text) ? Outcome.NoPermission : Outcome.Failed,
-            isError ? text : missing is null ? string.Empty : $"The answer does not hold \"{missing}\": {text}");
+        RecordExpected(tool, step, isError, text, expected);
         return true;
     }
 

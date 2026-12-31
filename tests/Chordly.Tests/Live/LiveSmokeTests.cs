@@ -116,9 +116,20 @@ public partial class LiveSmokeTests
     /// Asks how many roles Discord still lets the bot make and edit. With too few new ones the run ends here: most parts need a role,
     /// and each would wait for it in vain. With too few edits only the steps that make them are left out.
     /// </summary>
-    private static async Task RequireRolesAsync(LiveRun run, RestClient rest, LiveLimits limits, string guild)
+    internal static async Task RequireRolesAsync(LiveRun run, RestClient rest, LiveLimits limits, string guild)
     {
-        var left = await LiveRoleLimits.AskAsync(rest, limits, guild, Prefix + "-limits");
+        LiveRoleLimits left;
+        try
+        {
+            left = await LiveRoleLimits.AskAsync(rest, limits, guild, Prefix + "-limits");
+        }
+        catch (Exception e) when (LiveStop.IsFailedRequest(e))
+        {
+            // One failed request is no reason to try nothing.
+            run.Fail("save_role", "how many roles Discord lets the bot make and edit", "Discord did not answer: " + e.Message);
+            return;
+        }
+
         if (left.NoRun is { } none)
         {
             run.Fail("save_role", "how many roles Discord lets the bot make", none);

@@ -60,6 +60,32 @@ public class LiveMembersRehearsalTests
     }
 
     [Fact]
+    public async Task An_edit_of_the_role_whose_answer_was_lost_is_made_up_for()
+    {
+        var fake = new LiveMembersFake();
+        var answer = fake.ByBot.Override!;
+        List<string> given = [];
+        fake.ByBot.Override = request =>
+        {
+            var answered = answer(request);
+            if (request.Method != HttpMethod.Patch || !request.PathAndQuery.Contains("/roles/", StringComparison.Ordinal))
+            {
+                return answered;
+            }
+
+            given.Add((string)JsonNode.Parse(request.Body!)!["permissions"]!);
+            return given.Count == 1 ? new(HttpStatusCode.InternalServerError) : answered; // done all the same
+        };
+
+        var run = await RehearseAsync(fake);
+
+        Assert.Single(run.Steps, LiveRun.Fails);
+        Assert.NotEqual("0", given[0]);
+        Assert.Equal("0", given[1]);
+        AssertPutBack(fake);
+    }
+
+    [Fact]
     public async Task One_refused_step_does_not_stop_the_rest_or_the_putting_back()
     {
         var fake = new LiveMembersFake(everyone: Permissions.ManageChannels);
