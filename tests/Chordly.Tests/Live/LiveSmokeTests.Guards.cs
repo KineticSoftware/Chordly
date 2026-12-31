@@ -235,7 +235,7 @@ public partial class LiveSmokeTests
             return; // the failed call is in the report
         }
 
-        await AttemptAsync(run, "presence", "shown online", () => PresenceAsync(run, channel));
+        await AttemptAsync(run, "presence", "shown online", () => run.Turns.TakeAsync(LiveTurns.Connection, () => PresenceAsync(run, channel)));
         await run.RemoveAsync("delete_channel", "the channel to read while online", ("channelId", channel));
     }
 

@@ -118,6 +118,28 @@ public class LiveMembersRehearsalTests
     }
 
     [Fact]
+    public async Task An_intent_of_the_test_bot_is_only_switched_when_no_other_part_needs_its_connection()
+    {
+        var fake = new LiveMembersFake();
+        var answer = fake.ByBot.Override!;
+        LiveRun? run = null;
+        List<bool> isFree = [];
+        fake.ByBot.Override = request =>
+        {
+            if (request.Method == HttpMethod.Patch && request.PathAndQuery.EndsWith("/applications/@me", StringComparison.Ordinal))
+            {
+                isFree.Add(run!.Turns.TakeAsync(LiveTurns.Connection, () => Task.CompletedTask).IsCompleted);
+            }
+
+            return answer(request);
+        };
+
+        await RehearseAsync(fake, prepare: started => run = started);
+
+        Assert.Equal([false, false], isFree); // on and off again
+    }
+
+    [Fact]
     public async Task No_list_is_banned_when_the_made_up_user_exists()
     {
         var fake = new LiveMembersFake { NobodyExists = true };
@@ -163,7 +185,7 @@ public class LiveMembersRehearsalTests
         Assert.Equal(fake.Everyone, fake.MemberPermissions);
     }
 
-    private static async Task<LiveRun> RehearseAsync(LiveMembersFake fake, bool bansOnly = false, string? noRoleEdits = null)
+    private static async Task<LiveRun> RehearseAsync(LiveMembersFake fake, bool bansOnly = false, string? noRoleEdits = null, Action<LiveRun>? prepare = null)
     {
         await using var byBot = await TestMcpServer.StartAsync(fake.ByBot, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
         await using var byMember = await TestMcpServer.StartAsync(fake.ByMember, GuildId.ToString(), configure: o => o.AllowedGuildIds = GuildId.ToString());
@@ -174,6 +196,7 @@ public class LiveMembersRehearsalTests
         fake.Voice = voice;
         var pause = TimeSpan.FromMilliseconds(5);
         var run = LiveRun.ForSteps(byBot.Client, GuildId.ToString());
+        prepare?.Invoke(run);
         if (noRoleEdits is not null)
         {
             run.LeaveOutRoleEdits(noRoleEdits);

@@ -6,7 +6,7 @@ internal sealed partial class LiveRun
     /// <summary>Whose turn it is to connect the test bot to the gateway.</summary>
     public LiveGateway Gateway { get; private init; } = new(TimeProvider.System, LiveGateway.BetweenConnections);
 
-    /// <summary>Whose turn it is at each of the limits that the whole server shares.</summary>
+    /// <summary>Whose turn it is at each of the limits that the whole server shares, and at the test bot's connection.</summary>
     internal LiveTurns Turns { get; private init; } = new();
 
     /// <summary>

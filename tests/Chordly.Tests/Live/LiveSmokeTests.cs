@@ -435,7 +435,7 @@ public partial class LiveSmokeTests
         string[] refused = ["Discord error 50001", "Server Members intent"];
         try
         {
-            await intent.SetAsync(on: false);
+            await run.Turns.TakeAsync(LiveTurns.Connection, () => intent.SetAsync(on: false));
             await UntilAsync(async () => (await run.QuietAsync("get_members", ("limit", 1))).Contains("Server Members intent", StringComparison.Ordinal));
             await run.RefusalAsync("get_members", "a page, intent off", Off, refused, ("limit", 5));
             if (role is not null)
