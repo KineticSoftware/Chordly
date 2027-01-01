@@ -1,6 +1,8 @@
 <!-- mcp-name: io.github.KineticSoftware/chordly -->
 # Chordly
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/kineticsoftware-chordly-3c3xx7?v=b2db6d6b4ff9dabc7fbb0811cfb36614)](https://m8ven.ai/mcp/kineticsoftware-chordly-3c3xx7?s=readme)
+
 Chordly is a [Model Context Protocol](https://modelcontextprotocol.io) server for Discord. It lets an MCP client such as Claude read and send messages, manage channels and roles, and moderate a server.
 
 It is written for .NET 10 with [NetCord](https://netcord.dev) (REST only) and the official [C# MCP SDK](https://github.com/modelcontextprotocol/csharp-sdk). You can run it with one command, and you don't need Docker.
