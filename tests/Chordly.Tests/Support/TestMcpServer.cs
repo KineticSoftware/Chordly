@@ -1,5 +1,6 @@
 using System.IO.Pipelines;
 using Chordly.Configuration;
+using Chordly.Hosting.Logging;
 using Chordly.Hosting;
 using Chordly.Presence;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,7 +34,7 @@ internal sealed class TestMcpServer : IAsyncDisposable
         Discord = discord;
     }
 
-    public static async Task<TestMcpServer> StartAsync(FakeDiscordHandler discord, string? defaultGuildId = null, int toolCallTimeoutSeconds = 120, Action<ChordlyOptions>? configure = null, ILoggerProvider? logs = null, McpClientOptions? clientOptions = null)
+    public static async Task<TestMcpServer> StartAsync(FakeDiscordHandler discord, string? defaultGuildId = null, int toolCallTimeoutSeconds = 120, Action<ChordlyOptions>? configure = null, ILoggerProvider? logs = null, McpClientOptions? clientOptions = null, LogLevel? toolLogLevel = null)
     {
         Pipe clientToServer = new(), serverToClient = new();
 
@@ -42,6 +43,11 @@ internal sealed class TestMcpServer : IAsyncDisposable
         if (logs is not null)
         {
             builder.Logging.AddProvider(logs);
+        }
+
+        if (toolLogLevel is { } level)
+        {
+            builder.Logging.AddFilter(ToolCallLog.Category, level);
         }
 
         ChordlyOptions discordOptions = new() { Token = FakeDiscordHandler.Token, DefaultGuildId = defaultGuildId, ToolCallTimeoutSeconds = toolCallTimeoutSeconds };

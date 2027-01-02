@@ -77,6 +77,34 @@ public class ToolCallLogTests
         Assert.Contains("Missing Access", message, StringComparison.Ordinal);
     }
 
+    /// <summary>What each level of <c>Logging__LogLevel__Chordly.Tools</c> lets through: a good call, one Discord refuses and one the filter refuses.</summary>
+    [Theory]
+    [InlineData(LogLevel.Information, new[] { LogLevel.Information, LogLevel.Warning, LogLevel.Warning })]
+    [InlineData(LogLevel.Warning, new[] { LogLevel.Warning, LogLevel.Warning })]
+    [InlineData(LogLevel.Error, new LogLevel[0])]
+    [InlineData(LogLevel.None, new LogLevel[0])]
+    public async Task The_log_level_decides_which_calls_are_logged(LogLevel level, LogLevel[] expected)
+    {
+        const ulong Hidden = ChannelId + 1;
+        var logs = new CapturedLogs();
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"))
+            .On(HttpMethod.Get, $"/channels/{Hidden}", FakeDiscordHandler.Error(50001, "Missing Access"), System.Net.HttpStatusCode.Forbidden);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild, configure: o => o.Tools.ReadOnly = true, logs: logs, toolLogLevel: level);
+
+        await CallAsync(server, "get_channel", ("channelId", ChannelId.ToString()));
+        await CallAsync(server, "get_channel", ("channelId", Hidden.ToString()));
+        await CallAsync(server, "send_message", ("channelId", ChannelId.ToString()), ("content", "hi"));
+
+        var lines = ToolLines(logs);
+        Assert.Equal(expected, lines.Select(l => l.Level));
+        if (level == LogLevel.Warning)
+        {
+            Assert.StartsWith($"get_channel read channelId=\"{Hidden}\" -> ERROR ", lines[0].Message, StringComparison.Ordinal);
+            Assert.Contains("Missing Access", lines[0].Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task A_call_refused_by_the_tool_filter_is_logged_too()
     {
