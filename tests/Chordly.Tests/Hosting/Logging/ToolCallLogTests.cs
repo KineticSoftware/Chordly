@@ -77,11 +77,11 @@ public class ToolCallLogTests
         Assert.Contains("Missing Access", message, StringComparison.Ordinal);
     }
 
-    /// <summary>What each level of <c>Logging__LogLevel__Chordly.Tools</c> lets through: a good call, one Discord refuses and one the filter refuses.</summary>
+    /// <summary>What each level of <c>Logging__LogLevel__Chordly.Tools</c> lets through: a good call, one Discord refuses, one the filter refuses and one that crashes.</summary>
     [Theory]
-    [InlineData(LogLevel.Information, new[] { LogLevel.Information, LogLevel.Warning, LogLevel.Warning })]
-    [InlineData(LogLevel.Warning, new[] { LogLevel.Warning, LogLevel.Warning })]
-    [InlineData(LogLevel.Error, new LogLevel[0])]
+    [InlineData(LogLevel.Information, new[] { LogLevel.Information, LogLevel.Warning, LogLevel.Warning, LogLevel.Error })]
+    [InlineData(LogLevel.Warning, new[] { LogLevel.Warning, LogLevel.Warning, LogLevel.Error })]
+    [InlineData(LogLevel.Error, new[] { LogLevel.Error })]
     [InlineData(LogLevel.None, new LogLevel[0])]
     public async Task The_log_level_decides_which_calls_are_logged(LogLevel level, LogLevel[] expected)
     {
@@ -89,12 +89,14 @@ public class ToolCallLogTests
         var logs = new CapturedLogs();
         var discord = new FakeDiscordHandler()
             .On(HttpMethod.Get, $"/channels/{ChannelId}", FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general"))
-            .On(HttpMethod.Get, $"/channels/{Hidden}", FakeDiscordHandler.Error(50001, "Missing Access"), System.Net.HttpStatusCode.Forbidden);
+            .On(HttpMethod.Get, $"/channels/{Hidden}", FakeDiscordHandler.Error(50001, "Missing Access"), System.Net.HttpStatusCode.Forbidden)
+            .On(HttpMethod.Get, $"/guilds/{GuildId}/roles", "not json");
         await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild, configure: o => o.Tools.ReadOnly = true, logs: logs, toolLogLevel: level);
 
         await CallAsync(server, "get_channel", ("channelId", ChannelId.ToString()));
         await CallAsync(server, "get_channel", ("channelId", Hidden.ToString()));
         await CallAsync(server, "send_message", ("channelId", ChannelId.ToString()), ("content", "hi"));
+        await CallAsync(server, "list_roles");
 
         var lines = ToolLines(logs);
         Assert.Equal(expected, lines.Select(l => l.Level));
@@ -102,6 +104,11 @@ public class ToolCallLogTests
         {
             Assert.StartsWith($"get_channel read channelId=\"{Hidden}\" -> ERROR ", lines[0].Message, StringComparison.Ordinal);
             Assert.Contains("Missing Access", lines[0].Message, StringComparison.Ordinal);
+        }
+
+        if (lines.Count > 0)
+        {
+            Assert.StartsWith("list_roles read -> FAILED ", lines[^1].Message, StringComparison.Ordinal);
         }
     }
 
@@ -198,10 +205,40 @@ public class ToolCallLogTests
             ["object"] = Json("""{"a":1}"""),
             ["bigObject"] = Json("{\"key\":\"" + new string('x', 100) + "\"}"),
             ["number"] = Json("12345678901234567890"),
+            ["blanks"] = Json("\"" + new string(' ', 300) + "\""),
         };
 
-        Assert.Equal("emptyText=\"\" image=<301 chars> emptyImage=\"\" object={\"a\":1} bigObject={…} number=12345678901234567890", ToolCallLog.FormatArguments(rest));
+        Assert.Equal("emptyText=\"\" image=<301 chars> emptyImage=\"\" object={\"a\":1} bigObject={…} number=12345678901234567890 blanks=\"\" (300 chars)", ToolCallLog.FormatArguments(rest));
     }
+
+    /// <summary>The line is written after the call, so a value that cannot be read must not turn a change that was made into an error.</summary>
+    [Fact]
+    public void A_value_that_cannot_be_shown_does_not_stop_the_call()
+    {
+        var loneSurrogate = new Dictionary<string, JsonElement> { ["content"] = Json("\"\\ud800\"") };
+
+        Assert.ThrowsAny<Exception>(() => ToolCallLog.FormatArguments(loneSurrogate));
+        Assert.Equal(" (arguments not shown)", ToolCallLog.ArgumentsOf(loneSurrogate));
+    }
+
+    /// <summary>More than 256 blanks used to make the log throw.</summary>
+    [Fact]
+    public async Task A_change_sent_with_a_long_blank_text_is_reported_and_logged_as_done()
+    {
+        var logs = new CapturedLogs();
+        var channel = FakeDiscordHandler.ChannelJson(ChannelId, 0, GuildId, "general");
+        var discord = new FakeDiscordHandler()
+            .On(HttpMethod.Get, $"/channels/{ChannelId}", channel)
+            .On(HttpMethod.Patch, $"/channels/{ChannelId}", channel);
+        await using var server = await TestMcpServer.StartAsync(discord, DefaultGuild, logs: logs);
+
+        await CallAsync(server, "save_channel", ("channelId", ChannelId.ToString()), ("topic", new string(' ', 300)));
+
+        var (level, message) = Assert.Single(ToolLines(logs));
+        Assert.Equal(LogLevel.Information, level);
+        Assert.Contains("topic=\"\" (300 chars) -> ok ", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void No_arguments_give_an_empty_string_and_a_huge_list_is_cut()
     {

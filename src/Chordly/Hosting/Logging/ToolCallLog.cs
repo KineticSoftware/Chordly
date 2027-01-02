@@ -52,14 +52,14 @@ internal static partial class ToolCallLog
                 {
                     if (logger.IsEnabled(LogLevel.Warning))
                     {
-                        var arguments = ArgumentsOf(context);
+                        var arguments = ArgumentsOf(context.Params?.Arguments);
                         var message = Shorten(TextOf(result), MaxMessageLength);
                         Errored(logger, tool, kind, arguments, elapsed, message);
                     }
                 }
                 else if (logger.IsEnabled(LogLevel.Information))
                 {
-                    var arguments = ArgumentsOf(context);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
                     var size = TextOf(result).Length;
                     Completed(logger, tool, kind, arguments, elapsed, size);
                 }
@@ -71,7 +71,7 @@ internal static partial class ToolCallLog
                 if (logger.IsEnabled(LogLevel.Information))
                 {
                     var waited = ElapsedSince(started);
-                    var arguments = ArgumentsOf(context);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
                     Cancelled(logger, tool, kind, arguments, waited);
                 }
 
@@ -83,7 +83,7 @@ internal static partial class ToolCallLog
                 if (logger.IsEnabled(LogLevel.Information))
                 {
                     var askedAfter = ElapsedSince(started);
-                    var arguments = ArgumentsOf(context);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
                     Asked(logger, tool, kind, arguments, askedAfter);
                 }
 
@@ -95,7 +95,7 @@ internal static partial class ToolCallLog
                 if (logger.IsEnabled(LogLevel.Warning))
                 {
                     var refusedAfter = ElapsedSince(started);
-                    var arguments = ArgumentsOf(context);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
                     var explanation = Shorten(ex.Message, MaxMessageLength);
                     Errored(logger, tool, kind, arguments, refusedAfter, explanation);
                 }
@@ -105,20 +105,30 @@ internal static partial class ToolCallLog
             catch (Exception ex)
             {
                 var failedAfter = ElapsedSince(started);
-                var arguments = ArgumentsOf(context);
+                var arguments = ArgumentsOf(context.Params?.Arguments);
                 var reason = Shorten(ex.Message, MaxMessageLength);
                 Failed(logger, tool, kind, arguments, failedAfter, ex.GetType().Name, reason);
                 throw;
             }
         }));
 
-    /// <summary>The arguments as they stand in the line: with a blank in front, or empty text when there are none.</summary>
-    /// <param name="context">The call.</param>
+    /// <summary>
+    /// The arguments as they stand in the line: with a blank in front, or empty text when there are none. They are read after the call,
+    /// so a value that cannot be shown must not throw: the client would be told that a change failed when it was made.
+    /// </summary>
+    /// <param name="arguments">The arguments the client sent, or null.</param>
     /// <returns>The text.</returns>
-    private static string ArgumentsOf(RequestContext<CallToolRequestParams> context)
+    internal static string ArgumentsOf(IDictionary<string, JsonElement>? arguments)
     {
-        var shown = FormatArguments(context.Params?.Arguments);
-        return shown.Length == 0 ? shown : " " + shown;
+        try
+        {
+            var shown = FormatArguments(arguments);
+            return shown.Length == 0 ? shown : " " + shown;
+        }
+        catch (Exception)
+        {
+            return " (arguments not shown)";
+        }
     }
 
     /// <summary>Whole milliseconds since a time stamp.</summary>
@@ -282,7 +292,7 @@ internal static partial class ToolCallLog
         }
         else
         {
-            while (content[0] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            while (!content.IsEmpty && content[0] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
             {
                 content = content[1..];
             }
