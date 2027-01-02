@@ -2,7 +2,7 @@
 
 Last updated: 2027-01-01
 
-Chordly is open-source software that you run yourself, with your own Discord bot. The project runs no hosted service for it. Today, Chordly sends no telemetry, analytics or crash reports to the project or its contributors.
+Chordly is open-source software that you run yourself, with your own Discord bot. The project runs no hosted service for it. Today, Chordly sends no telemetry, analytics or crash reports to the project or its contributors. The tools you run it with are separate: the .NET SDK, which provides `dnx`, sends usage data to Microsoft unless you set `DOTNET_CLI_TELEMETRY_OPTOUT=true`, and NuGet or GitHub's container registry sees your download.
 
 ## Telemetry in later versions
 
@@ -16,13 +16,13 @@ Chordly also handles the secrets you give it: the bot token and, if you use HTTP
 
 ## Where the data goes
 
-- **To Discord.** Chordly calls Discord's API, and can open a Gateway connection for the bot's status and the `/botname` command. [Discord's privacy policy](https://discord.com/privacy) covers what Discord does with that data.
+- **To Discord.** Chordly calls Discord's API. By default it also keeps a Gateway connection open to show the bot as online, with a status others can see that hints at whether it is reading, writing or deleting. The `/botname` command, when you turn it on, uses that connection too, and records who used it in the audit log. [Discord's privacy policy](https://discord.com/privacy) covers what Discord does with that data.
 - **To your MCP client.** The result of each tool call goes to the client that asked for it. The client, and the AI model provider behind it, may receive and store what it contains, including other people's messages. A result can also hold a secret, such as the address of a webhook you just created. Their privacy policies apply.
 - **To a web address you give.** When a tool is given an `https` address for a picture or sound to upload (an emoji, sticker, sound, icon, avatar, banner or cover), Chordly downloads it. That site sees the request and your network address. Addresses for pictures in an embed, or for the avatar on a single webhook message, are passed to Discord instead.
 
 ## What is stored
 
-- **Bot identity.** The nickname and bio you set for the bot in a server are saved with the server's ID in `identities.json`. The file is in the data folder: `CHORDLY_DATA_DIR`, or a `Chordly` folder in your user's application data. In the container example it is the `chordly-data` volume.
+- **Bot identity.** The nickname and bio set for the bot in a server, by you or with `/botname`, are saved with the server's ID in `identities.json`. The file is in the data folder: `CHORDLY_DATA_DIR`, or a `Chordly` folder in your user's application data. In the container example it is the `chordly-data` volume.
 - **Logs.** Chordly writes logs to the console: standard error over stdio, mostly standard output over HTTP. There is a line for each tool call, with the tool's name and its arguments. Long values are cut short, but **the start of a message you send, names and IDs can appear**. Arguments named like a token, secret, password or webhook address are hidden. Hiding goes by the argument's name only, so a secret typed into a message or another argument can appear. Error messages can appear too. The log also shows the bot's name and ID and the servers it is in, and in HTTP mode the method, path and network address of a refused request. Whatever runs Chordly, such as your MCP client or Docker, may keep these logs.
 
 Chordly does not save the messages or member lists it reads to disk. Logging more detail than the default can record much more, including message text and secrets.
