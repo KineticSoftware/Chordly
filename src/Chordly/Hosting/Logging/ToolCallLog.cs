@@ -24,36 +24,43 @@ internal static partial class ToolCallLog
     private const int MaxArgumentsLength = 400;
     private const int MaxMessageLength = 240;
 
-    /// <summary>Add this first so it wraps the other call filters and sees their results too (a refused or timed-out call).</summary>
+    /// <summary>
+    /// Add this first so it wraps the other call filters and sees their results too (a refused or timed-out call). The arguments are
+    /// put into words only for a line that the log level lets through, so a call that is not logged does not pay for them.
+    /// </summary>
     /// <param name="builder">The MCP server builder.</param>
     /// <returns>The same builder.</returns>
     public static IMcpServerBuilder WithDiscordCallLog(this IMcpServerBuilder builder)
         => builder.WithRequestFilters(filters => filters.AddCallToolFilter(next => async (context, cancellationToken) =>
         {
             var logger = context.Services?.GetService(typeof(ILoggerFactory)) is ILoggerFactory factory ? factory.CreateLogger(Category) : null;
-            if (logger is null || !logger.IsEnabled(LogLevel.Information))
+
+            // Error is the highest level written here, so when that is off nothing is.
+            if (logger is null || !logger.IsEnabled(LogLevel.Error))
             {
                 return await next(context, cancellationToken);
             }
 
             var tool = context.Params?.Name ?? "(unknown)";
             var kind = ToolKinds.Of((context.MatchedPrimitive as McpServerTool)?.ProtocolTool.Annotations);
-            var shown = FormatArguments(context.Params?.Arguments);
-            var arguments = shown.Length == 0 ? shown : " " + shown;
             var started = Stopwatch.GetTimestamp();
             try
             {
                 var result = await next(context, cancellationToken);
-                var elapsed = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                var text = TextOf(result);
+                var elapsed = ElapsedSince(started);
                 if (result.IsError == true)
                 {
-                    var message = Shorten(text, MaxMessageLength);
-                    Errored(logger, tool, kind, arguments, elapsed, message);
+                    if (logger.IsEnabled(LogLevel.Warning))
+                    {
+                        var arguments = ArgumentsOf(context.Params?.Arguments);
+                        var message = Shorten(TextOf(result), MaxMessageLength);
+                        Errored(logger, tool, kind, arguments, elapsed, message);
+                    }
                 }
-                else
+                else if (logger.IsEnabled(LogLevel.Information))
                 {
-                    var size = text.Length;
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
+                    var size = TextOf(result).Length;
                     Completed(logger, tool, kind, arguments, elapsed, size);
                 }
 
@@ -61,33 +68,73 @@ internal static partial class ToolCallLog
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                var waited = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                Cancelled(logger, tool, kind, arguments, waited);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    var waited = ElapsedSince(started);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
+                    Cancelled(logger, tool, kind, arguments, waited);
+                }
+
                 throw;
             }
             catch (InputRequiredException)
             {
                 // Not a failure: the call goes back to the client with a question, and comes again with the answer.
-                var askedAfter = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                Asked(logger, tool, kind, arguments, askedAfter);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    var askedAfter = ElapsedSince(started);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
+                    Asked(logger, tool, kind, arguments, askedAfter);
+                }
+
                 throw;
             }
             catch (McpException ex)
             {
                 // A tool's own refusal or Discord error, written for the caller: an expected outcome, not a crash.
-                var refusedAfter = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-                var explanation = Shorten(ex.Message, MaxMessageLength);
-                Errored(logger, tool, kind, arguments, refusedAfter, explanation);
+                if (logger.IsEnabled(LogLevel.Warning))
+                {
+                    var refusedAfter = ElapsedSince(started);
+                    var arguments = ArgumentsOf(context.Params?.Arguments);
+                    var explanation = Shorten(ex.Message, MaxMessageLength);
+                    Errored(logger, tool, kind, arguments, refusedAfter, explanation);
+                }
+
                 throw;
             }
             catch (Exception ex)
             {
-                var failedAfter = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                var failedAfter = ElapsedSince(started);
+                var arguments = ArgumentsOf(context.Params?.Arguments);
                 var reason = Shorten(ex.Message, MaxMessageLength);
                 Failed(logger, tool, kind, arguments, failedAfter, ex.GetType().Name, reason);
                 throw;
             }
         }));
+
+    /// <summary>
+    /// The arguments as they stand in the line: with a blank in front, or empty text when there are none. They are read after the call,
+    /// so a value that cannot be shown must not throw: the client would be told that a change failed when it was made.
+    /// </summary>
+    /// <param name="arguments">The arguments the client sent, or null.</param>
+    /// <returns>The text.</returns>
+    internal static string ArgumentsOf(IDictionary<string, JsonElement>? arguments)
+    {
+        try
+        {
+            var shown = FormatArguments(arguments);
+            return shown.Length == 0 ? shown : " " + shown;
+        }
+        catch (Exception)
+        {
+            return " (arguments not shown)";
+        }
+    }
+
+    /// <summary>Whole milliseconds since a time stamp.</summary>
+    /// <param name="started">The time stamp.</param>
+    /// <returns>The milliseconds.</returns>
+    private static long ElapsedSince(long started) => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "{Tool} {Kind}{Arguments} -> ok {Elapsed} ms, {Size} chars")]
     private static partial void Completed(ILogger logger, string tool, string kind, string arguments, long elapsed, int size);
@@ -245,7 +292,7 @@ internal static partial class ToolCallLog
         }
         else
         {
-            while (content[0] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+            while (!content.IsEmpty && content[0] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
             {
                 content = content[1..];
             }
