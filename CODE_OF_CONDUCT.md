@@ -34,7 +34,7 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing or otherwise unacceptable behaviour may be reported to the community leaders through GitHub's private reporting on this repository (the **Security** tab, **Report a vulnerability**, with "Code of conduct" in the title). All complaints will be reviewed and investigated promptly and fairly, and all community leaders are obligated to respect the privacy and security of the reporter of any incident.
+Instances of abusive, harassing or otherwise unacceptable behaviour may be reported to the community leaders through [GitHub's private reporting](https://github.com/KineticSoftware/Chordly/security/advisories/new) on this repository, with "Code of conduct" in the title. All complaints will be reviewed and investigated promptly and fairly, and all community leaders are obligated to respect the privacy and security of the reporter of any incident.
 
 ## Enforcement guidelines
 
