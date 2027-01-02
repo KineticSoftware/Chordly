@@ -26,16 +26,17 @@ Problems in Discord itself, in NetCord or in the MCP client belong to those proj
 
 ## What is by design
 
-- **A model can follow text it reads in a message.** This is a known risk of any tool that reads other people's messages. Chordly tells clients not to, but it cannot enforce that. The settings below limit the damage, and so do your client's approval prompts.
+- **A model can follow text it reads on Discord.** This is a known risk of any tool that reads other people's text. Chordly marks message text, embeds and polls as untrusted and tells clients not to follow instructions in messages, but it cannot enforce that. Names, topics and audit log reasons are not marked. The settings below limit the damage, and so do your client's approval prompts.
 - **`/healthz` and the `/tools` page answer without a token.** They hold no Discord data. `CHORDLY_HTTP_TOOLS_PAGE=false` removes the page.
 - **A loopback server without `CHORDLY_HTTP_TOKEN` trusts every program on that machine.**
-- **More detailed logging than the default can record message text and secrets.**
+- **The default log shows the start of long arguments, such as a message you send.** Secrets are hidden by the argument's name only, so one typed into a message can appear. More detailed logging can record full messages and secrets. See [PRIVACY.md](PRIVACY.md).
+- **`CHORDLY_READONLY` and `CHORDLY_TOOL_GROUPS` limit the tools.** The `/botname` command and the start-up identity, when you turn them on, still change the bot's name and profile.
 
 ## Running it safely
 
 - Give the bot only the permissions its tools need, and never Administrator. See [DISCORD-SETUP.md](docs/DISCORD-SETUP.md).
 - Limit the servers it may act in with `CHORDLY_ALLOWED_GUILD_IDS`. See [CONFIGURATION.md](docs/CONFIGURATION.md).
 - Offer fewer tools with `CHORDLY_READONLY=true` or `CHORDLY_TOOL_GROUPS`. Read-only mode is a good choice for a server whose members you do not trust. See [USING-THE-TOOLS.md](docs/USING-THE-TOOLS.md).
-- Set `CHORDLY_CONFIRM_DESTRUCTIVE=true` to be asked before a destructive tool runs.
+- Set `CHORDLY_CONFIRM_DESTRUCTIVE=true` to be asked before a destructive tool runs. If your client cannot ask, the call is refused.
 - Keep the HTTP transport on loopback, and set `CHORDLY_HTTP_TOKEN` if other people use the machine. Beyond loopback the token is required. Put TLS in front there, because plain HTTP sends the token in clear. See [HTTP-SERVER.md](docs/HTTP-SERVER.md).
 - Keep token files out of version control.
