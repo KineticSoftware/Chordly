@@ -35,3 +35,4 @@ This folder has two kinds of documents. The guides are for people who run Chordl
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to build, test and send a change |
 | [LIVE-TEST-FIXTURES.md](LIVE-TEST-FIXTURES.md) | What the live test needs on Discord: a server, three bots and what a person sets up once |
 | [../SECURITY.md](../SECURITY.md) | How to report a security problem |
+| [../PRIVACY.md](../PRIVACY.md) | What data Chordly handles, logs and stores |

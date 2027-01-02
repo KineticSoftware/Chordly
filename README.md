@@ -81,6 +81,10 @@ dotnet test --solution Chordly.slnx
 
 The tests need no token or network. [CONTRIBUTING.md](https://github.com/KineticSoftware/Chordly/blob/main/CONTRIBUTING.md) has the rules, and the coverage report.
 
+## Privacy
+
+Chordly sends no telemetry today. The [privacy policy](https://github.com/KineticSoftware/Chordly/blob/main/PRIVACY.md) says what it handles, logs and stores.
+
 ## Licence
 
 MIT licensed. See [LICENSE](https://github.com/KineticSoftware/Chordly/blob/main/LICENSE).
